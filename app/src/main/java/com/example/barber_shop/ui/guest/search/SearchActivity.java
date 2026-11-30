@@ -6,9 +6,12 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -23,6 +26,7 @@ import com.example.barber_shop.ui.guest.barber.BarberDetailActivity;
 import com.example.barber_shop.ui.guest.branch.BranchDetailActivity;
 import com.example.barber_shop.ui.guest.service.ServiceDetailActivity;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.textfield.TextInputEditText;
 
@@ -39,18 +43,16 @@ public class SearchActivity extends AppCompatActivity {
     private RecyclerView recyclerSearchResults;
     private TextView txtSearchResultCount;
     private TextView txtEmptySearch;
+    private ProgressBar progressSearch;
+    private MaterialButton btnRetrySearch;
 
     private SearchAdapter searchAdapter;
 
-    private final List<SearchResult> allResults =
-            new ArrayList<>();
+    private final List<SearchResult> allResults = new ArrayList<>();
 
-    // Null nghĩa là không lọc theo loại
     private SearchResult.Type selectedType = null;
-
-    // ========================================
-    // 1. KHỞI TẠO ACTIVITY
-    // ========================================
+    private boolean hasLoadedData = false;
+    private int loadVersion = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,22 +64,21 @@ public class SearchActivity extends AppCompatActivity {
         setupWindowInsets();
         initViews();
         setupRecyclerView();
-        loadSearchData();
+        chipGroupSearch.check(R.id.chipSearchAll);
         setupListeners();
+        loadSearchData();
     }
 
-    // ========================================
-    // 2. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
-
     private void setupWindowInsets() {
-
         View root = findViewById(R.id.searchRoot);
+
+        if (root == null) {
+            return;
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
@@ -94,122 +95,102 @@ public class SearchActivity extends AppCompatActivity {
         );
     }
 
-    // ========================================
-    // 3. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
-        toolbarSearch = findViewById(
-                R.id.toolbarSearch
-        );
-
-        edtGlobalSearch = findViewById(
-                R.id.edtGlobalSearch
-        );
-
-        chipGroupSearch = findViewById(
-                R.id.chipGroupSearch
-        );
-
-        recyclerSearchResults = findViewById(
-                R.id.recyclerSearchResults
-        );
-
-        txtSearchResultCount = findViewById(
-                R.id.txtSearchResultCount
-        );
-
-        txtEmptySearch = findViewById(
-                R.id.txtEmptySearch
-        );
+        toolbarSearch = findViewById(R.id.toolbarSearch);
+        edtGlobalSearch = findViewById(R.id.edtGlobalSearch);
+        chipGroupSearch = findViewById(R.id.chipGroupSearch);
+        recyclerSearchResults = findViewById(R.id.recyclerSearchResults);
+        txtSearchResultCount = findViewById(R.id.txtSearchResultCount);
+        txtEmptySearch = findViewById(R.id.txtEmptySearch);
+        progressSearch = findViewById(R.id.progressSearch);
+        btnRetrySearch = findViewById(R.id.btnRetrySearch);
     }
 
-    // ========================================
-    // 4. THIẾT LẬP RECYCLERVIEW
-    // ========================================
-
     private void setupRecyclerView() {
-
-        searchAdapter = new SearchAdapter(
-                result -> openSearchResult(result)
-        );
+        searchAdapter = new SearchAdapter(this::openSearchResult);
 
         recyclerSearchResults.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        recyclerSearchResults.setAdapter(
-                searchAdapter
-        );
+        recyclerSearchResults.setAdapter(searchAdapter);
     }
-
-    // ========================================
-    // 5. NẠP DỮ LIỆU
-    // ========================================
 
     private void loadSearchData() {
+        final int requestId = ++loadVersion;
 
+        hasLoadedData = false;
         allResults.clear();
+        searchAdapter.submitList(new ArrayList<>());
+        showLoading();
 
-        allResults.addAll(
-                SearchRepository.getAllResults()
-        );
-
-        // Mặc định hiển thị toàn bộ kết quả
-        chipGroupSearch.check(R.id.chipSearchAll);
-
-        updateSearchResults(
-                new ArrayList<>(allResults)
-        );
-    }
-
-    // ========================================
-    // 6. XỬ LÝ SỰ KIỆN
-    // ========================================
-
-    private void setupListeners() {
-
-        // Quay lại Guest Home
-        toolbarSearch.setNavigationOnClickListener(
-                v -> finish()
-        );
-
-        // Tìm kiếm theo thời gian thực
-        edtGlobalSearch.addTextChangedListener(
-                new TextWatcher() {
-
+        SearchRepository.getPublicSearchResults(
+                new SearchRepository.PublicSearchResultsCallback() {
                     @Override
-                    public void beforeTextChanged(
-                            CharSequence s,
-                            int start,
-                            int count,
-                            int after
-                    ) {
+                    public void onSuccess(@NonNull List<SearchResult> results) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            allResults.clear();
+
+                            for (SearchResult result : results) {
+                                if (result != null
+                                        && result.getType() != null
+                                        && !isBlank(result.getId())) {
+                                    allResults.add(result);
+                                }
+                            }
+
+                            hasLoadedData = true;
+                            showLoadedContent();
+                            filterResults();
+                        });
                     }
 
                     @Override
-                    public void onTextChanged(
-                            CharSequence s,
-                            int start,
-                            int before,
-                            int count
-                    ) {
-                        filterResults();
-                    }
-
-                    @Override
-                    public void afterTextChanged(
-                            Editable s
-                    ) {
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            if (canApplyResult(requestId)) {
+                                showLoadError(message);
+                            }
+                        });
                     }
                 }
         );
+    }
 
-        // Lọc theo loại kết quả
+    private void setupListeners() {
+        toolbarSearch.setNavigationOnClickListener(v -> finish());
+
+        edtGlobalSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s,
+                    int start,
+                    int count,
+                    int after
+            ) {
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s,
+                    int start,
+                    int before,
+                    int count
+            ) {
+                filterResults();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+
         chipGroupSearch.setOnCheckedStateChangeListener(
                 (group, checkedIds) -> {
-
                     if (checkedIds.isEmpty()) {
                         return;
                     }
@@ -217,66 +198,43 @@ public class SearchActivity extends AppCompatActivity {
                     int checkedId = checkedIds.get(0);
 
                     if (checkedId == R.id.chipSearchBranches) {
-
                         selectedType = SearchResult.Type.BRANCH;
-
-                    } else if (
-                            checkedId == R.id.chipSearchServices
-                    ) {
-
+                    } else if (checkedId == R.id.chipSearchServices) {
                         selectedType = SearchResult.Type.SERVICE;
-
-                    } else if (
-                            checkedId == R.id.chipSearchBarbers
-                    ) {
-
+                    } else if (checkedId == R.id.chipSearchBarbers) {
                         selectedType = SearchResult.Type.BARBER;
-
                     } else {
-
                         selectedType = null;
                     }
 
                     filterResults();
                 }
         );
+
+        btnRetrySearch.setOnClickListener(v -> loadSearchData());
     }
 
-    // ========================================
-    // 7. KẾT HỢP SEARCH VÀ FILTER
-    // ========================================
-
     private void filterResults() {
+        if (!hasLoadedData) {
+            return;
+        }
 
         Editable input = edtGlobalSearch.getText();
+        String keyword = normalizeText(input == null ? "" : input.toString());
 
-        String keyword = input == null
-                ? ""
-                : normalizeText(
-                input.toString().trim()
-        );
-
-        List<SearchResult> filtered =
-                new ArrayList<>();
+        List<SearchResult> filtered = new ArrayList<>();
 
         for (SearchResult result : allResults) {
+            boolean matchesType = selectedType == null
+                    || result.getType() == selectedType;
 
-            // Điều kiện 1: Bộ lọc loại
-            boolean matchesType =
-                    selectedType == null
-                            || result.getType() == selectedType;
+            String searchableText = getSafeText(result.getTitle())
+                    + " " + getSafeText(result.getSubtitle())
+                    + " " + getSafeText(result.getDescription());
 
-            // Điều kiện 2: Từ khóa tìm kiếm
-            String searchableText =
-                    result.getTitle() + " "
-                            + result.getSubtitle() + " "
-                            + result.getDescription();
+            boolean matchesKeyword = normalizeText(searchableText)
+                    .contains(keyword);
 
-            boolean matchesKeyword =
-                    normalizeText(searchableText)
-                            .contains(keyword);
-
-            // Cả hai điều kiện phải đúng
             if (matchesType && matchesKeyword) {
                 filtered.add(result);
             }
@@ -285,14 +243,10 @@ public class SearchActivity extends AppCompatActivity {
         updateSearchResults(filtered);
     }
 
-    // ========================================
-    // 8. CHUẨN HÓA TIẾNG VIỆT
-    // ========================================
-
-    private String normalizeText(String text) {
-
+    @NonNull
+    private String normalizeText(@Nullable String text) {
         String normalized = Normalizer.normalize(
-                text,
+                text == null ? "" : text.trim(),
                 Normalizer.Form.NFD
         );
 
@@ -303,81 +257,109 @@ public class SearchActivity extends AppCompatActivity {
                 .toLowerCase(Locale.ROOT);
     }
 
-    // ========================================
-    // 9. HIỂN THỊ KẾT QUẢ
-    // ========================================
-
-    private void updateSearchResults(
-            List<SearchResult> results
-    ) {
-
-        searchAdapter.submitList(results);
+    private void updateSearchResults(@NonNull List<SearchResult> results) {
+        searchAdapter.submitList(new ArrayList<>(results));
 
         txtSearchResultCount.setText(
                 String.format(
-                        Locale.getDefault(),
+                        new Locale("vi", "VN"),
                         "%d kết quả",
                         results.size()
                 )
         );
 
-        txtEmptySearch.setVisibility(
-                results.isEmpty()
-                        ? View.VISIBLE
-                        : View.GONE
-        );
+        if (results.isEmpty()) {
+            Editable input = edtGlobalSearch.getText();
+            boolean hasKeyword = input != null
+                    && !input.toString().trim().isEmpty();
+
+            txtEmptySearch.setText(
+                    hasKeyword || selectedType != null
+                            ? "Không tìm thấy kết quả phù hợp."
+                            : "Hiện chưa có chi nhánh, dịch vụ hoặc Barber để hiển thị."
+            );
+
+            txtEmptySearch.setVisibility(View.VISIBLE);
+        } else {
+            txtEmptySearch.setVisibility(View.GONE);
+        }
     }
 
-    // ========================================
-    // 10. ĐIỀU HƯỚNG THEO LOẠI KẾT QUẢ
-    // ========================================
+    private void showLoading() {
+        progressSearch.setVisibility(View.VISIBLE);
+        recyclerSearchResults.setVisibility(View.GONE);
+        txtEmptySearch.setVisibility(View.GONE);
+        btnRetrySearch.setVisibility(View.GONE);
+        txtSearchResultCount.setText("Đang tải dữ liệu tìm kiếm...");
+    }
 
-    private void openSearchResult(SearchResult result) {
+    private void showLoadedContent() {
+        progressSearch.setVisibility(View.GONE);
+        recyclerSearchResults.setVisibility(View.VISIBLE);
+        btnRetrySearch.setVisibility(View.GONE);
+    }
+
+    private void showLoadError(@Nullable String message) {
+        hasLoadedData = false;
+        allResults.clear();
+        searchAdapter.submitList(new ArrayList<>());
+        progressSearch.setVisibility(View.GONE);
+        recyclerSearchResults.setVisibility(View.GONE);
+        txtSearchResultCount.setText("Không thể tải dữ liệu tìm kiếm");
+        txtEmptySearch.setText(
+                isBlank(message)
+                        ? "Không thể tải dữ liệu. Vui lòng thử lại."
+                        : message.trim()
+        );
+        txtEmptySearch.setVisibility(View.VISIBLE);
+        btnRetrySearch.setVisibility(View.VISIBLE);
+    }
+
+    @NonNull
+    private String getSafeText(@Nullable String value) {
+        return value == null ? "" : value;
+    }
+
+    private boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private boolean canApplyResult(int requestId) {
+        return requestId == loadVersion
+                && !isFinishing()
+                && !isDestroyed();
+    }
+
+    private void openSearchResult(@NonNull SearchResult result) {
+        if (result.getType() == null || isBlank(result.getId())) {
+            return;
+        }
 
         Intent intent;
 
         switch (result.getType()) {
-
             case BRANCH:
-
-                intent = new Intent(
-                        this,
-                        BranchDetailActivity.class
-                );
-
+                intent = new Intent(this, BranchDetailActivity.class);
                 intent.putExtra(
                         BranchDetailActivity.EXTRA_BRANCH_ID,
                         result.getId()
                 );
-
                 break;
 
             case SERVICE:
-
-                intent = new Intent(
-                        this,
-                        ServiceDetailActivity.class
-                );
-
+                intent = new Intent(this, ServiceDetailActivity.class);
                 intent.putExtra(
                         ServiceDetailActivity.EXTRA_SERVICE_ID,
                         result.getId()
                 );
-
                 break;
 
             case BARBER:
-
-                intent = new Intent(
-                        this,
-                        BarberDetailActivity.class
-                );
-
+                intent = new Intent(this, BarberDetailActivity.class);
                 intent.putExtra(
                         BarberDetailActivity.EXTRA_BARBER_ID,
                         result.getId()
                 );
-
                 break;
 
             default:
@@ -385,5 +367,11 @@ public class SearchActivity extends AppCompatActivity {
         }
 
         startActivity(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        loadVersion++;
+        super.onDestroy();
     }
 }

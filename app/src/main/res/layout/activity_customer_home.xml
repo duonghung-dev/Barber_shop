@@ -1,21 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/customerHomeRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/background">
-
-    <!-- ========================================
-         1. NỘI DUNG TRANG CHỦ
-         ======================================== -->
+    android:background="@color/background"
+    android:orientation="vertical">
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true"
         android:scrollbars="none">
 
@@ -23,14 +20,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="20dp"
+            android:paddingTop="20dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="28dp">
 
-            <!-- HEADER -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -50,25 +49,62 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
                         android:text="Khách hàng"
                         android:textColor="@color/text_primary"
                         android:textSize="23sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="Nguyễn Minh Anh" />
 
                 </LinearLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCustomerNotifications"
-                    style="@style/Widget.Material3.Button.TextButton"
+                <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:text="Thông báo"
-                    android:textAllCaps="false"
-                    android:textColor="@color/primary" />
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCustomerNotifications"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:text="Thông báo"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardCustomerUnreadCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        app:cardBackgroundColor="@color/status_cancelled"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        tools:visibility="visible">
+
+                        <TextView
+                            android:id="@+id/txtCustomerUnreadCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:minWidth="24dp"
+                            android:paddingStart="6dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="6dp"
+                            android:paddingBottom="3dp"
+                            android:textColor="@color/white"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            tools:text="3" />
+
+                    </com.google.android.material.card.MaterialCardView>
+
+                </LinearLayout>
 
             </LinearLayout>
 
-            <!-- THANH TÌM KIẾM -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardCustomerSearch"
                 android:layout_width="match_parent"
@@ -76,6 +112,7 @@
                 android:layout_marginTop="22dp"
                 android:clickable="true"
                 android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 app:cardBackgroundColor="@color/surface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
@@ -85,22 +122,23 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
-                    android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp">
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <androidx.appcompat.widget.AppCompatImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:src="@drawable/ic_guest_branch_search"
                         android:contentDescription="Tìm kiếm"
+                        android:src="@drawable/ic_guest_branch_search"
                         app:tint="@color/primary" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:layout_marginStart="12dp"
+                        android:layout_weight="1"
                         android:text="Tìm dịch vụ, chi nhánh, Barber..."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
@@ -109,7 +147,6 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- BANNER ĐẶT LỊCH -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -136,7 +173,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Khám phá các dịch vụ chăm sóc và tạo kiểu tóc phù hợp với bạn."
+                        android:lineSpacingExtra="3dp"
+                        android:text="Khám phá dịch vụ chăm sóc và tạo kiểu tóc phù hợp với bạn."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
@@ -144,20 +182,16 @@
                         android:id="@+id/btnCustomerExploreServices"
                         android:layout_width="wrap_content"
                         android:layout_height="48dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="16dp"
                         android:text="Khám phá dịch vụ"
                         android:textAllCaps="false"
-                        android:textColor="@android:color/white"
+                        android:textColor="@color/white"
                         app:backgroundTint="@color/primary"
                         app:cornerRadius="12dp" />
 
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
-
-            <!-- ========================================
-                 2. DANH MỤC TRUY CẬP NHANH
-                 ======================================== -->
 
             <TextView
                 android:layout_width="match_parent"
@@ -175,17 +209,17 @@
                 android:orientation="horizontal"
                 android:weightSum="3">
 
-                <!-- CHI NHÁNH -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardCustomerBranches"
                     android:layout_width="0dp"
                     android:layout_height="110dp"
-                    android:layout_weight="1"
                     android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
                     android:clickable="true"
                     android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="15dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/border_default"
                     app:strokeWidth="1dp">
@@ -193,15 +227,15 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:orientation="vertical"
                         android:gravity="center"
+                        android:orientation="vertical"
                         android:padding="8dp">
 
                         <androidx.appcompat.widget.AppCompatImageView
                             android:layout_width="30dp"
                             android:layout_height="30dp"
-                            android:src="@drawable/ic_guest_nav_branch"
                             android:contentDescription="Chi nhánh"
+                            android:src="@drawable/ic_guest_nav_branch"
                             app:tint="@color/primary" />
 
                         <TextView
@@ -217,17 +251,18 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- DỊCH VỤ -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardCustomerServices"
                     android:layout_width="0dp"
                     android:layout_height="110dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_marginEnd="5dp"
                     android:layout_weight="1"
-                    android:layout_marginHorizontal="5dp"
                     android:clickable="true"
                     android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="15dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/border_default"
                     app:strokeWidth="1dp">
@@ -235,15 +270,15 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:orientation="vertical"
                         android:gravity="center"
+                        android:orientation="vertical"
                         android:padding="8dp">
 
                         <androidx.appcompat.widget.AppCompatImageView
                             android:layout_width="30dp"
                             android:layout_height="30dp"
-                            android:src="@drawable/ic_splash_scissors"
                             android:contentDescription="Dịch vụ"
+                            android:src="@drawable/ic_splash_scissors"
                             app:tint="@color/primary" />
 
                         <TextView
@@ -259,17 +294,17 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- BARBER -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardCustomerBarbers"
                     android:layout_width="0dp"
                     android:layout_height="110dp"
-                    android:layout_weight="1"
                     android:layout_marginStart="5dp"
+                    android:layout_weight="1"
                     android:clickable="true"
                     android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="15dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/border_default"
                     app:strokeWidth="1dp">
@@ -277,15 +312,15 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:orientation="vertical"
                         android:gravity="center"
+                        android:orientation="vertical"
                         android:padding="8dp">
 
                         <androidx.appcompat.widget.AppCompatImageView
                             android:layout_width="30dp"
                             android:layout_height="30dp"
-                            android:src="@drawable/ic_guest_nav_account"
                             android:contentDescription="Barber"
+                            android:src="@drawable/ic_guest_nav_account"
                             app:tint="@color/primary" />
 
                         <TextView
@@ -302,10 +337,6 @@
                 </com.google.android.material.card.MaterialCardView>
 
             </LinearLayout>
-
-            <!-- ========================================
-                 3. QUẢN LÝ LỊCH HẸN
-                 ======================================== -->
 
             <TextView
                 android:layout_width="match_parent"
@@ -344,16 +375,62 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Thông tin lịch hẹn sẽ được hiển thị khi chức năng Booking được triển khai."
+                        android:lineSpacingExtra="3dp"
+                        android:text="Theo dõi lịch hẹn đang chờ, đã xác nhận và lịch sử sử dụng dịch vụ."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutCustomerUpcomingBooking"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="vertical"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/border_default" />
+
+                        <TextView
+                            android:id="@+id/txtCustomerUpcomingBookingTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            tools:text="Cắt tóc nam" />
+
+                        <TextView
+                            android:id="@+id/txtCustomerUpcomingBookingTime"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            tools:text="09:00 · 28/11/2026" />
+
+                        <TextView
+                            android:id="@+id/txtCustomerUpcomingBookingStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:textColor="@color/status_pending"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            tools:text="Chờ xác nhận" />
+
+                    </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCustomerMyBookings"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="16dp"
                         android:text="Xem lịch hẹn của tôi"
                         android:textAllCaps="false"
                         android:textColor="@color/primary"
@@ -364,17 +441,62 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========================================
-                 4. DỊCH VỤ NỔI BẬT
-                 ======================================== -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardCustomerPromotion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Ưu đãi dành cho bạn"
+                        android:textColor="@color/text_primary"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/txtCustomerPromotionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        tools:text="Ưu đãi trong tháng" />
+
+                    <TextView
+                        android:id="@+id/txtCustomerPromotionDescription"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="3dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        tools:text="Chương trình ưu đãi sẽ được hiển thị theo điều kiện từ hệ thống." />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
                 android:layout_marginBottom="14dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="0dp"
@@ -389,16 +511,54 @@
                     android:id="@+id/txtCustomerSeeAllServices"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center"
-                    android:paddingHorizontal="6dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
                     android:text="Xem tất cả ›"
                     android:textColor="@color/primary"
                     android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:clickable="true"
-                    android:focusable="true" />
+                    android:textStyle="bold" />
 
             </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/progressCustomerFeatured"
+                style="?android:attr/progressBarStyle"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:indeterminate="true"
+                android:indeterminateTint="@color/primary"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/txtCustomerFeaturedMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:gravity="center"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="Hiện chưa có dịch vụ nổi bật." />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCustomerRetryFeatured"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="12dp"
+                android:text="Thử lại"
+                android:textAllCaps="false"
+                android:textColor="@color/primary"
+                android:visibility="gone"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/primary" />
 
             <include
                 android:id="@+id/featuredServiceOne"
@@ -412,14 +572,10 @@
                 android:id="@+id/featuredServiceThree"
                 layout="@layout/item_customer_featured_service" />
 
-            <!-- ========================================
-                 5. KHÁM PHÁ BARBER
-                 ======================================== -->
-
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="26dp"
                 android:text="Tìm Barber phù hợp"
                 android:textColor="@color/text_primary"
                 android:textSize="19sp"
@@ -429,7 +585,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Khám phá danh sách Barber, chuyên môn và đánh giá để lựa chọn người phù hợp."
+                android:lineSpacingExtra="3dp"
+                android:text="Khám phá Barber theo chi nhánh, dịch vụ và kinh nghiệm làm việc."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
@@ -439,7 +596,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
                 android:layout_marginTop="14dp"
-                android:layout_marginBottom="12dp"
                 android:text="Xem tất cả Barber"
                 android:textAllCaps="false"
                 android:textColor="@color/primary"
@@ -449,10 +605,6 @@
         </LinearLayout>
 
     </ScrollView>
-
-    <!-- ========================================
-         6. BOTTOM NAVIGATION
-         ======================================== -->
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/customerBottomNav"

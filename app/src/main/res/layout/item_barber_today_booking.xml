@@ -1,328 +1,366 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-
     android:id="@+id/cardBarberTodayBookingItem"
-
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-
     android:layout_marginBottom="12dp"
-
     android:clickable="true"
     android:focusable="true"
-
     android:foreground="?attr/selectableItemBackground"
-
     app:cardBackgroundColor="@color/surface"
-    app:cardCornerRadius="18dp"
+    app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
-
     app:strokeColor="@color/border_default"
     app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
         android:orientation="vertical"
         android:padding="16dp">
-
-        <!-- 1. MÃ LỊCH HẸN VÀ TRẠNG THÁI -->
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/txtBarberTodayItemBookingCode"
-
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-
-                android:text="Mã lịch: BK000001"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary"
-
+                android:ellipsize="end"
                 android:maxLines="1"
-                android:ellipsize="end"/>
+                android:text="Mã lịch: —"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberTodayItemStatus"
-
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:layout_marginStart="8dp"
-
-                android:text="Chờ xác nhận"
-                android:textSize="11sp"
-
-                android:clickable="false"
                 android:checkable="false"
+                android:clickable="false"
                 android:focusable="false"
-
+                android:text="—"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                app:chipBackgroundColor="@color/background"
                 app:chipCornerRadius="12dp"
                 app:chipStrokeWidth="0dp"
                 app:chipIconVisible="false"
                 app:checkedIconVisible="false"
-                app:closeIconVisible="false"/>
+                app:closeIconVisible="false" />
 
         </LinearLayout>
-
-        <!-- 2. TÊN DỊCH VỤ -->
 
         <TextView
             android:id="@+id/txtBarberTodayItemService"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:layout_marginTop="8dp"
-
-            android:text="Cắt tóc nam"
-
-            android:textSize="17sp"
-            android:textStyle="bold"
-
-            android:textColor="@color/text_primary"
-
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
             android:maxLines="2"
-            android:ellipsize="end"/>
+            android:text="Dịch vụ: —"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-        <!-- 3. KHUNG THỜI GIAN HẸN -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            app:cardBackgroundColor="@color/primary_light"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Thời gian hẹn"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/txtBarberTodayItemTime"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="—"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="36dp"
+                    android:layout_marginHorizontal="12dp"
+                    android:alpha="0.25"
+                    android:background="@color/primary_dark" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ngày hẹn"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/txtBarberTodayItemDate"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="—"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </com.google.android.material.card.MaterialCardView>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
             android:layout_marginTop="14dp"
-
-            android:padding="12dp"
-
-            android:orientation="horizontal"
             android:gravity="center_vertical"
-
-            android:background="@color/primary_light">
-
-            <!-- 3.1. GIỜ HẸN -->
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-
-                    android:text="Giờ hẹn"
-
-                    android:textSize="11sp"
-                    android:textColor="@color/text_secondary"/>
-
-                <TextView
-                    android:id="@+id/txtBarberTodayItemTime"
-
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="4dp"
-
-                    android:text="09:00"
-
-                    android:textSize="23sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/primary_dark"/>
-
-            </LinearLayout>
-
-            <!-- 3.2. NGÀY HẸN -->
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-
-                android:layout_marginStart="12dp"
-
-                android:orientation="vertical"
-                android:gravity="end">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-
-                    android:text="Ngày hẹn"
-
-                    android:textSize="11sp"
-                    android:textColor="@color/text_secondary"/>
-
-                <TextView
-                    android:id="@+id/txtBarberTodayItemDate"
-
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="6dp"
-
-                    android:text="05/11/2026"
-
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/primary_dark"/>
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-        <!-- 4. THỜI LƯỢNG DỊCH VỤ -->
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-
-            android:layout_marginTop="14dp"
-
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:orientation="horizontal">
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-
                 android:text="Thời lượng dịch vụ"
-
-                android:textSize="13sp"
-                android:textColor="@color/text_secondary"/>
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/txtBarberTodayItemDuration"
-
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:layout_marginStart="12dp"
-
-                android:text="30 phút"
-
+                android:text="—"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"/>
+                android:textStyle="bold" />
 
         </LinearLayout>
 
-        <!-- 5. MÃ KHÁCH HÀNG -->
-
         <TextView
             android:id="@+id/txtBarberTodayItemCustomerId"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:layout_marginTop="12dp"
-
-            android:text="Mã khách hàng: CUS000001"
-
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:ellipsize="end"/>
-
-        <!-- 6. CHI NHÁNH -->
+            android:text="Mã khách hàng: —"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/txtBarberTodayItemBranch"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:layout_marginTop="9dp"
-
-            android:text="Chi nhánh: BarberUpdate"
-
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
             android:maxLines="2"
-            android:ellipsize="end"/>
+            android:text="Chi nhánh: —"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
 
-        <!-- 7. ĐƯỜNG PHÂN CÁCH -->
+        <TextView
+            android:id="@+id/txtBarberTodayItemNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@color/background"
+            android:ellipsize="end"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="3"
+            android:padding="12dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/txtBarberTodayItemCancellationReason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@color/background"
+            android:ellipsize="end"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="3"
+            android:padding="12dp"
+            android:textColor="@color/status_cancelled"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layoutBarberTodayItemPromotion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@color/background"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Thông tin khuyến mãi"
+                android:textColor="@color/primary_dark"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/txtBarberTodayItemPromotionName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="10dp"
+                android:background="@color/border_default" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Giá ban đầu"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtBarberTodayItemOriginalPrice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="— ₫"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Số tiền giảm"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtBarberTodayItemDiscountAmount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="— ₫"
+                    android:textColor="@color/success"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
+
+        </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-
             android:layout_marginTop="16dp"
-            android:layout_marginBottom="13dp"
-
-            android:background="@color/border_default"/>
-
-        <!-- 8. TỔNG TIỀN VÀ XEM CHI TIẾT -->
+            android:layout_marginBottom="12dp"
+            android:background="@color/border_default" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-
                 android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-
-                    android:text="Tổng tiền"
-
-                    android:textSize="12sp"
-                    android:textColor="@color/text_secondary"/>
+                    android:text="Tổng tiền lịch hẹn"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/txtBarberTodayItemPrice"
-
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-
-                    android:layout_marginTop="3dp"
-
-                    android:text="100.000 đ"
-
-                    android:textSize="17sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/primary_dark"/>
+                    android:layout_marginTop="4dp"
+                    android:text="— ₫"
+                    android:textColor="@color/primary_dark"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
 
             </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:layout_marginStart="10dp"
-
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-
+                android:gravity="center"
+                android:paddingVertical="10dp"
                 android:text="Xem chi tiết ›"
-
+                android:textColor="@color/primary"
                 android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"/>
+                android:textStyle="bold" />
 
         </LinearLayout>
 

@@ -10,6 +10,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -19,9 +21,10 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.Branch;
 import com.example.barber_shop.data.model.SalonService;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
 import com.example.barber_shop.data.repository.BarberRepository;
 import com.example.barber_shop.data.repository.BranchRepository;
 import com.example.barber_shop.data.repository.ServiceRepository;
@@ -32,466 +35,519 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 
-public class CustomerServiceListActivity
-        extends AppCompatActivity {
+public class CustomerServiceListActivity extends AppCompatActivity {
 
-    // ========================================
-    // 1. CÁC KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
-
-    // ID chi nhánh đã chọn
-    public static final String EXTRA_BRANCH_ID =
-            "extra_branch_id";
-
-    // ID Barber đã chọn - MỚI
-    public static final String EXTRA_BARBER_ID =
-            "extra_barber_id";
-
-    // Trạng thái Booking
-    public static final String EXTRA_BOOKING_MODE =
-            "extra_booking_mode";
-
-    // Từ khóa tìm kiếm ban đầu
+    public static final String EXTRA_BRANCH_ID = "extra_branch_id";
+    public static final String EXTRA_BARBER_ID = "extra_barber_id";
+    public static final String EXTRA_BOOKING_MODE = "extra_booking_mode";
     public static final String EXTRA_INITIAL_SEARCH_KEYWORD =
             "extra_initial_search_keyword";
 
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
+
+    private static final String CATEGORY_HAIRCUT = "Cắt tóc";
+    private static final String CATEGORY_STYLING = "Tạo kiểu";
+    private static final String CATEGORY_CARE = "Chăm sóc";
+    private static final String CATEGORY_OTHER = "Khác";
 
     private MaterialToolbar toolbarCustomerServices;
-
     private TextInputEditText edtCustomerServiceSearch;
-
     private RecyclerView recyclerCustomerServices;
-
     private TextView txtCustomerServicesSubtitle;
     private TextView txtCustomerServiceCount;
     private TextView txtEmptyCustomerServices;
-
     private ChipGroup chipGroupCustomerServices;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Adapter riêng của Customer
     private CustomerServiceAdapter serviceAdapter;
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
 
-    // Danh sách dịch vụ gốc
-    private final List<SalonService> allServices =
-            new ArrayList<>();
+    private final List<SalonService> allServices = new ArrayList<>();
 
-    // Danh mục đang được chọn
     private String selectedCategory = "";
-
-    // ID chi nhánh đã chọn
     private String currentBranchId;
-
-    // ID Barber đã chọn - MỚI
     private String currentBarberId;
-
-    // Trạng thái Booking
     private boolean bookingMode;
-
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+    private boolean isLoadingServices;
+    private boolean isRedirectingToLogin;
+    private String loadErrorMessage;
+    private int loadRequestVersion;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Khởi tạo SessionManager
         sessionManager = new SessionManager(this);
 
-        // Chỉ cho phép Customer đã đăng nhập
-        if (!sessionManager.isCustomer()) {
+        if (!sessionManager.isCustomer()
+                || !sessionManager.hasAuthenticatedSession()) {
             openLogin();
             return;
         }
 
-        // Kích hoạt Edge-to-Edge
         EdgeToEdge.enable(this);
-
-        // Sử dụng giao diện riêng của Customer
-        setContentView(
-                R.layout.activity_customer_service_list
-        );
+        setContentView(R.layout.activity_customer_service_list);
 
         setupWindowInsets();
         initViews();
         setupRecyclerView();
-
-        // Nhận dữ liệu và tải danh sách dịch vụ
-        if (!loadServices()) {
-            return;
-        }
-
-        // Thiết lập sự kiện
         setupListeners();
-
-        // Áp dụng từ khóa tìm kiếm ban đầu
         applyInitialSearch();
+        loadServices();
     }
-
-    // ========================================
-    // 5. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        // Không xử lý nếu Activity đang đóng
-        if (isFinishing()) {
+        if (isFinishing() || isRedirectingToLogin) {
             return;
         }
 
-        // Kiểm tra phiên đăng nhập Customer
-        if (!sessionManager.isCustomer()) {
-            openLogin();
-        }
+        ensureCustomerSession();
     }
 
-    // ========================================
-    // 6. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
+        View root = findViewById(R.id.customerServiceListRoot);
 
-        View root = findViewById(
-                R.id.customerServiceListRoot
-        );
+        final int left = root.getPaddingLeft();
+        final int top = root.getPaddingTop();
+        final int right = root.getPaddingRight();
+        final int bottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
                     );
 
                     return windowInsets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 7. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
-        // Toolbar
         toolbarCustomerServices = findViewById(
                 R.id.toolbarCustomerServices
         );
-
-        // Ô tìm kiếm dịch vụ
         edtCustomerServiceSearch = findViewById(
                 R.id.edtCustomerServiceSearch
         );
-
-        // RecyclerView
         recyclerCustomerServices = findViewById(
                 R.id.recyclerCustomerServices
         );
-
-        // Mô tả danh sách dịch vụ
         txtCustomerServicesSubtitle = findViewById(
                 R.id.txtCustomerServicesSubtitle
         );
-
-        // Số lượng dịch vụ
         txtCustomerServiceCount = findViewById(
                 R.id.txtCustomerServiceCount
         );
-
-        // Trạng thái không có kết quả
         txtEmptyCustomerServices = findViewById(
                 R.id.txtEmptyCustomerServices
         );
-
-        // Bộ lọc danh mục
         chipGroupCustomerServices = findViewById(
                 R.id.chipGroupCustomerServices
         );
     }
 
-    // ========================================
-    // 8. THIẾT LẬP RECYCLERVIEW
-    // ========================================
-
     private void setupRecyclerView() {
-
-        // Tạo Adapter riêng của Customer
         serviceAdapter = new CustomerServiceAdapter(
                 this::openServiceDetail
         );
 
-        // Hiển thị danh sách theo chiều dọc
         recyclerCustomerServices.setLayoutManager(
                 new LinearLayoutManager(this)
         );
-
-        // Gắn Adapter vào RecyclerView
-        recyclerCustomerServices.setAdapter(
-                serviceAdapter
-        );
+        recyclerCustomerServices.setAdapter(serviceAdapter);
     }
 
-    // ========================================
-    // 9. NHẬN DỮ LIỆU VÀ TẢI DANH SÁCH DỊCH VỤ
-    // ========================================
-
     private boolean loadServices() {
-
-        // Nhận ID chi nhánh
         currentBranchId = normalizeId(
-                getIntent().getStringExtra(
-                        EXTRA_BRANCH_ID
-                )
+                getIntent().getStringExtra(EXTRA_BRANCH_ID)
         );
-
-        // Nhận ID Barber - MỚI
         currentBarberId = normalizeId(
-                getIntent().getStringExtra(
-                        EXTRA_BARBER_ID
-                )
+                getIntent().getStringExtra(EXTRA_BARBER_ID)
         );
-
-        // Nhận trạng thái Booking
         bookingMode = getIntent().getBooleanExtra(
                 EXTRA_BOOKING_MODE,
                 false
         );
 
-        // ========================================
-        // 9.1. KIỂM TRA BARBER ĐÃ CHỌN
-        // ========================================
-
-        // Nếu Customer chọn Barber trước,
-        // cần kiểm tra Barber và chi nhánh làm việc.
-
-        if (currentBarberId != null) {
-
-            // Tìm Barber trong Repository
-            Barber selectedBarber =
-                    BarberRepository.findById(
-                            currentBarberId
-                    );
-
-            // Kiểm tra Barber tồn tại
-            if (selectedBarber == null) {
-
-                showErrorAndFinish(
-                        "Không tìm thấy Barber đã chọn."
-                );
-
-                return false;
-            }
-
-            // Chi nhánh làm việc của Barber
-            String barberBranchId = normalizeId(
-                    selectedBarber.getBranchId()
-            );
-
-            // Kiểm tra dữ liệu chi nhánh
-            if (barberBranchId == null) {
-
-                showErrorAndFinish(
-                        "Barber chưa có chi nhánh làm việc."
-                );
-
-                return false;
-            }
-
-            // Nếu đã chọn chi nhánh trước đó,
-            // chi nhánh phải trùng với chi nhánh
-            // mà Barber đang làm việc.
-
-            if (currentBranchId != null
-                    && !currentBranchId.equals(
-                    barberBranchId
-            )) {
-
-                showErrorAndFinish(
-                        "Barber không thuộc chi nhánh đã chọn."
-                );
-
-                return false;
-            }
-
-            // Nếu chưa có chi nhánh nhưng đã có Barber,
-            // tự lấy chi nhánh làm việc của Barber.
-
-            if (currentBranchId == null) {
-
-                currentBranchId = barberBranchId;
-            }
+        if (currentBranchId != null
+                && !isValidUuid(currentBranchId)) {
+            showErrorAndFinish("Mã chi nhánh không hợp lệ.");
+            return false;
         }
 
-        // ========================================
-        // 9.2. XÓA DANH SÁCH CŨ
-        // ========================================
+        if (currentBarberId != null
+                && !isValidUuid(currentBarberId)) {
+            showErrorAndFinish("Mã Barber không hợp lệ.");
+            return false;
+        }
 
-        allServices.clear();
-
-        // ========================================
-        // 9.3. TRƯỜNG HỢP CHƯA CHỌN CHI NHÁNH
-        // ========================================
-
-        if (currentBranchId == null) {
-
-            // Mở từ Customer Home hoặc Search,
-            // chưa chọn chi nhánh hay Barber.
-
-            // Hiển thị tất cả dịch vụ
-            allServices.addAll(
-                    ServiceRepository.getSampleServices()
-            );
-
-            // Nếu đang đặt lịch
-            if (bookingMode) {
-
-                txtCustomerServicesSubtitle.setText(
-                        "Chọn dịch vụ để bắt đầu đặt lịch."
-                );
-            }
-
-        } else {
-
-            // ========================================
-            // 9.4. TRƯỜNG HỢP ĐÃ CÓ CHI NHÁNH
-            // ========================================
-
-            // Tìm chi nhánh theo ID
-            Branch branch = BranchRepository.findById(
-                    currentBranchId
-            );
-
-            // Kiểm tra chi nhánh tồn tại
-            if (branch == null) {
-
-                showErrorAndFinish(
-                        "Không tìm thấy chi nhánh."
-                );
-
-                return false;
-            }
-
-            // ========================================
-            // 9.5. CẬP NHẬT TIÊU ĐỀ
-            // ========================================
-
-            if (currentBarberId != null) {
-
-                // Customer đã chọn Barber trước
-                Barber barber = BarberRepository.findById(
-                        currentBarberId
-                );
-
-                if (barber != null) {
-
-                    txtCustomerServicesSubtitle.setText(
-                            "Chọn dịch vụ để đặt lịch với "
-                                    + barber.getName()
-                                    + " tại "
-                                    + branch.getName()
-                    );
-                }
-
-            } else if (bookingMode) {
-
-                // Đang đặt lịch tại chi nhánh
-                txtCustomerServicesSubtitle.setText(
-                        "Chọn dịch vụ để đặt lịch tại "
-                                + branch.getName()
-                );
-
-            } else {
-
-                // Chỉ đang xem danh sách dịch vụ
-                txtCustomerServicesSubtitle.setText(
-                        "Dịch vụ tại " + branch.getName()
-                );
-            }
-
-            // ========================================
-            // 9.6. LỌC DỊCH VỤ THEO CHI NHÁNH
-            // ========================================
-
-            allServices.addAll(
-                    ServiceRepository.getServicesForBranch(
-                            currentBranchId
-                    )
+        if (currentBranchId == null && currentBarberId == null) {
+            txtCustomerServicesSubtitle.setText(
+                    bookingMode
+                            ? "Chọn dịch vụ để bắt đầu đặt lịch."
+                            : "Chọn dịch vụ phù hợp với phong cách của bạn."
             );
         }
 
-        // ========================================
-        // 9.7. HIỂN THỊ DANH SÁCH BAN ĐẦU
-        // ========================================
-
-        updateServiceList(
-                new ArrayList<>(allServices)
-        );
-
+        startLoadServices();
         return true;
     }
 
-    // ========================================
-    // 10. CHUẨN HÓA ID
-    // ========================================
-
-    private String normalizeId(String value) {
-
-        if (value == null) {
-            return null;
+    private void startLoadServices() {
+        if (!ensureCustomerSession()) {
+            return;
         }
 
-        String normalized = value.trim();
+        int version = ++loadRequestVersion;
+        String userId = sessionManager.getUserId();
 
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+        showLoading();
+
+        if (currentBarberId != null) {
+            loadSelectedBarber(version, userId);
+        } else if (currentBranchId != null) {
+            loadSelectedBranch(version, userId, null);
+        } else {
+            loadBackendServices(version, userId, null);
+        }
     }
 
-    // ========================================
-    // 11. XỬ LÝ SỰ KIỆN
-    // ========================================
+    private void loadSelectedBarber(
+            int version,
+            @NonNull String userId
+    ) {
+        BarberRepository.getPublicBarberById(
+                currentBarberId,
+                new BarberRepository.PublicBarberCallback() {
+                    @Override
+                    public void onSuccess(@NonNull BarberResponse barber) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        String barberBranchId = normalizeId(
+                                barber.getBranchId()
+                        );
+
+                        if (!barber.isActive()
+                                || !isValidUuid(barberBranchId)) {
+                            showLoadError("Barber đã chọn hiện không khả dụng.");
+                            return;
+                        }
+
+                        if (currentBranchId != null
+                                && !currentBranchId.equalsIgnoreCase(
+                                barberBranchId
+                        )) {
+                            showLoadError(
+                                    "Barber không thuộc chi nhánh đã chọn."
+                            );
+                            return;
+                        }
+
+                        currentBranchId = barberBranchId;
+                        loadSelectedBranch(version, userId, barber);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void loadSelectedBranch(
+            int version,
+            @NonNull String userId,
+            @Nullable BarberResponse selectedBarber
+    ) {
+        BranchRepository.getPublicBranchById(
+                currentBranchId,
+                new BranchRepository.PublicBranchCallback() {
+                    @Override
+                    public void onSuccess(@NonNull BranchResponse branch) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        if (!branch.isActive()) {
+                            showLoadError(
+                                    "Chi nhánh đã chọn hiện không hoạt động."
+                            );
+                            return;
+                        }
+
+                        String branchName = isBlank(branch.getName())
+                                ? "chi nhánh đã chọn"
+                                : branch.getName();
+
+                        if (selectedBarber != null) {
+                            String barberName = isBlank(selectedBarber.getName())
+                                    ? "Barber đã chọn"
+                                    : selectedBarber.getName();
+
+                            txtCustomerServicesSubtitle.setText(
+                                    "Chọn dịch vụ để đặt lịch với "
+                                            + barberName + " tại " + branchName
+                            );
+
+                            loadBackendServices(
+                                    version,
+                                    userId,
+                                    toServiceIds(selectedBarber.getServiceIds())
+                            );
+                            return;
+                        }
+
+                        txtCustomerServicesSubtitle.setText(
+                                bookingMode
+                                        ? "Chọn dịch vụ để đặt lịch tại " + branchName
+                                        : "Dịch vụ tại " + branchName
+                        );
+
+                        loadBranchBarberServices(version, userId);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void loadBranchBarberServices(
+            int version,
+            @NonNull String userId
+    ) {
+        BarberRepository.getPublicBarbersByBranch(
+                currentBranchId,
+                new BarberRepository.PublicBarbersCallback() {
+                    @Override
+                    public void onSuccess(@NonNull List<BarberResponse> barbers) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        Set<String> allowedServiceIds = new HashSet<>();
+
+                        for (BarberResponse barber : barbers) {
+                            if (barber != null && barber.isActive()) {
+                                allowedServiceIds.addAll(
+                                        toServiceIds(barber.getServiceIds())
+                                );
+                            }
+                        }
+
+                        loadBackendServices(
+                                version,
+                                userId,
+                                allowedServiceIds
+                        );
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void loadBackendServices(
+            int version,
+            @NonNull String userId,
+            @Nullable Set<String> allowedServiceIds
+    ) {
+        if (allowedServiceIds != null && allowedServiceIds.isEmpty()) {
+            completeLoad(new ArrayList<>());
+            return;
+        }
+
+        ServiceRepository.getPublicServices(
+                new ServiceRepository.PublicServicesCallback() {
+                    @Override
+                    public void onSuccess(@NonNull List<ServiceResponse> services) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        List<SalonService> mapped = new ArrayList<>();
+
+                        for (ServiceResponse response : services) {
+                            if (response == null
+                                    || !response.isActive()
+                                    || !isValidUuid(response.getId())) {
+                                continue;
+                            }
+
+                            if (allowedServiceIds != null
+                                    && !allowedServiceIds.contains(
+                                    response.getId().toLowerCase(Locale.ROOT)
+                            )) {
+                                continue;
+                            }
+
+                            mapped.add(toSalonService(response));
+                        }
+
+                        completeLoad(mapped);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    @NonNull
+    private Set<String> toServiceIds(@Nullable List<String> ids) {
+        Set<String> result = new HashSet<>();
+
+        if (ids != null) {
+            for (String id : ids) {
+                if (isValidUuid(id)) {
+                    result.add(id.trim().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    @NonNull
+    private SalonService toSalonService(
+            @NonNull ServiceResponse response
+    ) {
+        String name = isBlank(response.getName())
+                ? "Dịch vụ"
+                : response.getName();
+
+        return new SalonService(
+                response.getId(),
+                name,
+                inferCategory(name),
+                response.getDescription() == null
+                        ? ""
+                        : response.getDescription(),
+                response.getDurationMinutes(),
+                response.getPrice(),
+                R.drawable.ic_splash_scissors,
+                SalonService.STATUS_ACTIVE
+        );
+    }
+
+    @NonNull
+    private String inferCategory(@Nullable String name) {
+        String value = normalizeText(name);
+
+        if (value.contains("cat toc")
+                || value.contains("haircut")
+                || value.contains("fade")
+                || value.contains("taper")
+                || value.contains("undercut")) {
+            return CATEGORY_HAIRCUT;
+        }
+
+        if (value.contains("tao kieu")
+                || value.contains("uon")
+                || value.contains("nhuom")
+                || value.contains("pomade")
+                || value.contains("styling")
+                || value.contains("dye")) {
+            return CATEGORY_STYLING;
+        }
+
+        if (value.contains("goi")
+                || value.contains("cham soc")
+                || value.contains("duong")
+                || value.contains("phuc hoi")
+                || value.contains("massage")
+                || value.contains("cao rau")
+                || value.contains("shave")
+                || value.contains("wash")
+                || value.contains("spa")) {
+            return CATEGORY_CARE;
+        }
+
+        return CATEGORY_OTHER;
+    }
+
+    private void showLoading() {
+        isLoadingServices = true;
+        loadErrorMessage = null;
+        allServices.clear();
+        serviceAdapter.submitList(new ArrayList<>());
+
+        txtCustomerServiceCount.setText("Đang tải dịch vụ...");
+        txtEmptyCustomerServices.setText("Đang tải dịch vụ...");
+        txtEmptyCustomerServices.setVisibility(View.VISIBLE);
+        txtEmptyCustomerServices.setOnClickListener(null);
+        txtEmptyCustomerServices.setClickable(false);
+    }
+
+    private void completeLoad(@NonNull List<SalonService> services) {
+        isLoadingServices = false;
+        loadErrorMessage = null;
+        allServices.clear();
+        allServices.addAll(services);
+        filterServices();
+    }
+
+    private void showLoadError(@NonNull String message) {
+        isLoadingServices = false;
+        loadErrorMessage = isBlank(message)
+                ? "Không thể tải dịch vụ từ Backend."
+                : message;
+        allServices.clear();
+        updateServiceList(new ArrayList<>());
+    }
 
     private void setupListeners() {
-
-        // ========================================
-        // 11.1. QUAY VỀ MÀN HÌNH TRƯỚC
-        // ========================================
-
-        toolbarCustomerServices
-                .setNavigationOnClickListener(
-                        v -> finish()
-                );
-
-        // ========================================
-        // 11.2. TÌM KIẾM THEO THỜI GIAN THỰC
-        // ========================================
+        toolbarCustomerServices.setNavigationOnClickListener(
+                v -> finish()
+        );
 
         edtCustomerServiceSearch.addTextChangedListener(
                 new TextWatcher() {
-
                     @Override
                     public void beforeTextChanged(
                             CharSequence s,
@@ -508,158 +564,187 @@ public class CustomerServiceListActivity
                             int before,
                             int count
                     ) {
-
                         filterServices();
                     }
 
                     @Override
-                    public void afterTextChanged(
-                            Editable s
-                    ) {
+                    public void afterTextChanged(Editable s) {
                     }
                 }
         );
 
-        // ========================================
-        // 11.3. LỌC THEO DANH MỤC
-        // ========================================
+        chipGroupCustomerServices.setOnCheckedStateChangeListener(
+                (group, checkedIds) -> {
+                    if (checkedIds.isEmpty()) {
+                        return;
+                    }
 
-        chipGroupCustomerServices
-                .setOnCheckedStateChangeListener(
-                        (group, checkedIds) -> {
+                    int checkedId = checkedIds.get(0);
 
-                            if (checkedIds.isEmpty()) {
-                                return;
-                            }
+                    if (checkedId == R.id.chipCustomerHaircut) {
+                        selectedCategory = CATEGORY_HAIRCUT;
+                    } else if (checkedId == R.id.chipCustomerStyling) {
+                        selectedCategory = CATEGORY_STYLING;
+                    } else if (checkedId == R.id.chipCustomerCare) {
+                        selectedCategory = CATEGORY_CARE;
+                    } else {
+                        selectedCategory = "";
+                    }
 
-                            int checkedId =
-                                    checkedIds.get(0);
-
-                            // Danh mục Cắt tóc
-                            if (checkedId
-                                    == R.id.chipCustomerHaircut) {
-
-                                selectedCategory = "Cắt tóc";
-
-                                // Danh mục Tạo kiểu
-                            } else if (checkedId
-                                    == R.id.chipCustomerStyling) {
-
-                                selectedCategory = "Tạo kiểu";
-
-                                // Danh mục Chăm sóc
-                            } else if (checkedId
-                                    == R.id.chipCustomerCare) {
-
-                                selectedCategory = "Chăm sóc";
-
-                                // Tất cả dịch vụ
-                            } else {
-
-                                selectedCategory = "";
-                            }
-
-                            // Lọc lại danh sách
-                            filterServices();
-                        }
-                );
+                    filterServices();
+                }
+        );
     }
 
-    // ========================================
-    // 12. NHẬN TỪ KHÓA TÌM KIẾM BAN ĐẦU
-    // ========================================
-
     private void applyInitialSearch() {
+        String keyword = getIntent().getStringExtra(
+                EXTRA_INITIAL_SEARCH_KEYWORD
+        );
 
-        String initialKeyword =
-                getIntent().getStringExtra(
-                        EXTRA_INITIAL_SEARCH_KEYWORD
-                );
-
-        if (initialKeyword != null
-                && !initialKeyword.trim().isEmpty()) {
-
-            // Điền từ khóa vào ô tìm kiếm
-            edtCustomerServiceSearch.setText(
-                    initialKeyword
-            );
-
-            // Đặt con trỏ cuối chuỗi
-            edtCustomerServiceSearch.setSelection(
-                    initialKeyword.length()
-            );
-
-            // TextWatcher tự động lọc kết quả
+        if (!isBlank(keyword)) {
+            edtCustomerServiceSearch.setText(keyword);
+            edtCustomerServiceSearch.setSelection(keyword.length());
         }
     }
 
-    // ========================================
-    // 13. TÌM KIẾM VÀ LỌC DỊCH VỤ
-    // ========================================
-
     private void filterServices() {
+        if (isLoadingServices) {
+            return;
+        }
 
-        // Lấy từ khóa tìm kiếm
-        Editable input =
-                edtCustomerServiceSearch.getText();
-
+        Editable input = edtCustomerServiceSearch.getText();
         String keyword = input == null
                 ? ""
                 : input.toString().trim();
+        String normalizedKeyword = normalizeText(keyword);
 
-        // Chuẩn hóa từ khóa
-        String normalizedKeyword = normalizeText(
-                keyword
-        );
+        List<SalonService> filtered = new ArrayList<>();
 
-        // Danh sách sau khi lọc
-        List<SalonService> filtered =
-                new ArrayList<>();
-
-        // Duyệt danh sách dịch vụ
         for (SalonService service : allServices) {
-
-            // ========================================
-            // 13.1. KIỂM TRA DANH MỤC
-            // ========================================
-
-            boolean matchesCategory =
-                    selectedCategory.isEmpty()
-                            || selectedCategory.equals(
-                            service.getCategory()
-                    );
-
-            // ========================================
-            // 13.2. KIỂM TRA TỪ KHÓA
-            // ========================================
-
-            boolean matchesKeyword =
-                    normalizeText(service.getName())
-                            .contains(normalizedKeyword)
-                            || normalizeText(
-                            service.getDescription()
-                    ).contains(normalizedKeyword);
-
-            // ========================================
-            // 13.3. KẾT HỢP HAI ĐIỀU KIỆN
-            // ========================================
+            boolean matchesCategory = selectedCategory.isEmpty()
+                    || selectedCategory.equals(service.getCategory());
+            boolean matchesKeyword = normalizeText(service.getName())
+                    .contains(normalizedKeyword)
+                    || normalizeText(service.getDescription())
+                    .contains(normalizedKeyword);
 
             if (matchesCategory && matchesKeyword) {
-
                 filtered.add(service);
             }
         }
 
-        // Cập nhật RecyclerView
         updateServiceList(filtered);
     }
 
-    // ========================================
-    // 14. CHUẨN HÓA TIẾNG VIỆT
-    // ========================================
+    private void updateServiceList(@NonNull List<SalonService> services) {
+        serviceAdapter.submitList(new ArrayList<>(services));
 
-    private String normalizeText(String text) {
+        txtCustomerServiceCount.setText(
+                String.format(
+                        Locale.getDefault(),
+                        "%d dịch vụ",
+                        services.size()
+                )
+        );
 
+        if (loadErrorMessage != null) {
+            txtEmptyCustomerServices.setText(
+                    loadErrorMessage + "\nChạm để thử lại."
+            );
+            txtEmptyCustomerServices.setVisibility(View.VISIBLE);
+            txtEmptyCustomerServices.setClickable(true);
+            txtEmptyCustomerServices.setOnClickListener(
+                    v -> startLoadServices()
+            );
+            return;
+        }
+
+        txtEmptyCustomerServices.setOnClickListener(null);
+        txtEmptyCustomerServices.setClickable(false);
+
+        if (services.isEmpty()) {
+            txtEmptyCustomerServices.setText(
+                    allServices.isEmpty()
+                            ? "Hiện chưa có dịch vụ phù hợp tại đây."
+                            : "Không tìm thấy dịch vụ phù hợp."
+            );
+            txtEmptyCustomerServices.setVisibility(View.VISIBLE);
+        } else {
+            txtEmptyCustomerServices.setVisibility(View.GONE);
+        }
+    }
+
+    private void openServiceDetail(@Nullable SalonService service) {
+        if (service == null || !ensureCustomerSession()) {
+            return;
+        }
+
+        Intent intent = new Intent(
+                this,
+                CustomerServiceDetailActivity.class
+        );
+        intent.putExtra(
+                CustomerServiceDetailActivity.EXTRA_SERVICE_ID,
+                service.getId()
+        );
+
+        if (currentBranchId != null) {
+            intent.putExtra(
+                    CustomerServiceDetailActivity.EXTRA_BRANCH_ID,
+                    currentBranchId
+            );
+        }
+
+        if (currentBarberId != null) {
+            intent.putExtra(
+                    CustomerServiceDetailActivity.EXTRA_BARBER_ID,
+                    currentBarberId
+            );
+        }
+
+        intent.putExtra(
+                CustomerServiceDetailActivity.EXTRA_BOOKING_MODE,
+                bookingMode
+        );
+
+        startActivity(intent);
+    }
+
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
+
+        openLogin();
+        return false;
+    }
+
+    private boolean isCurrentRequest(
+            int version,
+            @NonNull String userId
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && loadRequestVersion == version
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && userId.equals(sessionManager.getUserId());
+    }
+
+    @Nullable
+    private String normalizeId(@Nullable String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    private boolean isValidUuid(@Nullable String value) {
+        return value != null
+                && UUID_PATTERN.matcher(value.trim()).matches();
+    }
+
+    @NonNull
+    private String normalizeText(@Nullable String text) {
         if (text == null) {
             return "";
         }
@@ -669,157 +754,34 @@ public class CustomerServiceListActivity
                 Normalizer.Form.NFD
         );
 
-        return normalized
-                .replaceAll("\\p{M}+", "")
+        return normalized.replaceAll("\\p{M}+", "")
                 .replace('đ', 'd')
                 .replace('Đ', 'D')
                 .toLowerCase(Locale.ROOT);
     }
 
-    // ========================================
-    // 15. CẬP NHẬT DANH SÁCH
-    // ========================================
-
-    private void updateServiceList(
-            List<SalonService> services
-    ) {
-
-        // Cập nhật danh sách cho Adapter
-        serviceAdapter.submitList(services);
-
-        // Hiển thị số lượng dịch vụ
-        txtCustomerServiceCount.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d dịch vụ",
-                        services.size()
-                )
-        );
-
-        // Hiển thị trạng thái không có kết quả
-        txtEmptyCustomerServices.setVisibility(
-                services.isEmpty()
-                        ? View.VISIBLE
-                        : View.GONE
-        );
+    private boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
     }
 
-    // ========================================
-    // 16. ĐIỀU HƯỚNG ĐẾN CUSTOMER SERVICE DETAIL
-    // ========================================
-
-    private void openServiceDetail(SalonService service) {
-
-        // Kiểm tra dịch vụ được chọn
-        if (service == null) {
-            return;
-        }
-
-        // Kiểm tra Session trước khi điều hướng
-        if (!sessionManager.isCustomer()) {
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 16.1. TẠO INTENT
-        // ========================================
-
-        Intent intent = new Intent(
-                CustomerServiceListActivity.this,
-                CustomerServiceDetailActivity.class
-        );
-
-        // ========================================
-        // 16.2. TRUYỀN ID DỊCH VỤ
-        // ========================================
-
-        intent.putExtra(
-                CustomerServiceDetailActivity.EXTRA_SERVICE_ID,
-                service.getId()
-        );
-
-        // ========================================
-        // 16.3. GIỮ ID CHI NHÁNH
-        // ========================================
-
-        if (currentBranchId != null) {
-
-            intent.putExtra(
-                    CustomerServiceDetailActivity.EXTRA_BRANCH_ID,
-                    currentBranchId
-            );
-        }
-
-        // ========================================
-        // 16.4. GIỮ ID BARBER - MỚI
-        // ========================================
-
-        if (currentBarberId != null) {
-
-            // Sử dụng key thống nhất "extra_barber_id".
-            //
-            // CustomerServiceDetailActivity sẽ được
-            // cập nhật để đọc key này và chuyển tiếp
-            // sang màn hình chọn ngày giờ.
-
-            intent.putExtra(
-                    EXTRA_BARBER_ID,
-                    currentBarberId
-            );
-        }
-
-        // ========================================
-        // 16.5. GIỮ TRẠNG THÁI BOOKING
-        // ========================================
-
-        intent.putExtra(
-                CustomerServiceDetailActivity.EXTRA_BOOKING_MODE,
-                bookingMode
-        );
-
-        // ========================================
-        // 16.6. MỞ SERVICE DETAIL
-        // ========================================
-
-        startActivity(intent);
+    private void showErrorAndFinish(@NonNull String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        finish();
     }
-
-    // ========================================
-    // 17. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
 
     private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
 
-        Intent intent = new Intent(
-                CustomerServiceListActivity.this,
-                LoginActivity.class
-        );
+        isRedirectingToLogin = true;
 
-        // Xóa các Activity cũ khỏi Back Stack
+        Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
-
         startActivity(intent);
-
-        finish();
-    }
-
-    // ========================================
-    // 18. XỬ LÝ DỮ LIỆU KHÔNG HỢP LỆ
-    // ========================================
-
-    private void showErrorAndFinish(String message) {
-
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
-
         finish();
     }
 }
-

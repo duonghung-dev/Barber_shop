@@ -464,7 +464,68 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- ========================================
-                 9. LƯU Ý VỀ VIỆC XÁC NHẬN
+                 9. CARD CHÍNH SÁCH ĐẶT LỊCH
+                 ======================================== -->
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/border_default"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="CHÍNH SÁCH ĐẶT LỊCH"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/txtConfirmBookingPolicy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Đang tải chính sách đặt lịch..."
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:lineSpacingExtra="4dp"
+                        android:textIsSelectable="true"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnConfirmRetryBookingPolicy"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="48dp"
+                        android:enabled="false"
+                        android:text="Thử tải lại chính sách"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="14sp"
+                        android:visibility="gone"
+                        app:strokeColor="@color/primary"
+                        app:strokeWidth="1dp"
+                        app:cornerRadius="12dp" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ========================================
+                 10. LƯU Ý VỀ VIỆC XÁC NHẬN
                  ======================================== -->
 
             <TextView
@@ -483,7 +544,7 @@
     </ScrollView>
 
     <!-- ========================================
-         10. KHU VỰC XÁC NHẬN CỐ ĐỊNH
+         11. KHU VỰC XÁC NHẬN CỐ ĐỊNH
          ======================================== -->
 
     <LinearLayout
@@ -494,7 +555,7 @@
         android:padding="16dp">
 
         <!-- ========================================
-             10.1. TRẠNG THÁI XÁC NHẬN
+             11.1. TRẠNG THÁI XÁC NHẬN
              ======================================== -->
 
         <TextView
@@ -509,7 +570,7 @@
             android:accessibilityLiveRegion="polite" />
 
         <!-- ========================================
-             10.2. NÚT XÁC NHẬN ĐẶT LỊCH
+             11.2. NÚT XÁC NHẬN ĐẶT LỊCH
              ======================================== -->
 
         <com.google.android.material.button.MaterialButton

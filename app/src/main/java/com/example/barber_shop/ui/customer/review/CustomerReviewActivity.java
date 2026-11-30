@@ -1,16 +1,17 @@
 
 package com.example.barber_shop.ui.customer.review;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.ProgressBar;
 import android.widget.RatingBar;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -18,261 +19,246 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.model.Review;
-import com.example.barber_shop.data.repository.BookingRepository;
-import com.example.barber_shop.data.repository.ReviewRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
-
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
+import com.google.gson.annotations.SerializedName;
 
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-public class CustomerReviewActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.Body;
+import retrofit2.http.GET;
+import retrofit2.http.POST;
+import retrofit2.http.Path;
 
-    // ========================================
-    // 1. KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
+public class CustomerReviewActivity extends AppCompatActivity {
 
-    // Sử dụng cùng key với Booking Detail
-    // để giữ thống nhất giữa các màn hình.
-    public static final String EXTRA_BOOKING_CODE =
-            "extra_booking_code";
+    public static final String EXTRA_BOOKING_CODE = "extra_booking_code";
 
-    // ========================================
-    // 2. KHAI BÁO VIEW
-    // ========================================
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
 
-    // Toolbar
+    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIMEZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
+    private static final int MAX_COMMENT_LENGTH = 500;
+
     private MaterialToolbar toolbarCustomerReview;
-
-    // ========================================
-    // 2.1. THÔNG TIN BOOKING
-    // ========================================
-
     private TextView txtCustomerReviewBookingCode;
     private TextView txtCustomerReviewServiceName;
     private TextView txtCustomerReviewBarberName;
     private TextView txtCustomerReviewBookingDateTime;
-
-    // ========================================
-    // 2.2. CHẤM ĐIỂM BARBER
-    // ========================================
-
     private RatingBar ratingCustomerBarber;
-
     private TextView txtCustomerBarberRatingValue;
-
-    // ========================================
-    // 2.3. CHẤM ĐIỂM DỊCH VỤ
-    // ========================================
-
     private RatingBar ratingCustomerService;
-
     private TextView txtCustomerServiceRatingValue;
-
-    // ========================================
-    // 2.4. NHẬN XÉT
-    // ========================================
-
     private TextInputLayout layoutCustomerReviewComment;
-
     private TextInputEditText edtCustomerReviewComment;
-
-    // ========================================
-    // 2.5. GỬI ĐÁNH GIÁ
-    // ========================================
-
     private MaterialButton btnCustomerSubmitReview;
-
     private ProgressBar progressCustomerSubmitReview;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
-
-    // Booking hiện tại
-    private Booking currentBooking;
-
-    // Mã Booking nhận từ Intent
     private String currentBookingCode;
+    private BookingResponse currentBooking;
+    private ReviewResponse existingReview;
 
-    // Đánh giá đã lưu, nếu có
-    private Review existingReview;
+    private boolean isReady;
+    private boolean isLoading;
+    private boolean isSubmitting;
+    private boolean submissionUncertain;
+    private boolean hasLoadError;
+    private boolean isSyncingRating;
+    private boolean isRedirectingToLogin;
 
-    // ========================================
-    // 3.1. TRẠNG THÁI XỬ LÝ
-    // ========================================
+    private int requestVersion;
 
-    // Đã tải và xác minh Booking thành công?
-    private boolean isReady = false;
+    private Call<ApiResponse<BookingResponse>> bookingCall;
+    private Call<ApiResponse<List<ReviewResponse>>> reviewsCall;
+    private Call<ApiResponse<ReviewResponse>> createCall;
 
-    // Đang tải thông tin Booking/Review?
-    private boolean isLoading = false;
+    private interface CustomerReviewApi {
 
-    // Đang gửi đánh giá?
-    private boolean isSubmitting = false;
+        @GET("bookings/me/{id}")
+        Call<ApiResponse<BookingResponse>> getMyBooking(
+                @Path("id") String bookingId
+        );
 
-    // ========================================
-    // 3.2. EXECUTOR
-    // ========================================
+        @GET("reviews/me")
+        Call<ApiResponse<List<ReviewResponse>>> getMyReviews();
 
-    // Các thao tác đọc/ghi SharedPreferences
-    // được thực hiện bên ngoài Main Thread.
-    private final ExecutorService reviewExecutor =
-            Executors.newSingleThreadExecutor();
+        @POST("reviews")
+        Call<ApiResponse<ReviewResponse>> createReview(
+                @Body CreateReviewRequest request
+        );
+    }
 
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+    private static final class BookingResponse {
+
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("customerId")
+        private String customerId;
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("serviceId")
+        private String serviceId;
+
+        @SerializedName("status")
+        private String status;
+
+        @SerializedName("startAt")
+        private String startAt;
+    }
+
+    private static final class ReviewResponse {
+
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("bookingId")
+        private String bookingId;
+
+        @SerializedName("customerId")
+        private String customerId;
+
+        @SerializedName("rating")
+        private int rating;
+
+        @SerializedName("comment")
+        private String comment;
+    }
+
+    private static final class CreateReviewRequest {
+
+        private final String bookingId;
+        private final int rating;
+        private final String comment;
+
+        private CreateReviewRequest(
+                String bookingId,
+                int rating,
+                String comment
+        ) {
+            this.bookingId = bookingId;
+            this.rating = rating;
+            this.comment = comment;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // ========================================
-        // 4.1. KHỞI TẠO SESSION
-        // ========================================
-
         sessionManager = new SessionManager(this);
 
-        // Chỉ Customer đã đăng nhập được truy cập
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 4.2. KÍCH HOẠT EDGE-TO-EDGE
-        // ========================================
-
         EdgeToEdge.enable(this);
-
-        // ========================================
-        // 4.3. HIỂN THỊ XML
-        // ========================================
-
-        setContentView(
-                R.layout.activity_customer_review
-        );
-
-        // ========================================
-        // 4.4. KHỞI TẠO CÁC THÀNH PHẦN
-        // ========================================
+        setContentView(R.layout.activity_customer_review);
 
         setupWindowInsets();
         initViews();
         setupListeners();
 
-        // ========================================
-        // 4.5. NHẬN BOOKING CODE
-        // ========================================
-
         currentBookingCode = normalizeValue(
-                getIntent().getStringExtra(
-                        EXTRA_BOOKING_CODE
-                )
+                getIntent().getStringExtra(EXTRA_BOOKING_CODE)
         );
 
-        if (currentBookingCode == null) {
-
-            showErrorAndFinish(
-                    "Không tìm thấy mã lịch hẹn cần đánh giá."
-            );
-
+        if (!isValidUuid(currentBookingCode)) {
+            showToast("Mã lịch hẹn không đúng định dạng UUID.");
+            finish();
             return;
         }
 
-        // ========================================
-        // 4.6. TẢI THÔNG TIN ĐÁNH GIÁ
-        // ========================================
-
         loadReviewData();
     }
-
-    // ========================================
-    // 5. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()) {
-            return;
+        if (!isFinishing() && !isRedirectingToLogin) {
+            ensureCustomerSession();
         }
-
-        // Kiểm tra Customer còn đăng nhập
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-        }
-
-        // Không tự tải lại form tại đây,
-        // tránh làm mất nội dung Customer
-        // đang nhập nhưng chưa gửi.
-        //
-        // Repository sẽ kiểm tra lại Booking
-        // và đánh giá trùng khi thực sự gửi.
     }
 
-    // ========================================
-    // 6. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        requestVersion++;
+
+        if (bookingCall != null) {
+            bookingCall.cancel();
+        }
+
+        if (reviewsCall != null) {
+            reviewsCall.cancel();
+        }
+
+        if (createCall != null) {
+            createCall.cancel();
+        }
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
+        View root = findViewById(R.id.customerReviewRoot);
 
-        View root = findViewById(
-                R.id.customerReviewRoot
-        );
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
-                (view, windowInsets) -> {
-
-                    Insets insets = windowInsets.getInsets(
+                (view, insets) -> {
+                    Insets bars = insets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + bars.left,
+                            top + bars.top,
+                            right + bars.right,
+                            bottom + bars.bottom
                     );
 
-                    return windowInsets;
+                    return insets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 7. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
-        // ========================================
-        // 7.1. TOOLBAR
-        // ========================================
-
         toolbarCustomerReview = findViewById(
                 R.id.toolbarCustomerReview
         );
-
-        // ========================================
-        // 7.2. THÔNG TIN BOOKING
-        // ========================================
 
         txtCustomerReviewBookingCode = findViewById(
                 R.id.txtCustomerReviewBookingCode
@@ -290,10 +276,6 @@ public class CustomerReviewActivity
                 R.id.txtCustomerReviewBookingDateTime
         );
 
-        // ========================================
-        // 7.3. ĐÁNH GIÁ BARBER
-        // ========================================
-
         ratingCustomerBarber = findViewById(
                 R.id.ratingCustomerBarber
         );
@@ -301,10 +283,6 @@ public class CustomerReviewActivity
         txtCustomerBarberRatingValue = findViewById(
                 R.id.txtCustomerBarberRatingValue
         );
-
-        // ========================================
-        // 7.4. ĐÁNH GIÁ DỊCH VỤ
-        // ========================================
 
         ratingCustomerService = findViewById(
                 R.id.ratingCustomerService
@@ -314,10 +292,6 @@ public class CustomerReviewActivity
                 R.id.txtCustomerServiceRatingValue
         );
 
-        // ========================================
-        // 7.5. NHẬN XÉT
-        // ========================================
-
         layoutCustomerReviewComment = findViewById(
                 R.id.layoutCustomerReviewComment
         );
@@ -326,968 +300,940 @@ public class CustomerReviewActivity
                 R.id.edtCustomerReviewComment
         );
 
-        // ========================================
-        // 7.6. NÚT GỬI ĐÁNH GIÁ
-        // ========================================
-
         btnCustomerSubmitReview = findViewById(
                 R.id.btnCustomerSubmitReview
         );
-
-        // ========================================
-        // 7.7. PROGRESSBAR
-        // ========================================
 
         progressCustomerSubmitReview = findViewById(
                 R.id.progressCustomerSubmitReview
         );
 
-        // ========================================
-        // 7.8. TRẠNG THÁI BAN ĐẦU
-        // ========================================
+        layoutCustomerReviewComment.setHelperText(
+                "Backend lưu một điểm chung cho Barber và dịch vụ. Hai thanh sao sẽ đồng bộ cùng một mức."
+        );
 
-        // Chưa đọc dữ liệu nên chưa được gửi
         setReviewInputEnabled(false);
-
         updateRatingLabels();
         updateSubmitButton();
     }
 
-    // ========================================
-    // 8. THIẾT LẬP SỰ KIỆN
-    // ========================================
-
     private void setupListeners() {
-
-        // ========================================
-        // 8.1. QUAY LẠI
-        // ========================================
-
         toolbarCustomerReview.setNavigationOnClickListener(
                 v -> finish()
         );
 
-        // ========================================
-        // 8.2. CHẤM SAO BARBER
-        // ========================================
-
         ratingCustomerBarber.setOnRatingBarChangeListener(
-                (ratingBar, rating, fromUser) -> {
-
-                    // Cập nhật nội dung hiển thị
-                    updateRatingLabels();
-
-                    // Kiểm tra điều kiện gửi
-                    updateSubmitButton();
-                }
+                (bar, rating, fromUser) ->
+                        handleRatingChange(rating, true, fromUser)
         );
-
-        // ========================================
-        // 8.3. CHẤM SAO DỊCH VỤ
-        // ========================================
 
         ratingCustomerService.setOnRatingBarChangeListener(
-                (ratingBar, rating, fromUser) -> {
-
-                    updateRatingLabels();
-
-                    updateSubmitButton();
-                }
+                (bar, rating, fromUser) ->
+                        handleRatingChange(rating, false, fromUser)
         );
 
-        // ========================================
-        // 8.4. NÚT GỬI ĐÁNH GIÁ
-        // ========================================
-
-        btnCustomerSubmitReview.setOnClickListener(
-                v -> submitReview()
-        );
+        btnCustomerSubmitReview.setOnClickListener(v -> {
+            if (submissionUncertain) {
+                checkExistingReview();
+            } else if (hasLoadError) {
+                loadReviewData();
+            } else {
+                submitReview();
+            }
+        });
     }
 
-    // ========================================
-    // 9. TẢI THÔNG TIN BOOKING VÀ REVIEW
-    // ========================================
+    private void handleRatingChange(
+            float rating,
+            boolean fromBarber,
+            boolean fromUser
+    ) {
+        if (isSyncingRating) {
+            return;
+        }
+
+        if (fromUser) {
+            isSyncingRating = true;
+
+            if (fromBarber) {
+                ratingCustomerService.setRating(rating);
+            } else {
+                ratingCustomerBarber.setRating(rating);
+            }
+
+            isSyncingRating = false;
+        }
+
+        updateRatingLabels();
+        updateSubmitButton();
+    }
 
     private void loadReviewData() {
-
-        // ========================================
-        // 9.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession() || isSubmitting) {
             return;
         }
 
-        // ========================================
-        // 9.2. LẤY CUSTOMER ID
-        // ========================================
+        String customerId = sessionManager.getUserId();
 
-        final String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        if (customerId == null) {
-
-            showErrorAndFinish(
-                    "Không tìm thấy thông tin Customer."
+        if (!isValidUuid(customerId)) {
+            showLoadError(
+                    "Không tìm thấy tài khoản Customer hợp lệ."
             );
-
             return;
         }
 
-        // ========================================
-        // 9.3. KIỂM TRA BOOKING CODE
-        // ========================================
+        final int version = ++requestVersion;
 
-        if (currentBookingCode == null) {
-
-            showErrorAndFinish(
-                    "Mã lịch hẹn không hợp lệ."
-            );
-
-            return;
+        if (bookingCall != null) {
+            bookingCall.cancel();
         }
 
-        // ========================================
-        // 9.4. HIỂN THỊ LOADING
-        // ========================================
+        if (reviewsCall != null) {
+            reviewsCall.cancel();
+        }
 
         isLoading = true;
         isReady = false;
+        hasLoadError = false;
+        currentBooking = null;
+        existingReview = null;
 
-        progressCustomerSubmitReview.setVisibility(
-                View.VISIBLE
+        progressCustomerSubmitReview.setVisibility(View.VISIBLE);
+
+        txtCustomerReviewBookingCode.setText(
+                "Mã lịch hẹn: " + currentBookingCode
+        );
+
+        txtCustomerReviewServiceName.setText(
+                "Đang tải dịch vụ..."
+        );
+
+        txtCustomerReviewBarberName.setText(
+                "Barber: Đang tải..."
+        );
+
+        txtCustomerReviewBookingDateTime.setText(
+                "Ngày hẹn: Đang tải..."
         );
 
         setReviewInputEnabled(false);
         updateSubmitButton();
 
-        final Context appContext =
-                getApplicationContext();
+        try {
+            CustomerReviewApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(CustomerReviewApi.class);
 
-        final String bookingCode =
-                currentBookingCode;
+            bookingCall = api.getMyBooking(currentBookingCode);
 
-        // ========================================
-        // 9.5. ĐỌC TRÊN LUỒNG RIÊNG
-        // ========================================
+            bookingCall.enqueue(
+                    new Callback<ApiResponse<BookingResponse>>() {
 
-        reviewExecutor.execute(() -> {
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<BookingResponse>> call,
+                                @NonNull Response<ApiResponse<BookingResponse>> response
+                        ) {
+                            if (!isCurrentRequest(version, customerId)) {
+                                return;
+                            }
 
-            Booking loadedBooking = null;
-            Review loadedReview = null;
+                            ApiResponse<BookingResponse> body =
+                                    response.body();
 
-            String errorMessage = null;
+                            if (!response.isSuccessful()) {
+                                showLoadError(
+                                        getHttpError(response.code())
+                                );
+                                return;
+                            }
 
-            try {
+                            if (body == null
+                                    || !body.isSuccess()
+                                    || !isValidBooking(
+                                    body.getData(),
+                                    customerId
+                            )) {
+                                showLoadError(
+                                        "Backend trả về Booking không hợp lệ."
+                                );
+                                return;
+                            }
 
-                // ========================================
-                // 9.6. TÌM BOOKING THEO MÃ
-                // ========================================
+                            currentBooking = body.getData();
 
-                loadedBooking =
-                        BookingRepository.findByCode(
-                                appContext,
-                                bookingCode
-                        );
+                            displayBookingInfo();
+                            loadDisplayNames(version, customerId);
 
-                if (loadedBooking == null) {
+                            if (!"COMPLETED".equalsIgnoreCase(
+                                    currentBooking.status
+                            )) {
+                                isLoading = false;
 
-                    errorMessage =
-                            "Không tìm thấy lịch hẹn cần đánh giá.";
+                                progressCustomerSubmitReview.setVisibility(
+                                        View.GONE
+                                );
 
-                    // ========================================
-                    // 9.7. KIỂM TRA CUSTOMER SỞ HỮU
-                    // ========================================
+                                setReviewInputEnabled(false);
 
-                } else if (!customerId.equals(
-                        loadedBooking.getCustomerId()
-                )) {
+                                txtCustomerBarberRatingValue.setText(
+                                        "Chỉ có thể đánh giá Booking đã hoàn thành."
+                                );
 
-                    errorMessage =
-                            "Bạn không có quyền đánh giá lịch hẹn này.";
+                                updateSubmitButton();
+                                return;
+                            }
 
-                    // ========================================
-                    // 9.8. KIỂM TRA COMPLETED
-                    // ========================================
+                            loadMyReviews(version, customerId);
+                        }
 
-                } else if (!Booking.STATUS_COMPLETED.equals(
-                        loadedBooking.getStatus()
-                )) {
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<BookingResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentRequest(version, customerId)
+                                    && !call.isCanceled()) {
+                                showLoadError(
+                                        "Không thể kết nối để lấy thông tin Booking."
+                                );
+                            }
+                        }
+                    }
+            );
 
-                    errorMessage =
-                            "Chỉ có thể đánh giá lịch hẹn đã hoàn thành.";
-
-                } else {
-
-                    // ========================================
-                    // 9.9. TÌM ĐÁNH GIÁ ĐÃ GỬI
-                    // ========================================
-
-                    loadedReview =
-                            ReviewRepository.getReviewForBooking(
-                                    appContext,
-                                    customerId,
-                                    bookingCode
-                            );
-                }
-
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể tải thông tin đánh giá.";
-            }
-
-            final Booking resultBooking = loadedBooking;
-            final Review resultReview = loadedReview;
-            final String resultError = errorMessage;
-
-            // ========================================
-            // 9.10. CẬP NHẬT MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                // ========================================
-                // 9.11. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!isSameCustomer(customerId)) {
-
-                    openLogin();
-                    return;
-                }
-
-                isLoading = false;
-
-                progressCustomerSubmitReview.setVisibility(
-                        View.GONE
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, customerId)) {
+                showLoadError(
+                        "Không thể khởi tạo yêu cầu lấy Booking."
                 );
-
-                // ========================================
-                // 9.12. XỬ LÝ LỖI
-                // ========================================
-
-                if (resultError != null) {
-
-                    showErrorAndFinish(resultError);
-                    return;
-                }
-
-                // ========================================
-                // 9.13. HIỂN THỊ THÔNG TIN BOOKING
-                // ========================================
-
-                currentBooking = resultBooking;
-
-                displayBookingInfo();
-
-                isReady = true;
-
-                // ========================================
-                // 9.14. KIỂM TRA ĐÃ ĐÁNH GIÁ
-                // ========================================
-
-                existingReview = resultReview;
-
-                if (existingReview != null) {
-
-                    // Đã đánh giá: chỉ xem
-                    displayExistingReview();
-
-                } else {
-
-                    // Chưa đánh giá: cho nhập
-                    enableNewReview();
-                }
-
-                updateSubmitButton();
-            });
-        });
+            }
+        }
     }
 
-    // ========================================
-    // 10. HIỂN THỊ THÔNG TIN BOOKING
-    // ========================================
+    private boolean isValidBooking(
+            @Nullable BookingResponse booking,
+            @NonNull String customerId
+    ) {
+        return booking != null
+                && currentBookingCode.equalsIgnoreCase(booking.id)
+                && customerId.equalsIgnoreCase(booking.customerId)
+                && isValidUuid(booking.barberId)
+                && isValidUuid(booking.serviceId)
+                && !isBlank(booking.status)
+                && parseIsoDate(booking.startAt) != null;
+    }
 
     private void displayBookingInfo() {
-
         if (currentBooking == null) {
             return;
         }
 
-        // ========================================
-        // 10.1. MÃ BOOKING
-        // ========================================
-
         txtCustomerReviewBookingCode.setText(
-                "Mã lịch hẹn: "
-                        + currentBooking.getBookingCode()
+                "Mã lịch hẹn: " + currentBooking.id
         );
-
-        // ========================================
-        // 10.2. TÊN DỊCH VỤ
-        // ========================================
 
         txtCustomerReviewServiceName.setText(
-                currentBooking.getServiceName()
+                "Dịch vụ (" + currentBooking.serviceId + ")"
         );
-
-        // ========================================
-        // 10.3. TÊN BARBER
-        // ========================================
 
         txtCustomerReviewBarberName.setText(
-                "Barber: "
-                        + currentBooking.getBarberName()
+                "Barber (" + currentBooking.barberId + ")"
         );
 
-        // ========================================
-        // 10.4. NGÀY VÀ GIỜ
-        // ========================================
-
-        String bookingDate = normalizeValue(
-                currentBooking.getBookingDate()
-        );
-
-        String bookingTime = normalizeValue(
-                currentBooking.getBookingTime()
-        );
-
-        if (bookingDate == null) {
-            bookingDate = "--";
-        }
-
-        if (bookingTime == null) {
-            bookingTime = "--";
-        }
+        Date date = parseIsoDate(currentBooking.startAt);
 
         txtCustomerReviewBookingDateTime.setText(
                 "Ngày hẹn: "
-                        + bookingDate
-                        + " - "
-                        + bookingTime
+                        + formatDate(date, "dd/MM/yyyy - HH:mm")
         );
     }
 
-    // ========================================
-    // 11. BẬT FORM ĐÁNH GIÁ MỚI
-    // ========================================
-
-    private void enableNewReview() {
-
-        // ========================================
-        // 11.1. KIỂM TRA ĐIỀU KIỆN
-        // ========================================
-
-        if (!isReady || currentBooking == null) {
+    private void loadDisplayNames(
+            int version,
+            @NonNull String customerId
+    ) {
+        if (currentBooking == null) {
             return;
         }
 
-        // ========================================
-        // 11.2. CHƯA CÓ ĐÁNH GIÁ
-        // ========================================
+        String serviceId = currentBooking.serviceId;
+        String barberId = currentBooking.barberId;
 
-        existingReview = null;
+        ServiceRepository.getPublicServiceById(
+                serviceId,
+                new ServiceRepository.PublicServiceCallback() {
 
-        // ========================================
-        // 11.3. CHO PHÉP NHẬP
-        // ========================================
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (isCurrentRequest(version, customerId)
+                                && serviceId.equalsIgnoreCase(
+                                service.getId()
+                        )
+                                && !isBlank(service.getName())) {
+                            txtCustomerReviewServiceName.setText(
+                                    service.getName()
+                            );
+                        }
+                    }
 
-        setReviewInputEnabled(true);
+                    @Override
+                    public void onError(@NonNull String message) {
+                    }
+                }
+        );
 
-        // ========================================
-        // 11.4. CẬP NHẬT GIAO DIỆN
-        // ========================================
+        BarberRepository.getPublicBarberById(
+                barberId,
+                new BarberRepository.PublicBarberCallback() {
 
-        updateRatingLabels();
-        updateSubmitButton();
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse barber
+                    ) {
+                        if (isCurrentRequest(version, customerId)
+                                && barberId.equalsIgnoreCase(
+                                barber.getId()
+                        )
+                                && !isBlank(barber.getName())) {
+                            txtCustomerReviewBarberName.setText(
+                                    "Barber: " + barber.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                    }
+                }
+        );
     }
 
-    // ========================================
-    // 12. HIỂN THỊ ĐÁNH GIÁ ĐÃ GỬI
-    // ========================================
+    private void loadMyReviews(
+            int version,
+            @NonNull String customerId
+    ) {
+        if (reviewsCall != null) {
+            reviewsCall.cancel();
+        }
+
+        try {
+            CustomerReviewApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(CustomerReviewApi.class);
+
+            reviewsCall = api.getMyReviews();
+
+            reviewsCall.enqueue(
+                    new Callback<ApiResponse<List<ReviewResponse>>>() {
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<List<ReviewResponse>>> call,
+                                @NonNull Response<ApiResponse<List<ReviewResponse>>> response
+                        ) {
+                            if (!isCurrentRequest(version, customerId)) {
+                                return;
+                            }
+
+                            ApiResponse<List<ReviewResponse>> body =
+                                    response.body();
+
+                            if (!response.isSuccessful()
+                                    || body == null
+                                    || !body.isSuccess()
+                                    || body.getData() == null) {
+                                showLoadError(
+                                        response.isSuccessful()
+                                                ? "Không thể xác minh đánh giá đã gửi."
+                                                : getHttpError(response.code())
+                                );
+                                return;
+                            }
+
+                            ReviewResponse found = findReview(
+                                    body.getData(),
+                                    customerId
+                            );
+
+                            hasLoadError = false;
+                            isLoading = false;
+
+                            progressCustomerSubmitReview.setVisibility(
+                                    View.GONE
+                            );
+
+                            if (found != null) {
+                                if (!isValidReview(found, customerId)) {
+                                    showLoadError(
+                                            "Đánh giá đã lưu không hợp lệ."
+                                    );
+                                    return;
+                                }
+
+                                existingReview = found;
+                                submissionUncertain = false;
+                                isReady = true;
+
+                                displayExistingReview();
+
+                            } else {
+                                boolean wasUncertain =
+                                        submissionUncertain;
+
+                                submissionUncertain = false;
+                                isReady = true;
+
+                                setReviewInputEnabled(true);
+                                updateRatingLabels();
+                                updateSubmitButton();
+
+                                if (wasUncertain) {
+                                    showToast(
+                                            "Chưa tìm thấy Review đã gửi. Bạn có thể kiểm tra lại trước khi gửi mới."
+                                    );
+                                }
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<List<ReviewResponse>>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentRequest(version, customerId)
+                                    && !call.isCanceled()) {
+                                showLoadError(
+                                        "Không thể kiểm tra đánh giá hiện có. Chạm để thử lại."
+                                );
+                            }
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, customerId)) {
+                showLoadError(
+                        "Không thể khởi tạo yêu cầu kiểm tra Review."
+                );
+            }
+        }
+    }
+
+    @Nullable
+    private ReviewResponse findReview(
+            @NonNull List<ReviewResponse> reviews,
+            @NonNull String customerId
+    ) {
+        for (ReviewResponse review : reviews) {
+            if (review != null
+                    && currentBookingCode.equalsIgnoreCase(
+                    review.bookingId
+            )
+                    && customerId.equalsIgnoreCase(
+                    review.customerId
+            )) {
+                return review;
+            }
+        }
+
+        return null;
+    }
+
+    private boolean isValidReview(
+            @Nullable ReviewResponse review,
+            @NonNull String customerId
+    ) {
+        return review != null
+                && isValidUuid(review.id)
+                && currentBookingCode.equalsIgnoreCase(review.bookingId)
+                && customerId.equalsIgnoreCase(review.customerId)
+                && review.rating >= 1
+                && review.rating <= 5;
+    }
 
     private void displayExistingReview() {
-
         if (existingReview == null) {
             return;
         }
 
-        // ========================================
-        // 12.1. CHẶN CHỈNH SỬA
-        // ========================================
-
-        setReviewInputEnabled(false);
-
-        // ========================================
-        // 12.2. HIỂN THỊ SỐ SAO BARBER
-        // ========================================
+        isSyncingRating = true;
 
         ratingCustomerBarber.setRating(
-                existingReview.getBarberRating()
+                existingReview.rating
         );
-
-        // ========================================
-        // 12.3. HIỂN THỊ SỐ SAO DỊCH VỤ
-        // ========================================
 
         ratingCustomerService.setRating(
-                existingReview.getServiceRating()
+                existingReview.rating
         );
 
-        // ========================================
-        // 12.4. HIỂN THỊ NHẬN XÉT
-        // ========================================
+        isSyncingRating = false;
 
         edtCustomerReviewComment.setText(
-                existingReview.getComment()
+                existingReview.comment == null
+                        ? ""
+                        : existingReview.comment
         );
 
-        // ========================================
-        // 12.5. CẬP NHẬT NHÃN
-        // ========================================
+        layoutCustomerReviewComment.setError(null);
 
+        layoutCustomerReviewComment.setHelperText(
+                "Đánh giá chung đã lưu tại Backend. Chỉ xem, không thể chỉnh sửa."
+        );
+
+        setReviewInputEnabled(false);
         updateRatingLabels();
-
         updateSubmitButton();
     }
 
-    // ========================================
-    // 13. BẬT/TẮT CÁC Ô NHẬP
-    // ========================================
-
-    private void setReviewInputEnabled(
-            boolean enabled
-    ) {
-
-        // ========================================
-        // 13.1. CHẤM SAO BARBER
-        // ========================================
-
-        // isIndicator = true:
-        // Chỉ hiển thị, không cho thay đổi.
-
-        ratingCustomerBarber.setIsIndicator(
-                !enabled
-        );
-
-        // ========================================
-        // 13.2. CHẤM SAO DỊCH VỤ
-        // ========================================
-
-        ratingCustomerService.setIsIndicator(
-                !enabled
-        );
-
-        // ========================================
-        // 13.3. Ô NHẬN XÉT
-        // ========================================
-
-        layoutCustomerReviewComment.setEnabled(
-                enabled
-        );
-
-        edtCustomerReviewComment.setEnabled(
-                enabled
-        );
+    private void setReviewInputEnabled(boolean enabled) {
+        ratingCustomerBarber.setIsIndicator(!enabled);
+        ratingCustomerService.setIsIndicator(!enabled);
+        layoutCustomerReviewComment.setEnabled(enabled);
+        edtCustomerReviewComment.setEnabled(enabled);
     }
 
-    // ========================================
-    // 14. HIỂN THỊ GIÁ TRỊ SỐ SAO
-    // ========================================
-
     private void updateRatingLabels() {
+        if (ratingCustomerBarber == null
+                || ratingCustomerService == null) {
+            return;
+        }
 
-        // ========================================
-        // 14.1. SỐ SAO BARBER
-        // ========================================
-
-        int barberStars = Math.round(
+        int rating = Math.round(
                 ratingCustomerBarber.getRating()
         );
 
-        if (barberStars == 0) {
-
-            txtCustomerBarberRatingValue.setText(
-                    "Chưa chọn số sao"
-            );
-
-        } else {
-
-            txtCustomerBarberRatingValue.setText(
-                    String.format(
-                            Locale.getDefault(),
-                            "%d/5 sao",
-                            barberStars
-                    )
-            );
-        }
-
-        // ========================================
-        // 14.2. SỐ SAO DỊCH VỤ
-        // ========================================
-
-        int serviceStars = Math.round(
-                ratingCustomerService.getRating()
+        String label = rating == 0
+                ? "Chưa chọn số sao"
+                : String.format(
+                VIETNAMESE,
+                "%d/5 sao",
+                rating
         );
 
-        if (serviceStars == 0) {
+        txtCustomerBarberRatingValue.setText(label);
 
-            txtCustomerServiceRatingValue.setText(
-                    "Chưa chọn số sao"
-            );
-
-        } else {
-
-            txtCustomerServiceRatingValue.setText(
-                    String.format(
-                            Locale.getDefault(),
-                            "%d/5 sao",
-                            serviceStars
-                    )
-            );
-        }
+        txtCustomerServiceRatingValue.setText(
+                label + " · Điểm chung"
+        );
     }
 
-    // ========================================
-    // 15. CẬP NHẬT NÚT GỬI ĐÁNH GIÁ
-    // ========================================
-
     private void updateSubmitButton() {
-
-        // ========================================
-        // 15.1. ĐANG GỬI ĐÁNH GIÁ
-        // ========================================
+        if (btnCustomerSubmitReview == null) {
+            return;
+        }
 
         if (isSubmitting) {
-
+            btnCustomerSubmitReview.setEnabled(false);
             btnCustomerSubmitReview.setText(
                     "Đang gửi đánh giá..."
             );
 
+        } else if (isLoading) {
             btnCustomerSubmitReview.setEnabled(false);
+            btnCustomerSubmitReview.setText(
+                    "Đang tải thông tin..."
+            );
 
-            return;
-        }
-
-        // ========================================
-        // 15.2. ĐÃ ĐÁNH GIÁ
-        // ========================================
-
-        if (existingReview != null) {
-
+        } else if (existingReview != null) {
+            btnCustomerSubmitReview.setEnabled(false);
             btnCustomerSubmitReview.setText(
                     "Đã gửi đánh giá"
             );
 
-            btnCustomerSubmitReview.setEnabled(false);
+        } else if (submissionUncertain) {
+            btnCustomerSubmitReview.setEnabled(true);
+            btnCustomerSubmitReview.setText(
+                    "Kiểm tra trạng thái đánh giá"
+            );
 
-            return;
+        } else if (hasLoadError) {
+            btnCustomerSubmitReview.setEnabled(true);
+            btnCustomerSubmitReview.setText(
+                    "Thử tải lại"
+            );
+
+        } else {
+            int rating = Math.round(
+                    ratingCustomerBarber.getRating()
+            );
+
+            btnCustomerSubmitReview.setEnabled(
+                    isReady && rating >= 1 && rating <= 5
+            );
+
+            btnCustomerSubmitReview.setText(
+                    "Gửi đánh giá"
+            );
         }
-
-        // ========================================
-        // 15.3. ĐÁNH GIÁ MỚI
-        // ========================================
-
-        btnCustomerSubmitReview.setText(
-                "Gửi đánh giá"
-        );
-
-        // ========================================
-        // 15.4. KIỂM TRA ĐỦ HAI MỨC SAO
-        // ========================================
-
-        boolean hasBarberRating =
-                Review.isValidRating(
-                        Math.round(
-                                ratingCustomerBarber.getRating()
-                        )
-                );
-
-        boolean hasServiceRating =
-                Review.isValidRating(
-                        Math.round(
-                                ratingCustomerService.getRating()
-                        )
-                );
-
-        // ========================================
-        // 15.5. CHỈ BẬT NÚT KHI HỢP LỆ
-        // ========================================
-
-        boolean canSubmit =
-                isReady
-                        && !isLoading
-                        && !isSubmitting
-                        && currentBooking != null
-                        && hasBarberRating
-                        && hasServiceRating;
-
-        btnCustomerSubmitReview.setEnabled(
-                canSubmit
-        );
     }
 
-    // ========================================
-    // 16. GỬI ĐÁNH GIÁ
-    // ========================================
-
     private void submitReview() {
-
-        // ========================================
-        // 16.1. KIỂM TRA TRẠNG THÁI
-        // ========================================
-
         if (!isReady
                 || isLoading
                 || isSubmitting
                 || existingReview != null
-                || currentBooking == null) {
-
+                || submissionUncertain
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 16.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 16.3. LẤY CUSTOMER ID
-        // ========================================
-
-        final String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        if (customerId == null) {
-
-            Toast.makeText(
-                    this,
-                    "Không tìm thấy thông tin Customer.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 16.4. KIỂM TRA QUYỀN SỞ HỮU BOOKING
-        // ========================================
-
-        if (!customerId.equals(
-                currentBooking.getCustomerId()
+        if (currentBooking == null
+                || !"COMPLETED".equalsIgnoreCase(
+                currentBooking.status
         )) {
-
-            Toast.makeText(
-                    this,
-                    "Bạn không có quyền đánh giá lịch hẹn này.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+            showToast(
+                    "Chỉ được đánh giá lịch hẹn đã hoàn thành."
+            );
             return;
         }
 
-        // ========================================
-        // 16.5. KIỂM TRA TRẠNG THÁI COMPLETED
-        // ========================================
-
-        if (!Booking.STATUS_COMPLETED.equals(
-                currentBooking.getStatus()
-        )) {
-
-            Toast.makeText(
-                    this,
-                    "Chỉ có thể đánh giá lịch hẹn đã hoàn thành.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 16.6. LẤY SỐ SAO
-        // ========================================
-
-        final int barberRating = Math.round(
+        int rating = Math.round(
                 ratingCustomerBarber.getRating()
         );
 
-        final int serviceRating = Math.round(
-                ratingCustomerService.getRating()
-        );
-
-        // ========================================
-        // 16.7. KIỂM TRA SỐ SAO
-        // ========================================
-
-        if (!Review.isValidRating(barberRating)
-                || !Review.isValidRating(serviceRating)) {
-
-            Toast.makeText(
-                    this,
-                    "Vui lòng chấm điểm Barber và dịch vụ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+        if (rating < 1 || rating > 5) {
+            showToast(
+                    "Vui lòng chọn từ 1 đến 5 sao."
+            );
             return;
         }
 
-        // ========================================
-        // 16.8. LẤY NỘI DUNG NHẬN XÉT
-        // ========================================
+        String comment = edtCustomerReviewComment.getText() == null
+                ? ""
+                : edtCustomerReviewComment
+                .getText()
+                .toString()
+                .trim();
 
-        String comment = "";
-
-        if (edtCustomerReviewComment.getText() != null) {
-
-            comment = edtCustomerReviewComment
-                    .getText()
-                    .toString()
-                    .trim();
-        }
-
-        if (comment.length()
-                > Review.MAX_COMMENT_LENGTH) {
-
+        if (comment.length() > MAX_COMMENT_LENGTH) {
             layoutCustomerReviewComment.setError(
                     "Nhận xét không được vượt quá 500 ký tự."
             );
-
             return;
         }
 
         layoutCustomerReviewComment.setError(null);
 
-        final String reviewComment = comment;
-
-        final String bookingCode =
-                currentBooking.getBookingCode();
-
-        final Context appContext =
-                getApplicationContext();
-
-        // ========================================
-        // 16.9. KHÓA FORM KHI ĐANG GỬI
-        // ========================================
+        final int version = requestVersion;
+        final String customerId = sessionManager.getUserId();
 
         isSubmitting = true;
 
         setReviewInputEnabled(false);
-        updateSubmitButton();
 
         progressCustomerSubmitReview.setVisibility(
                 View.VISIBLE
         );
 
-        // ========================================
-        // 16.10. GỌI REPOSITORY TRÊN LUỒNG RIÊNG
-        // ========================================
+        updateSubmitButton();
 
-        reviewExecutor.execute(() -> {
+        try {
+            CustomerReviewApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(CustomerReviewApi.class);
 
-            ReviewRepository.ReviewResult result;
+            createCall = api.createReview(
+                    new CreateReviewRequest(
+                            currentBookingCode,
+                            rating,
+                            comment.isEmpty() ? null : comment
+                    )
+            );
 
-            try {
+            createCall.enqueue(
+                    new Callback<ApiResponse<ReviewResponse>>() {
 
-                result = ReviewRepository.submitReview(
-                        appContext,
-                        customerId,
-                        bookingCode,
-                        barberRating,
-                        serviceRating,
-                        reviewComment
-                );
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<ReviewResponse>> call,
+                                @NonNull Response<ApiResponse<ReviewResponse>> response
+                        ) {
+                            if (!isCurrentRequest(version, customerId)
+                                    || !isSubmitting) {
+                                return;
+                            }
 
-            } catch (RuntimeException e) {
+                            isSubmitting = false;
 
-                result = null;
-            }
+                            ApiResponse<ReviewResponse> body =
+                                    response.body();
 
-            final ReviewRepository.ReviewResult
-                    finalResult = result;
+                            if (response.code() == 201
+                                    && body != null
+                                    && body.isSuccess()
+                                    && isValidReview(
+                                    body.getData(),
+                                    customerId
+                            )) {
+                                progressCustomerSubmitReview.setVisibility(
+                                        View.GONE
+                                );
 
-            // ========================================
-            // 16.11. TRỞ VỀ MAIN THREAD
-            // ========================================
+                                existingReview = body.getData();
+                                submissionUncertain = false;
 
-            runOnUiThread(() -> {
+                                displayExistingReview();
 
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
+                                showToast(
+                                        "Đã gửi đánh giá thành công."
+                                );
+                                return;
+                            }
 
-                // Kiểm tra lại Customer
-                if (!isSameCustomer(customerId)) {
+                            if (response.code() == 409
+                                    || response.isSuccessful()
+                                    || response.code() >= 500) {
+                                submissionUncertain = true;
+                                checkExistingReview();
+                                return;
+                            }
 
-                    openLogin();
-                    return;
-                }
+                            progressCustomerSubmitReview.setVisibility(
+                                    View.GONE
+                            );
 
-                // ========================================
-                // 16.12. KẾT THÚC LOADING
-                // ========================================
+                            setReviewInputEnabled(true);
+                            updateSubmitButton();
 
+                            showToast(
+                                    getHttpError(response.code())
+                            );
+                        }
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<ReviewResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (!isCurrentRequest(version, customerId)
+                                    || !isSubmitting) {
+                                return;
+                            }
+
+                            isSubmitting = false;
+                            submissionUncertain = true;
+
+                            checkExistingReview();
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, customerId)) {
                 isSubmitting = false;
+                submissionUncertain = true;
 
-                progressCustomerSubmitReview.setVisibility(
-                        View.GONE
-                );
-
-                // ========================================
-                // 16.13. XỬ LÝ THÀNH CÔNG
-                // ========================================
-
-                if (finalResult != null
-                        && finalResult.isSuccess()
-                        && finalResult.getReview() != null) {
-
-                    existingReview =
-                            finalResult.getReview();
-
-                    // Hiển thị đánh giá đã gửi
-                    // ở chế độ chỉ xem.
-                    displayExistingReview();
-
-                    Toast.makeText(
-                            this,
-                            finalResult.getMessage(),
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    return;
-                }
-
-                // ========================================
-                // 16.14. XỬ LÝ THẤT BẠI
-                // ========================================
-
-                String message = finalResult != null
-                        ? finalResult.getMessage()
-                        : null;
-
-                if (message == null
-                        || message.trim().isEmpty()) {
-
-                    message =
-                            "Không thể gửi đánh giá. "
-                                    + "Vui lòng thử lại.";
-                }
-
-                // Cho phép nhập lại sau lỗi.
-                setReviewInputEnabled(true);
-                updateSubmitButton();
-
-                Toast.makeText(
-                        this,
-                        message,
-                        Toast.LENGTH_LONG
-                ).show();
-            });
-        });
+                checkExistingReview();
+            }
+        }
     }
 
-    // ========================================
-    // 17. KIỂM TRA ĐÚNG CUSTOMER HIỆN TẠI
-    // ========================================
-
-    private boolean isSameCustomer(
-            String expectedCustomerId
-    ) {
-
-        if (!sessionManager.isCustomer()) {
-            return false;
+    private void checkExistingReview() {
+        if (!ensureCustomerSession()) {
+            return;
         }
 
-        String currentCustomerId = normalizeValue(
+        if (currentBooking == null) {
+            loadReviewData();
+            return;
+        }
+
+        if (reviewsCall != null) {
+            reviewsCall.cancel();
+        }
+
+        isLoading = true;
+
+        progressCustomerSubmitReview.setVisibility(
+                View.VISIBLE
+        );
+
+        setReviewInputEnabled(false);
+        updateSubmitButton();
+
+        loadMyReviews(
+                requestVersion,
                 sessionManager.getUserId()
         );
+    }
 
-        return currentCustomerId != null
-                && currentCustomerId.equals(
-                expectedCustomerId
+    private void showLoadError(@NonNull String message) {
+        isLoading = false;
+        isReady = false;
+        hasLoadError = true;
+
+        progressCustomerSubmitReview.setVisibility(
+                View.GONE
+        );
+
+        setReviewInputEnabled(false);
+        updateSubmitButton();
+
+        showToast(message);
+    }
+
+    private boolean isCurrentRequest(
+            int version,
+            @NonNull String customerId
+    ) {
+        return version == requestVersion
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(
+                sessionManager.getUserId()
         );
     }
 
-    // ========================================
-    // 18. CHUẨN HÓA CHUỖI
-    // ========================================
-
-    private String normalizeValue(
-            String value
-    ) {
-
-        if (value == null) {
-            return null;
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
         }
 
-        String normalized = value.trim();
-
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+        openLogin();
+        return false;
     }
 
-    // ========================================
-    // 19. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
-
     private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
+
+        isRedirectingToLogin = true;
 
         Intent intent = new Intent(
-                CustomerReviewActivity.this,
+                this,
                 LoginActivity.class
         );
 
-        // Xóa các Activity cũ khỏi Back Stack
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
 
         startActivity(intent);
-
         finish();
     }
 
-    // ========================================
-    // 20. XỬ LÝ LỖI VÀ ĐÓNG ACTIVITY
-    // ========================================
+    @Nullable
+    private Date parseIsoDate(@Nullable String value) {
+        if (isBlank(value)) {
+            return null;
+        }
 
-    private void showErrorAndFinish(
-            String message
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX"
+        };
+
+        for (String pattern : patterns) {
+            SimpleDateFormat parser = new SimpleDateFormat(
+                    pattern,
+                    Locale.US
+            );
+
+            parser.setTimeZone(
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            parser.setLenient(false);
+
+            ParsePosition position = new ParsePosition(0);
+            Date parsed = parser.parse(value, position);
+
+            if (parsed != null
+                    && position.getIndex() == value.length()) {
+                return parsed;
+            }
+        }
+
+        return null;
+    }
+
+    @NonNull
+    private String formatDate(
+            @Nullable Date date,
+            @NonNull String pattern
     ) {
+        if (date == null) {
+            return "--";
+        }
 
+        SimpleDateFormat formatter = new SimpleDateFormat(
+                pattern,
+                VIETNAMESE
+        );
+
+        formatter.setTimeZone(VIETNAM_TIMEZONE);
+
+        return formatter.format(date);
+    }
+
+    @NonNull
+    private String getHttpError(int code) {
+        if (code == 400) {
+            return "Dữ liệu đánh giá không hợp lệ.";
+        }
+
+        if (code == 401) {
+            return "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.";
+        }
+
+        if (code == 403) {
+            return "Tài khoản không có quyền đánh giá Booking này.";
+        }
+
+        if (code == 404) {
+            return "Không tìm thấy Booking cần đánh giá.";
+        }
+
+        if (code == 409) {
+            return "Booking chưa hoàn thành hoặc đã được đánh giá.";
+        }
+
+        if (code == 429) {
+            return "Bạn gửi quá nhiều yêu cầu. Vui lòng thử lại sau.";
+        }
+
+        if (code >= 500) {
+            return "Máy chủ gặp sự cố khi xử lý đánh giá.";
+        }
+
+        return "Yêu cầu không thành công (HTTP "
+                + code
+                + ").";
+    }
+
+    private boolean isValidUuid(@Nullable String value) {
+        return value != null
+                && UUID_PATTERN.matcher(
+                value.trim()
+        ).matches();
+    }
+
+    private boolean isBlank(@Nullable String value) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    @Nullable
+    private String normalizeValue(@Nullable String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    private void showToast(@NonNull String message) {
         Toast.makeText(
                 this,
                 message,
                 Toast.LENGTH_LONG
         ).show();
-
-        finish();
-    }
-
-    // ========================================
-    // 21. GIẢI PHÓNG EXECUTOR
-    // ========================================
-
-    @Override
-    protected void onDestroy() {
-
-        reviewExecutor.shutdown();
-
-        super.onDestroy();
     }
 }

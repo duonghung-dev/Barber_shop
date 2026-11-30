@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.widget.AppCompatImageView;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
@@ -14,13 +15,19 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.data.model.SalonService;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
 public class ServiceAdapter
         extends ListAdapter<SalonService, ServiceAdapter.ServiceViewHolder> {
+
+    private static final Locale VIETNAM_LOCALE =
+            new Locale("vi", "VN");
 
     public interface OnServiceClickListener {
         void onServiceClick(SalonService service);
@@ -36,7 +43,10 @@ public class ServiceAdapter
                         @NonNull SalonService oldItem,
                         @NonNull SalonService newItem
                 ) {
-                    return oldItem.getId().equals(newItem.getId());
+                    return Objects.equals(
+                            oldItem.getId(),
+                            newItem.getId()
+                    );
                 }
 
                 @Override
@@ -45,24 +55,77 @@ public class ServiceAdapter
                         @NonNull SalonService newItem
                 ) {
                     return Objects.equals(
-                            oldItem.getName(), newItem.getName()
-                    ) && Objects.equals(
-                            oldItem.getCategory(), newItem.getCategory()
-                    ) && Objects.equals(
+                            oldItem.getId(),
+                            newItem.getId()
+                    )
+                            && Objects.equals(
+                            oldItem.getName(),
+                            newItem.getName()
+                    )
+                            && Objects.equals(
+                            oldItem.getCategory(),
+                            newItem.getCategory()
+                    )
+                            && Objects.equals(
                             oldItem.getDescription(),
                             newItem.getDescription()
-                    ) && oldItem.getDurationMinutes()
+                    )
+                            && oldItem.getDurationMinutes()
                             == newItem.getDurationMinutes()
                             && oldItem.getPriceVnd()
                             == newItem.getPriceVnd()
                             && oldItem.getImageResId()
-                            == newItem.getImageResId();
+                            == newItem.getImageResId()
+                            && Objects.equals(
+                            oldItem.getStatus(),
+                            newItem.getStatus()
+                    );
                 }
             };
 
-    public ServiceAdapter(OnServiceClickListener listener) {
+    public ServiceAdapter(
+            OnServiceClickListener listener
+    ) {
         super(DIFF_CALLBACK);
         this.listener = listener;
+    }
+
+    public void submitPublicServices(
+            @Nullable List<ServiceResponse> services
+    ) {
+        List<SalonService> mappedServices =
+                new ArrayList<>();
+
+        if (services == null) {
+            submitList(mappedServices);
+            return;
+        }
+
+        for (ServiceResponse response : services) {
+            if (response == null
+                    || !response.isActive()
+                    || isBlank(response.getId())
+                    || isBlank(response.getName())) {
+                continue;
+            }
+
+            SalonService service = new SalonService(
+                    response.getId(),
+                    response.getName(),
+                    "",
+                    response.getDescription() == null
+                            ? ""
+                            : response.getDescription(),
+                    response.getDurationMinutes(),
+                    response.getPrice(),
+                    R.drawable.ic_splash_scissors,
+                    response.getStatus()
+            );
+
+            mappedServices.add(service);
+        }
+
+        submitList(mappedServices);
     }
 
     @NonNull
@@ -71,8 +134,13 @@ public class ServiceAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_guest_service, parent, false);
+        View view = LayoutInflater.from(
+                parent.getContext()
+        ).inflate(
+                R.layout.item_guest_service,
+                parent,
+                false
+        );
 
         return new ServiceViewHolder(view);
     }
@@ -84,53 +152,130 @@ public class ServiceAdapter
     ) {
         SalonService service = getItem(position);
 
-        holder.txtServiceName.setText(service.getName());
+        holder.txtServiceName.setText(
+                getDisplayText(
+                        service.getName(),
+                        "Dịch vụ chưa có tên"
+                )
+        );
 
-        holder.txtServiceCategory.setText(service.getCategory());
+        String category = service.getCategory();
+
+        if (isBlank(category)) {
+            holder.txtServiceCategory.setVisibility(
+                    View.GONE
+            );
+        } else {
+            holder.txtServiceCategory.setVisibility(
+                    View.VISIBLE
+            );
+
+            holder.txtServiceCategory.setText(
+                    category.trim()
+            );
+        }
 
         holder.txtServiceDescription.setText(
-                service.getDescription()
+                getDisplayText(
+                        service.getDescription(),
+                        "Chưa có mô tả dịch vụ."
+                )
         );
 
         holder.txtServiceDuration.setText(
                 String.format(
-                        Locale.getDefault(),
+                        VIETNAM_LOCALE,
                         "%d phút",
                         service.getDurationMinutes()
                 )
         );
 
-        NumberFormat formatter = NumberFormat.getNumberInstance(
-                new Locale("vi", "VN")
-        );
+        NumberFormat formatter =
+                NumberFormat.getNumberInstance(
+                        VIETNAM_LOCALE
+                );
+
+        String priceText = formatter.format(
+                service.getPriceVnd()
+        ) + " đ";
 
         holder.txtServicePrice.setText(
-                formatter.format(service.getPriceVnd()) + " đ"
+                priceText
         );
 
-        holder.imgService.setImageResource(
-                service.getImageResId()
+        int imageResId = service.getImageResId();
+
+        if (imageResId > 0) {
+            holder.imgService.setImageResource(
+                    imageResId
+            );
+        } else {
+            holder.imgService.setImageResource(
+                    R.drawable.ic_splash_scissors
+            );
+        }
+
+        holder.itemView.setContentDescription(
+                "Xem chi tiết dịch vụ "
+                        + getDisplayText(
+                        service.getName(),
+                        ""
+                )
         );
 
         holder.itemView.setOnClickListener(v -> {
+            int adapterPosition =
+                    holder.getBindingAdapterPosition();
+
+            if (adapterPosition == RecyclerView.NO_POSITION
+                    || adapterPosition >= getItemCount()) {
+                return;
+            }
+
             if (listener != null) {
-                listener.onServiceClick(service);
+                listener.onServiceClick(
+                        getItem(adapterPosition)
+                );
             }
         });
+    }
+
+    @Override
+    public int getItemCount() {
+        return super.getItemCount();
+    }
+
+    @NonNull
+    private static String getDisplayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        return isBlank(value)
+                ? fallback
+                : value.trim();
+    }
+
+    private static boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
     }
 
     static class ServiceViewHolder
             extends RecyclerView.ViewHolder {
 
-        AppCompatImageView imgService;
+        final AppCompatImageView imgService;
 
-        TextView txtServiceName;
-        TextView txtServiceCategory;
-        TextView txtServiceDescription;
-        TextView txtServiceDuration;
-        TextView txtServicePrice;
+        final TextView txtServiceName;
+        final TextView txtServiceCategory;
+        final TextView txtServiceDescription;
+        final TextView txtServiceDuration;
+        final TextView txtServicePrice;
 
-        ServiceViewHolder(@NonNull View itemView) {
+        ServiceViewHolder(
+                @NonNull View itemView
+        ) {
             super(itemView);
 
             imgService = itemView.findViewById(

@@ -10,6 +10,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -20,7 +22,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.model.SalonService;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
 import com.example.barber_shop.data.repository.BranchRepository;
 import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
@@ -29,390 +34,454 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 
-public class CustomerBranchListActivity
-        extends AppCompatActivity {
+public class CustomerBranchListActivity extends AppCompatActivity {
 
-    // ========================================
-    // 1. CÁC KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
-
-    // ID dịch vụ đã chọn
     public static final String EXTRA_SERVICE_ID =
             "extra_service_id";
 
-    // Trạng thái Booking
     public static final String EXTRA_BOOKING_MODE =
             "extra_booking_mode";
 
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
 
     private MaterialToolbar toolbarCustomerBranches;
-
     private TextInputEditText edtCustomerBranchSearch;
-
     private RecyclerView recyclerCustomerBranches;
-
     private TextView txtEmptyCustomerBranches;
     private TextView txtCustomerBranchCount;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Adapter riêng của Customer
     private CustomerBranchAdapter branchAdapter;
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
 
-    // Danh sách chi nhánh gốc sau khi lọc
-    // theo dịch vụ, nếu đang Booking
-    private final List<Branch> allBranches =
-            new ArrayList<>();
+    private final List<Branch> allBranches = new ArrayList<>();
 
-    // ID dịch vụ đã chọn
     private String currentServiceId;
-
-    // Dịch vụ đang được đặt
-    private SalonService currentService;
-
-    // Trạng thái Booking
+    private ServiceResponse currentService;
     private boolean bookingMode;
-
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+    private boolean isLoading;
+    private boolean isRedirectingToLogin;
+    private String loadErrorMessage;
+    private int loadRequestVersion;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Khởi tạo SessionManager
         sessionManager = new SessionManager(this);
 
-        // Chỉ cho phép Customer đã đăng nhập
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // Kích hoạt Edge-to-Edge
         EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_customer_branch_list);
 
-        // Sử dụng giao diện riêng của Customer
-        setContentView(
-                R.layout.activity_customer_branch_list
-        );
-
-        // Thiết lập giao diện
         setupWindowInsets();
         initViews();
         setupRecyclerView();
-
-        // Nhận dữ liệu và tải danh sách chi nhánh
-        if (!loadBranches()) {
-            return;
-        }
-
-        // Thiết lập các sự kiện
         setupListeners();
-    }
 
-    // ========================================
-    // 5. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
+        if (readIntentData()) {
+            startLoadBranches();
+        }
+    }
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        // Không xử lý nếu Activity đang đóng
-        if (isFinishing()) {
-            return;
-        }
-
-        // Kiểm tra phiên đăng nhập Customer
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!isFinishing() && !isRedirectingToLogin) {
+            ensureCustomerSession();
         }
     }
 
-    // ========================================
-    // 6. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
-
         View root = findViewById(
                 R.id.customerBranchListRoot
         );
 
+        final int left = root.getPaddingLeft();
+        final int top = root.getPaddingTop();
+        final int right = root.getPaddingRight();
+        final int bottom = root.getPaddingBottom();
+
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
                     );
 
                     return windowInsets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 7. ÁNH XẠ CÁC VIEW
-    // ========================================
-
     private void initViews() {
-
-        // Toolbar
         toolbarCustomerBranches = findViewById(
                 R.id.toolbarCustomerBranches
         );
 
-        // Ô tìm kiếm chi nhánh
         edtCustomerBranchSearch = findViewById(
                 R.id.edtCustomerBranchSearch
         );
 
-        // RecyclerView
         recyclerCustomerBranches = findViewById(
                 R.id.recyclerCustomerBranches
         );
 
-        // Trạng thái không có kết quả
         txtEmptyCustomerBranches = findViewById(
                 R.id.txtEmptyCustomerBranches
         );
 
-        // Số lượng chi nhánh
         txtCustomerBranchCount = findViewById(
                 R.id.txtCustomerBranchCount
         );
     }
 
-    // ========================================
-    // 8. THIẾT LẬP RECYCLERVIEW
-    // ========================================
-
     private void setupRecyclerView() {
-
-        // Tạo Adapter riêng cho Customer
         branchAdapter = new CustomerBranchAdapter(
                 this::openBranchDetail
         );
 
-        // Hiển thị danh sách theo chiều dọc
         recyclerCustomerBranches.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        // Gắn Adapter vào RecyclerView
-        recyclerCustomerBranches.setAdapter(
-                branchAdapter
+        recyclerCustomerBranches.setAdapter(branchAdapter);
+
+        recyclerCustomerBranches.addOnChildAttachStateChangeListener(
+                new RecyclerView.OnChildAttachStateChangeListener() {
+
+                    @Override
+                    public void onChildViewAttachedToWindow(
+                            @NonNull View view
+                    ) {
+                        View rating = view.findViewById(
+                                R.id.txtCustomerBranchRating
+                        );
+
+                        if (rating != null) {
+                            rating.setVisibility(View.GONE);
+                        }
+                    }
+
+                    @Override
+                    public void onChildViewDetachedFromWindow(
+                            @NonNull View view
+                    ) {
+                    }
+                }
         );
     }
 
-    // ========================================
-    // 9. NHẬN DỮ LIỆU VÀ TẢI DANH SÁCH CHI NHÁNH
-    // ========================================
-
-    private boolean loadBranches() {
-
-        // ========================================
-        // 9.1. NHẬN ID DỊCH VỤ
-        // ========================================
-
+    private boolean readIntentData() {
         currentServiceId = normalizeId(
-                getIntent().getStringExtra(
-                        EXTRA_SERVICE_ID
-                )
+                getIntent().getStringExtra(EXTRA_SERVICE_ID)
         );
-
-        // ========================================
-        // 9.2. NHẬN BOOKING MODE
-        // ========================================
 
         bookingMode = getIntent().getBooleanExtra(
                 EXTRA_BOOKING_MODE,
                 false
         );
 
-        // ========================================
-        // 9.3. KIỂM TRA DỊCH VỤ ĐÃ CHỌN
-        // ========================================
-
-        if (currentServiceId != null) {
-
-            // Tra cứu dịch vụ
-            currentService = ServiceRepository.findById(
-                    currentServiceId
+        if (currentServiceId != null
+                && !isValidUuid(currentServiceId)) {
+            showErrorAndFinish(
+                    "Mã dịch vụ không đúng định dạng UUID."
             );
-
-            // Dịch vụ không tồn tại
-            if (currentService == null) {
-
-                showErrorAndFinish(
-                        "Không tìm thấy dịch vụ đã chọn."
-                );
-
-                return false;
-            }
-
-        } else {
-
-            currentService = null;
+            return false;
         }
 
-        // ========================================
-        // 9.4. XÓA DANH SÁCH CŨ
-        // ========================================
-
-        allBranches.clear();
-
-        // Lấy tất cả chi nhánh từ Repository
-        List<Branch> sampleBranches =
-                BranchRepository.getSampleBranches();
-
-        // ========================================
-        // 9.5. TRƯỜNG HỢP CHƯA CHỌN DỊCH VỤ
-        // ========================================
-
-        if (currentService == null || !bookingMode) {
-
-            // Customer mở từ Home/Search:
-            // Hiển thị tất cả chi nhánh.
-            //
-            // Nếu có serviceId nhưng không trong
-            // Booking Mode, vẫn hiển thị tất cả.
-
-            allBranches.addAll(sampleBranches);
-
-        } else {
-
-            // ========================================
-            // 9.6. ĐÃ CHỌN DỊCH VỤ VÀ ĐANG BOOKING
-            // ========================================
-
-            // Chỉ hiển thị những chi nhánh
-            // đang cung cấp dịch vụ được chọn.
-
-            for (Branch branch : sampleBranches) {
-
-                if (branch == null) {
-                    continue;
-                }
-
-                // Kiểm tra chi nhánh có dịch vụ không
-                if (isServiceAvailableAtBranch(
-                        branch.getId(),
-                        currentServiceId
-                )) {
-
-                    allBranches.add(branch);
-                }
-            }
-        }
-
-        // ========================================
-        // 9.7. CẬP NHẬT THÔNG TIN TOOLBAR
-        // ========================================
-
-        if (bookingMode && currentService != null) {
-
-            // Customer đã chọn dịch vụ trước
-            toolbarCustomerBranches.setSubtitle(
-                    "Chọn chi nhánh cho "
-                            + currentService.getName()
-            );
-
-        } else if (bookingMode) {
-
-            // Booking chưa chọn dịch vụ
+        if (bookingMode) {
             toolbarCustomerBranches.setSubtitle(
                     "Chọn chi nhánh để tiếp tục đặt lịch"
             );
-
         } else {
-
-            // Chỉ đang xem danh sách chi nhánh
             toolbarCustomerBranches.setSubtitle(null);
-        }
-
-        // ========================================
-        // 9.8. HIỂN THỊ DANH SÁCH BAN ĐẦU
-        // ========================================
-
-        updateBranchList(
-                new ArrayList<>(allBranches)
-        );
-
-        // Nếu dịch vụ đã chọn không có ở chi nhánh nào
-        if (bookingMode
-                && currentService != null
-                && allBranches.isEmpty()) {
-
-            txtEmptyCustomerBranches.setText(
-                    "Hiện chưa có chi nhánh cung cấp dịch vụ "
-                            + currentService.getName() + "."
-            );
-
-        } else {
-
-            txtEmptyCustomerBranches.setText(
-                    "Không tìm thấy chi nhánh phù hợp."
-            );
         }
 
         return true;
     }
 
-    // ========================================
-    // 10. KIỂM TRA DỊCH VỤ CÓ TẠI CHI NHÁNH
-    // ========================================
+    private void startLoadBranches() {
+        if (!ensureCustomerSession()) {
+            return;
+        }
 
-    private boolean isServiceAvailableAtBranch(
-            String branchId,
-            String serviceId
+        int version = ++loadRequestVersion;
+        String userId = sessionManager.getUserId();
+
+        currentService = null;
+        showLoading();
+
+        if (currentServiceId != null) {
+            loadSelectedService(version, userId);
+        } else {
+            loadPublicBranches(version, userId, null);
+        }
+    }
+
+    private void loadSelectedService(
+            int version,
+            @NonNull String userId
     ) {
+        ServiceRepository.getPublicServiceById(
+                currentServiceId,
+                new ServiceRepository.PublicServiceCallback() {
 
-        // Kiểm tra ID đầu vào
-        if (branchId == null || serviceId == null) {
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        if (!service.isActive()
+                                || !currentServiceId.equalsIgnoreCase(
+                                service.getId()
+                        )) {
+                            showLoadError(
+                                    "Dịch vụ đã chọn hiện không khả dụng."
+                            );
+                            return;
+                        }
+
+                        currentService = service;
+
+                        if (bookingMode) {
+                            String serviceName = isBlank(service.getName())
+                                    ? "dịch vụ đã chọn"
+                                    : service.getName();
+
+                            toolbarCustomerBranches.setSubtitle(
+                                    "Chọn chi nhánh cho " + serviceName
+                            );
+
+                            loadBranchesProvidingService(
+                                    version,
+                                    userId
+                            );
+                        } else {
+                            loadPublicBranches(
+                                    version,
+                                    userId,
+                                    null
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void loadBranchesProvidingService(
+            int version,
+            @NonNull String userId
+    ) {
+        BarberRepository.getPublicBarbersByService(
+                currentServiceId,
+                new BarberRepository.PublicBarbersCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BarberResponse> barbers
+                    ) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        Set<String> branchIds = new HashSet<>();
+
+                        for (BarberResponse barber : barbers) {
+                            if (barber == null
+                                    || !barber.isActive()
+                                    || !isValidUuid(barber.getBranchId())
+                                    || !hasService(
+                                    barber.getServiceIds(),
+                                    currentServiceId
+                            )) {
+                                continue;
+                            }
+
+                            branchIds.add(
+                                    barber.getBranchId()
+                                            .trim()
+                                            .toLowerCase(Locale.ROOT)
+                            );
+                        }
+
+                        if (branchIds.isEmpty()) {
+                            completeLoad(new ArrayList<>());
+                            return;
+                        }
+
+                        loadPublicBranches(
+                                version,
+                                userId,
+                                branchIds
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void loadPublicBranches(
+            int version,
+            @NonNull String userId,
+            @Nullable Set<String> allowedBranchIds
+    ) {
+        BranchRepository.getPublicBranches(
+                new BranchRepository.PublicBranchesCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        if (!isCurrentRequest(version, userId)) {
+                            return;
+                        }
+
+                        List<Branch> result = new ArrayList<>();
+
+                        for (BranchResponse branch : branches) {
+                            if (branch == null
+                                    || !branch.isActive()
+                                    || !isValidUuid(branch.getId())) {
+                                continue;
+                            }
+
+                            if (allowedBranchIds != null
+                                    && !allowedBranchIds.contains(
+                                    branch.getId()
+                                            .trim()
+                                            .toLowerCase(Locale.ROOT)
+                            )) {
+                                continue;
+                            }
+
+                            result.add(toBranch(branch));
+                        }
+
+                        completeLoad(result);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (isCurrentRequest(version, userId)) {
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    @NonNull
+    private Branch toBranch(
+            @NonNull BranchResponse response
+    ) {
+        String name = isBlank(response.getName())
+                ? "Chi nhánh"
+                : response.getName().trim();
+
+        String address = isBlank(response.getAddress())
+                ? "Chưa cập nhật địa chỉ"
+                : response.getAddress().trim();
+
+        return new Branch(
+                response.getId(),
+                name,
+                address,
+                formatWorkingHours(
+                        response.getOpeningTime(),
+                        response.getClosingTime()
+                ),
+                0.0,
+                R.drawable.ic_guest_nav_branch,
+                Branch.STATUS_ACTIVE
+        );
+    }
+
+    @NonNull
+    private String formatWorkingHours(
+            @Nullable String openingTime,
+            @Nullable String closingTime
+    ) {
+        if (isBlank(openingTime) || isBlank(closingTime)) {
+            return "Chưa cập nhật";
+        }
+
+        return formatTime(openingTime)
+                + " - "
+                + formatTime(closingTime);
+    }
+
+    @NonNull
+    private String formatTime(
+            @NonNull String value
+    ) {
+        String normalized = value.trim();
+
+        if (normalized.matches("\\d{2}:\\d{2}:\\d{2}")) {
+            return normalized.substring(0, 5);
+        }
+
+        return normalized;
+    }
+
+    private boolean hasService(
+            @Nullable List<String> serviceIds,
+            @NonNull String serviceId
+    ) {
+        if (serviceIds == null) {
             return false;
         }
 
-        // Lấy các dịch vụ thuộc chi nhánh
-        List<SalonService> branchServices =
-                ServiceRepository.getServicesForBranch(
-                        branchId
-                );
-
-        // Không có dữ liệu dịch vụ
-        if (branchServices == null) {
-            return false;
-        }
-
-        // Duyệt danh sách dịch vụ
-        for (SalonService service : branchServices) {
-
-            if (service != null
-                    && serviceId.equals(
-                    service.getId()
-            )) {
-
+        for (String id : serviceIds) {
+            if (serviceId.equalsIgnoreCase(id)) {
                 return true;
             }
         }
@@ -420,41 +489,59 @@ public class CustomerBranchListActivity
         return false;
     }
 
-    // ========================================
-    // 11. CHUẨN HÓA ID
-    // ========================================
+    private void showLoading() {
+        isLoading = true;
+        loadErrorMessage = null;
 
-    private String normalizeId(String value) {
+        allBranches.clear();
+        branchAdapter.submitList(new ArrayList<>());
 
-        if (value == null) {
-            return null;
-        }
+        txtCustomerBranchCount.setText(
+                "Đang tải chi nhánh..."
+        );
 
-        String normalized = value.trim();
+        txtEmptyCustomerBranches.setText(
+                "Đang tải danh sách chi nhánh..."
+        );
 
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+        txtEmptyCustomerBranches.setVisibility(
+                View.VISIBLE
+        );
+
+        txtEmptyCustomerBranches.setClickable(false);
+        txtEmptyCustomerBranches.setOnClickListener(null);
     }
 
-    // ========================================
-    // 12. XỬ LÝ SỰ KIỆN
-    // ========================================
+    private void completeLoad(
+            @NonNull List<Branch> branches
+    ) {
+        isLoading = false;
+        loadErrorMessage = null;
+
+        allBranches.clear();
+        allBranches.addAll(branches);
+
+        filterBranches();
+    }
+
+    private void showLoadError(
+            @Nullable String message
+    ) {
+        isLoading = false;
+
+        loadErrorMessage = isBlank(message)
+                ? "Không thể tải danh sách chi nhánh."
+                : message.trim();
+
+        allBranches.clear();
+
+        updateBranchList(new ArrayList<>());
+    }
 
     private void setupListeners() {
-
-        // ========================================
-        // 12.1. QUAY VỀ MÀN HÌNH TRƯỚC
-        // ========================================
-
-        toolbarCustomerBranches
-                .setNavigationOnClickListener(
-                        v -> finish()
-                );
-
-        // ========================================
-        // 12.2. TÌM KIẾM THEO THỜI GIAN THỰC
-        // ========================================
+        toolbarCustomerBranches.setNavigationOnClickListener(
+                v -> finish()
+        );
 
         edtCustomerBranchSearch.addTextChangedListener(
                 new TextWatcher() {
@@ -475,10 +562,7 @@ public class CustomerBranchListActivity
                             int before,
                             int count
                     ) {
-
-                        filterBranches(
-                                s == null ? "" : s.toString()
-                        );
+                        filterBranches();
                     }
 
                     @Override
@@ -490,193 +574,219 @@ public class CustomerBranchListActivity
         );
     }
 
-    // ========================================
-    // 13. TÌM KIẾM CHI NHÁNH
-    // ========================================
+    private void filterBranches() {
+        if (isLoading || loadErrorMessage != null) {
+            return;
+        }
 
-    private void filterBranches(String keyword) {
+        Editable editable = edtCustomerBranchSearch.getText();
 
-        // Chuẩn hóa từ khóa tìm kiếm
-        String query = normalizeText(
-                keyword == null ? "" : keyword.trim()
-        );
+        String keyword = editable == null
+                ? ""
+                : editable.toString().trim();
 
-        // Danh sách sau khi tìm kiếm
-        List<Branch> filteredBranches =
-                new ArrayList<>();
+        String query = normalizeText(keyword);
 
-        // Duyệt danh sách chi nhánh gốc
+        List<Branch> filtered = new ArrayList<>();
+
         for (Branch branch : allBranches) {
+            if (branch == null) {
+                continue;
+            }
 
-            // Chuẩn hóa tên chi nhánh
             String name = normalizeText(
                     branch.getName()
             );
 
-            // Chuẩn hóa địa chỉ
             String address = normalizeText(
                     branch.getAddress()
             );
 
-            // Tìm theo tên hoặc địa chỉ
-            boolean matchesKeyword =
-                    name.contains(query)
-                            || address.contains(query);
-
-            // Thêm chi nhánh phù hợp
-            if (matchesKeyword) {
-
-                filteredBranches.add(branch);
+            if (name.contains(query)
+                    || address.contains(query)) {
+                filtered.add(branch);
             }
         }
 
-        // Cập nhật RecyclerView
-        updateBranchList(filteredBranches);
+        updateBranchList(filtered);
     }
-
-    // ========================================
-    // 14. CHUẨN HÓA TIẾNG VIỆT
-    // ========================================
-
-    private String normalizeText(String text) {
-
-        if (text == null) {
-            return "";
-        }
-
-        String normalized = Normalizer.normalize(
-                text,
-                Normalizer.Form.NFD
-        );
-
-        return normalized
-                .replaceAll("\\p{M}+", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'D')
-                .toLowerCase(Locale.ROOT);
-    }
-
-    // ========================================
-    // 15. CẬP NHẬT DANH SÁCH
-    // ========================================
 
     private void updateBranchList(
-            List<Branch> branches
+            @NonNull List<Branch> branches
     ) {
+        branchAdapter.submitList(
+                new ArrayList<>(branches)
+        );
 
-        // Cập nhật dữ liệu cho Adapter
-        branchAdapter.submitList(branches);
-
-        // Hiển thị số lượng chi nhánh
         txtCustomerBranchCount.setText(
                 String.format(
                         Locale.getDefault(),
-                        "%d chi nhánh (dữ liệu minh họa)",
+                        "%d chi nhánh",
                         branches.size()
                 )
         );
 
-        // Hiển thị trạng thái không có kết quả
-        txtEmptyCustomerBranches.setVisibility(
-                branches.isEmpty()
-                        ? View.VISIBLE
-                        : View.GONE
-        );
+        if (loadErrorMessage != null) {
+            txtEmptyCustomerBranches.setText(
+                    loadErrorMessage + "\nChạm để thử lại."
+            );
+
+            txtEmptyCustomerBranches.setVisibility(
+                    View.VISIBLE
+            );
+
+            txtEmptyCustomerBranches.setClickable(true);
+
+            txtEmptyCustomerBranches.setOnClickListener(
+                    v -> startLoadBranches()
+            );
+
+            return;
+        }
+
+        txtEmptyCustomerBranches.setClickable(false);
+        txtEmptyCustomerBranches.setOnClickListener(null);
+
+        if (branches.isEmpty()) {
+            String message;
+
+            if (allBranches.isEmpty()) {
+                if (bookingMode && currentService != null) {
+                    message =
+                            "Hiện chưa có chi nhánh cung cấp dịch vụ "
+                                    + currentService.getName() + ".";
+                } else {
+                    message =
+                            "Hiện chưa có chi nhánh đang hoạt động.";
+                }
+            } else {
+                message =
+                        "Không tìm thấy chi nhánh phù hợp.";
+            }
+
+            txtEmptyCustomerBranches.setText(message);
+            txtEmptyCustomerBranches.setVisibility(
+                    View.VISIBLE
+            );
+        } else {
+            txtEmptyCustomerBranches.setVisibility(
+                    View.GONE
+            );
+        }
     }
 
-    // ========================================
-    // 16. ĐIỀU HƯỚNG ĐẾN CUSTOMER BRANCH DETAIL
-    // ========================================
-
-    private void openBranchDetail(Branch branch) {
-
-        // Kiểm tra dữ liệu chi nhánh
-        if (branch == null) {
+    private void openBranchDetail(
+            @Nullable Branch branch
+    ) {
+        if (branch == null
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // Kiểm tra Session trước khi điều hướng
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!branch.isActive()
+                || !isValidUuid(branch.getId())) {
+            Toast.makeText(
+                    this,
+                    "Chi nhánh không còn khả dụng.",
+                    Toast.LENGTH_SHORT
+            ).show();
             return;
         }
-
-        // ========================================
-        // 16.1. TẠO INTENT
-        // ========================================
 
         Intent intent = new Intent(
-                CustomerBranchListActivity.this,
+                this,
                 CustomerBranchDetailActivity.class
         );
-
-        // ========================================
-        // 16.2. TRUYỀN ID CHI NHÁNH
-        // ========================================
 
         intent.putExtra(
                 CustomerBranchDetailActivity.EXTRA_BRANCH_ID,
                 branch.getId()
         );
 
-        // ========================================
-        // 16.3. GIỮ ID DỊCH VỤ ĐÃ CHỌN
-        // ========================================
-
         if (currentServiceId != null) {
-
-            // CustomerBranchDetailActivity
-            // sẽ được cập nhật để nhận ID này.
-
             intent.putExtra(
                     EXTRA_SERVICE_ID,
                     currentServiceId
             );
         }
 
-        // ========================================
-        // 16.4. GIỮ TRẠNG THÁI BOOKING
-        // ========================================
-
         intent.putExtra(
                 EXTRA_BOOKING_MODE,
                 bookingMode
         );
 
-        // ========================================
-        // 16.5. MỞ BRANCH DETAIL
-        // ========================================
-
         startActivity(intent);
     }
 
-    // ========================================
-    // 17. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
-
-    private void openLogin() {
-
-        Intent intent = new Intent(
-                CustomerBranchListActivity.this,
-                LoginActivity.class
-        );
-
-        // Xóa các Activity cũ khỏi Back Stack
-        intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
-        );
-
-        startActivity(intent);
-        finish();
+    private boolean isCurrentRequest(
+            int version,
+            @NonNull String userId
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && version == loadRequestVersion
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && userId.equals(sessionManager.getUserId());
     }
 
-    // ========================================
-    // 18. XỬ LÝ DỮ LIỆU KHÔNG HỢP LỆ
-    // ========================================
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
 
-    private void showErrorAndFinish(String message) {
+        openLogin();
+        return false;
+    }
 
+    @Nullable
+    private String normalizeId(
+            @Nullable String value
+    ) {
+        return isBlank(value)
+                ? null
+                : value.trim();
+    }
+
+    private boolean isValidUuid(
+            @Nullable String value
+    ) {
+        return value != null
+                && UUID_PATTERN.matcher(
+                value.trim()
+        ).matches();
+    }
+
+    @NonNull
+    private String normalizeText(
+            @Nullable String text
+    ) {
+        if (text == null) {
+            return "";
+        }
+
+        return Normalizer.normalize(
+                        text,
+                        Normalizer.Form.NFD
+                )
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private void showErrorAndFinish(
+            @NonNull String message
+    ) {
         Toast.makeText(
                 this,
                 message,
@@ -685,6 +795,25 @@ public class CustomerBranchListActivity
 
         finish();
     }
+
+    private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
+
+        isRedirectingToLogin = true;
+
+        Intent intent = new Intent(
+                this,
+                LoginActivity.class
+        );
+
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
+        startActivity(intent);
+        finish();
+    }
 }
-
-

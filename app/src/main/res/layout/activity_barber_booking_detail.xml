@@ -1,230 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/barberBookingDetailRoot" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/background">
 
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbarBarberBookingDetail" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" android:background="@color/surface" app:contentInsetStart="0dp" app:contentInsetEnd="0dp">
 
-    android:id="@+id/barberBookingDetailRoot"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingEnd="12dp">
 
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
+            <ImageButton android:id="@+id/btnBarberDetailBack" android:layout_width="56dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Quay lại" android:padding="14dp" android:scaleType="fitCenter" android:src="@drawable/ic_guest_branch_back" app:tint="@color/primary" />
 
-    android:orientation="vertical"
-    android:background="@color/background">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Chi tiết lịch hẹn" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" />
 
-    <!-- 1. TOOLBAR -->
-
-    <LinearLayout
-        android:id="@+id/toolbarBarberBookingDetail"
-
-        android:layout_width="match_parent"
-        android:layout_height="68dp"
-
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-
-        android:background="@color/surface">
-
-        <TextView
-            android:id="@+id/btnBarberDetailBack"
-
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-
-            android:gravity="center"
-
-            android:text="←"
-            android:textSize="26sp"
-            android:textColor="@color/text_primary"
-
-            android:clickable="true"
-            android:focusable="true"
-
-            android:contentDescription="Quay lại"
-
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:text="Chi tiết lịch hẹn"
-
-                android:textSize="19sp"
-                android:textStyle="bold"
-
-                android:textColor="@color/text_primary"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="3dp"
-
-                android:text="Thông tin và trạng thái Booking"
-
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnBarberDetailRefresh" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="48dp" android:text="Làm mới" android:textAllCaps="false" android:textColor="@color/primary" android:textSize="13sp" android:textStyle="bold" />
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/btnBarberDetailRefresh"
+    </com.google.android.material.appbar.MaterialToolbar>
 
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_default" />
 
-            android:gravity="center"
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
 
-            android:text="↻"
-            android:textSize="27sp"
-            android:textColor="@color/primary"
+        <androidx.core.widget.NestedScrollView android:id="@+id/scrollBarberBookingDetail" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false" android:visibility="gone">
 
-            android:clickable="true"
-            android:focusable="true"
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="16dp" android:paddingEnd="16dp" android:paddingBottom="24dp">
 
-            android:contentDescription="Làm mới chi tiết lịch hẹn"
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Thông tin và trạng thái lịch hẹn" android:textColor="@color/text_secondary" android:textSize="13sp" />
 
-            android:background="?attr/selectableItemBackgroundBorderless"/>
+                <com.google.android.material.card.MaterialCardView android:id="@+id/cardBarberDetailOverview" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" app:cardBackgroundColor="@color/primary" app:cardCornerRadius="18dp" app:cardElevation="0dp" app:strokeWidth="0dp">
 
-    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/border_default"/>
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mã lịch hẹn" android:textColor="@color/primary_light" android:textSize="13sp" />
 
-    <!-- 2. NỘI DUNG VÀ TRẠNG THÁI -->
+                        <TextView android:id="@+id/txtBarberDetailBookingCode" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="—" android:textColor="@color/white" android:textIsSelectable="true" android:textSize="16sp" android:textStyle="bold" />
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:alpha="0.3" android:background="@color/white" />
 
-        <!-- 2.1. NỘI DUNG CUỘN -->
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
 
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/scrollBarberBookingDetail"
-
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-
-            android:fillViewport="true"
-            android:clipToPadding="false"
-
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:orientation="vertical"
-
-                android:paddingStart="20dp"
-                android:paddingTop="20dp"
-                android:paddingEnd="20dp"
-                android:paddingBottom="28dp">
-
-                <!-- 3. THẺ MÃ BOOKING VÀ TRẠNG THÁI -->
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardBarberDetailOverview"
-
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    app:cardCornerRadius="18dp"
-                    app:cardElevation="0dp"
-
-                    app:cardBackgroundColor="@color/primary_light">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:text="Mã lịch hẹn"
-
-                            android:textSize="13sp"
-                            android:textColor="@color/text_secondary"/>
-
-                        <TextView
-                            android:id="@+id/txtBarberDetailBookingCode"
-
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:layout_marginTop="5dp"
-
-                            android:text="—"
-                            android:textSize="23sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/primary_dark"/>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-
-                            android:layout_marginTop="16dp"
-                            android:layout_marginBottom="12dp"
-
-                            android:background="@color/border_default"/>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-
-                                android:text="Trạng thái lịch hẹn"
-
-                                android:textSize="13sp"
-                                android:textColor="@color/text_secondary"/>
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Trạng thái lịch hẹn" android:textColor="@color/white" android:textSize="13sp" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipBarberDetailStatus"
-
+                                style="@style/Widget.Material3.Chip.Assist"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-
+                                android:layout_marginStart="8dp"
                                 android:text="Chưa tải"
+                                android:textColor="@color/primary_dark"
                                 android:textSize="12sp"
-
                                 android:clickable="false"
-                                android:checkable="false"
                                 android:focusable="false"
-
+                                android:checkable="false"
+                                app:chipBackgroundColor="@color/surface"
                                 app:chipCornerRadius="12dp"
-                                app:chipStrokeWidth="0dp"
-
                                 app:chipIconVisible="false"
                                 app:checkedIconVisible="false"
-                                app:closeIconVisible="false"/>
+                                app:closeIconVisible="false"
+                                app:chipStrokeWidth="0dp" />
 
                         </LinearLayout>
 
@@ -232,367 +64,151 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 4. THÔNG TIN KHÁCH HÀNG -->
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/border_default" app:strokeWidth="1dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    android:layout_marginTop="26dp"
-                    android:layout_marginBottom="12dp"
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
 
-                    android:text="Thông tin khách hàng"
+                            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_barber_nav_profile" app:tint="@color/primary" />
 
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-
-                    android:textColor="@color/text_primary"/>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-
-                    app:cardBackgroundColor="@color/surface"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-
-                            android:gravity="center"
-
-                            android:background="@color/primary_light"
-
-                            android:text="👤"
-                            android:textSize="23sp"/>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-
-                            android:layout_weight="1"
-                            android:layout_marginStart="14dp"
-
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-
-                                android:text="Mã khách hàng"
-
-                                android:textSize="12sp"
-                                android:textColor="@color/text_secondary"/>
-
-                            <TextView
-                                android:id="@+id/txtBarberDetailCustomerId"
-
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-
-                                android:layout_marginTop="5dp"
-
-                                android:text="—"
-                                android:textSize="16sp"
-                                android:textStyle="bold"
-
-                                android:textColor="@color/text_primary"
-
-                                android:maxLines="2"
-                                android:ellipsize="end"/>
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:text="Thông tin khách hàng" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
 
                         </LinearLayout>
 
-                    </LinearLayout>
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Mã khách hàng" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- 5. THÔNG TIN DỊCH VỤ -->
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    android:layout_marginTop="26dp"
-                    android:layout_marginBottom="12dp"
-
-                    android:text="Thông tin dịch vụ"
-
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-
-                    android:textColor="@color/text_primary"/>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-
-                    app:cardBackgroundColor="@color/surface"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:text="Dịch vụ"
-
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"/>
-
-                        <TextView
-                            android:id="@+id/txtBarberDetailServiceName"
-
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:layout_marginTop="5dp"
-
-                            android:text="—"
-                            android:textSize="17sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/text_primary"/>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-
-                            android:layout_marginTop="16dp"
-                            android:layout_marginBottom="16dp"
-
-                            android:background="@color/border_default"/>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:text="Barber thực hiện"
-
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"/>
-
-                        <TextView
-                            android:id="@+id/txtBarberDetailBarberName"
-
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:layout_marginTop="5dp"
-
-                            android:text="—"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/text_primary"/>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-
-                            android:layout_marginTop="16dp"
-                            android:layout_marginBottom="16dp"
-
-                            android:background="@color/border_default"/>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:text="Chi nhánh"
-
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"/>
-
-                        <TextView
-                            android:id="@+id/txtBarberDetailBranchName"
-
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:layout_marginTop="5dp"
-
-                            android:text="—"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/text_primary"/>
+                        <TextView android:id="@+id/txtBarberDetailCustomerId" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="—" android:textColor="@color/text_primary" android:textIsSelectable="true" android:textSize="14sp" android:textStyle="bold" />
 
                     </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 6. THỜI GIAN HẸN -->
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/border_default" app:strokeWidth="1dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    android:layout_marginTop="26dp"
-                    android:layout_marginBottom="12dp"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Thông tin dịch vụ" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
 
-                    android:text="Thời gian lịch hẹn"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Dịch vụ" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                    android:textSize="18sp"
-                    android:textStyle="bold"
+                        <TextView android:id="@+id/txtBarberDetailServiceName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
 
-                    android:textColor="@color/text_primary"/>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="12dp" android:background="@color/border_default" />
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Barber thực hiện" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
+                        <TextView android:id="@+id/txtBarberDetailBarberName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
 
-                    app:cardBackgroundColor="@color/surface"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="12dp" android:background="@color/border_default" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chi nhánh" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                        android:orientation="vertical"
-                        android:padding="18dp">
+                        <TextView android:id="@+id/txtBarberDetailBranchName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
+                    </LinearLayout>
 
-                            android:orientation="horizontal"
-                            android:baselineAligned="false">
+                </com.google.android.material.card.MaterialCardView>
 
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/border_default" app:strokeWidth="1dp">
 
-                                android:orientation="vertical">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Thời gian lịch hẹn" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
 
-                                    android:text="Ngày hẹn"
+                        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" app:cardBackgroundColor="@color/primary_light" app:cardCornerRadius="12dp" app:cardElevation="0dp" app:strokeWidth="0dp">
 
-                                    android:textSize="12sp"
-                                    android:textColor="@color/text_secondary"/>
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
 
-                                <TextView
-                                    android:id="@+id/txtBarberDetailBookingDate"
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ngày hẹn" android:textColor="@color/primary_dark" android:textSize="12sp" />
 
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
+                                <TextView android:id="@+id/txtBarberDetailBookingDate" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/primary_dark" android:textSize="16sp" android:textStyle="bold" />
 
-                                    android:layout_marginTop="7dp"
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Giờ hẹn dự kiến" android:textColor="@color/primary_dark" android:textSize="12sp" />
 
-                                    android:text="—"
-                                    android:textSize="16sp"
-                                    android:textStyle="bold"
-
-                                    android:textColor="@color/primary_dark"/>
+                                <TextView android:id="@+id/txtBarberDetailBookingTime" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/primary_dark" android:textSize="22sp" android:textStyle="bold" />
 
                             </LinearLayout>
 
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
+                        </com.google.android.material.card.MaterialCardView>
 
-                                android:layout_marginStart="14dp"
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal">
 
-                                android:orientation="vertical">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Thời lượng dự kiến" android:textColor="@color/text_secondary" android:textSize="13sp" />
 
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
+                            <TextView android:id="@+id/txtBarberDetailDuration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="—" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
 
-                                    android:text="Giờ hẹn"
+                        </LinearLayout>
 
-                                    android:textSize="12sp"
-                                    android:textColor="@color/text_secondary"/>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="@color/border_default" />
 
-                                <TextView
-                                    android:id="@+id/txtBarberDetailBookingTime"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tiến trình phục vụ" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
 
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Thời gian xác nhận" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                                    android:layout_marginTop="7dp"
+                        <TextView android:id="@+id/txtBarberDetailConfirmedAt" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/status_confirmed" android:textSize="14sp" android:textStyle="bold" />
 
-                                    android:text="—"
-                                    android:textSize="21sp"
-                                    android:textStyle="bold"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Bắt đầu phục vụ thực tế" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                                    android:textColor="@color/primary_dark"/>
+                        <TextView android:id="@+id/txtBarberDetailStartedAt" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/status_in_progress" android:textSize="14sp" android:textStyle="bold" />
+
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Hoàn thành dịch vụ thực tế" android:textColor="@color/text_secondary" android:textSize="12sp" />
+
+                        <TextView android:id="@+id/txtBarberDetailCompletedAt" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/status_completed" android:textSize="14sp" android:textStyle="bold" />
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="@color/border_default" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Thời lượng phục vụ thực tế" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                            <TextView android:id="@+id/txtBarberDetailActualDuration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="—" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/border_default" app:strokeWidth="1dp">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chi phí lịch hẹn" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal">
+
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Giá ban đầu" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                            <TextView android:id="@+id/txtBarberDetailOriginalPrice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="—" android:textColor="@color/text_primary" android:textSize="14sp" />
+
+                        </LinearLayout>
+
+                        <LinearLayout android:id="@+id/layoutBarberDetailPromotion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@color/background" android:orientation="vertical" android:padding="12dp" android:visibility="gone">
+
+                            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Khuyến mãi áp dụng" android:textColor="@color/primary_dark" android:textSize="13sp" android:textStyle="bold" />
+
+                            <TextView android:id="@+id/txtBarberDetailPromotionName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="—" android:textColor="@color/text_primary" android:textSize="14sp" />
+
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="10dp" android:background="@color/border_default" />
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Số tiền giảm" android:textColor="@color/text_secondary" android:textSize="13sp" />
+
+                                <TextView android:id="@+id/txtBarberDetailDiscountAmount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="—" android:textColor="@color/success" android:textSize="14sp" android:textStyle="bold" />
 
                             </LinearLayout>
 
                         </LinearLayout>
 
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="16dp" android:background="@color/border_default" />
 
-                            android:layout_marginTop="18dp"
-                            android:layout_marginBottom="15dp"
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
 
-                            android:background="@color/border_default"/>
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Tổng tiền lịch hẹn" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-
-                                android:text="Thời lượng dịch vụ"
-
-                                android:textSize="13sp"
-                                android:textColor="@color/text_secondary"/>
-
-                            <TextView
-                                android:id="@+id/txtBarberDetailDuration"
-
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-
-                                android:layout_marginStart="12dp"
-
-                                android:text="—"
-
-                                android:textSize="14sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/text_primary"/>
+                            <TextView android:id="@+id/txtBarberDetailTotalPrice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="—" android:textColor="@color/primary_dark" android:textSize="22sp" android:textStyle="bold" />
 
                         </LinearLayout>
 
@@ -600,100 +216,57 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 7. THÔNG TIN THANH TOÁN -->
+                <com.google.android.material.card.MaterialCardView android:id="@+id/cardBarberDetailNote" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:visibility="gone" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/border_default" app:strokeWidth="1dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    android:layout_marginTop="26dp"
-                    android:layout_marginBottom="12dp"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ghi chú khách hàng" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
 
-                    android:text="Thông tin thanh toán"
-
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-
-                    android:textColor="@color/text_primary"/>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-
-                    app:cardBackgroundColor="@color/surface"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-
-                        android:padding="18dp">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-
-                            android:text="Tổng tiền dịch vụ"
-
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/text_primary"/>
-
-                        <TextView
-                            android:id="@+id/txtBarberDetailTotalPrice"
-
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-
-                            android:layout_marginStart="12dp"
-
-                            android:text="—"
-
-                            android:textSize="20sp"
-                            android:textStyle="bold"
-
-                            android:textColor="@color/primary_dark"/>
+                        <TextView android:id="@+id/txtBarberDetailNote" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:lineSpacingExtra="4dp" android:textColor="@color/text_secondary" android:textIsSelectable="true" android:textSize="14sp" />
 
                     </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 8. THÔNG TIN NGHIỆP VỤ -->
+                <com.google.android.material.card.MaterialCardView android:id="@+id/cardBarberDetailCancellation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:visibility="gone" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/status_cancelled" app:strokeWidth="1dp">
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    android:layout_marginTop="22dp"
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
 
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="0dp"
+                            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:importantForAccessibility="no" android:src="@drawable/ic_barber_warning" app:tint="@color/status_cancelled" />
 
-                    app:cardBackgroundColor="@color/primary_light">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Thông tin hủy lịch" android:textColor="@color/status_cancelled" android:textSize="16sp" android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/txtBarberDetailStatusMessage"
+                        </LinearLayout>
 
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Lý do hủy" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                        android:padding="16dp"
+                        <TextView android:id="@+id/txtBarberDetailCancellationReason" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" android:text="—" android:textColor="@color/text_primary" android:textIsSelectable="true" android:textSize="14sp" />
 
-                        android:text="Thông tin xử lý lịch hẹn sẽ được hiển thị tại đây."
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="12dp" android:background="@color/border_default" />
 
-                        android:textSize="13sp"
-                        android:lineSpacingExtra="4dp"
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hủy bởi" android:textColor="@color/text_secondary" android:textSize="12sp" />
 
-                        android:textColor="@color/primary_dark"/>
+                        <TextView android:id="@+id/txtBarberDetailCancelledByRole" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Thời gian hủy" android:textColor="@color/text_secondary" android:textSize="12sp" />
+
+                        <TextView android:id="@+id/txtBarberDetailCancelledAt" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="—" android:textColor="@color/status_cancelled" android:textSize="14sp" android:textStyle="bold" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" app:cardBackgroundColor="@color/primary_light" app:cardCornerRadius="12dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hướng dẫn xử lý lịch hẹn" android:textColor="@color/primary_dark" android:textSize="13sp" android:textStyle="bold" />
+
+                        <TextView android:id="@+id/txtBarberDetailStatusMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:lineSpacingExtra="4dp" android:text="Thông tin xử lý lịch hẹn sẽ được hiển thị tại đây." android:textColor="@color/primary_dark" android:textSize="13sp" />
+
+                    </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
@@ -701,212 +274,53 @@
 
         </androidx.core.widget.NestedScrollView>
 
-        <!-- 9. TRẠNG THÁI LOADING -->
+        <LinearLayout android:id="@+id/layoutBarberDetailLoading" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="24dp" android:background="@color/background" android:visibility="visible">
 
-        <LinearLayout
-            android:id="@+id/layoutBarberDetailLoading"
+            <ProgressBar android:layout_width="40dp" android:layout_height="40dp" android:indeterminateTint="@color/primary" />
 
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center" android:text="Đang tải thông tin lịch hẹn..." android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
 
-            android:orientation="vertical"
-            android:gravity="center"
-
-            android:padding="28dp"
-
-            android:background="@color/background"
-            android:visibility="gone">
-
-            <ProgressBar
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-
-                android:indeterminateTint="@color/primary"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="16dp"
-                android:gravity="center"
-
-                android:text="Đang tải thông tin lịch hẹn..."
-
-                android:textSize="14sp"
-                android:textColor="@color/text_secondary"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center" android:text="Đang cập nhật dữ liệu từ hệ thống." android:textColor="@color/text_secondary" android:textSize="12sp" />
 
         </LinearLayout>
 
-        <!-- 10. TRẠNG THÁI ERROR -->
+        <LinearLayout android:id="@+id/layoutBarberDetailError" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/background" android:gravity="center" android:orientation="vertical" android:padding="24dp" android:visibility="gone">
 
-        <LinearLayout
-            android:id="@+id/layoutBarberDetailError"
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:importantForAccessibility="no" android:src="@drawable/ic_barber_warning" app:tint="@color/primary" />
 
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center" android:text="Không thể tải lịch hẹn" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
 
-            android:orientation="vertical"
-            android:gravity="center"
+            <TextView android:id="@+id/txtBarberDetailError" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center" android:lineSpacingExtra="3dp" android:text="Không thể tải thông tin lịch hẹn. Vui lòng thử lại." android:textColor="@color/text_secondary" android:textSize="14sp" />
 
-            android:padding="28dp"
-
-            android:background="@color/background"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-
-                android:text="⚠"
-
-                android:textSize="42sp"
-                android:textColor="@color/primary"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="16dp"
-
-                android:gravity="center"
-
-                android:text="Không thể tải lịch hẹn"
-
-                android:textSize="18sp"
-                android:textStyle="bold"
-
-                android:textColor="@color/text_primary"/>
-
-            <TextView
-                android:id="@+id/txtBarberDetailError"
-
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="9dp"
-
-                android:gravity="center"
-
-                android:text="Không tìm thấy thông tin lịch hẹn. Vui lòng thử lại."
-
-                android:textSize="14sp"
-                android:lineSpacingExtra="4dp"
-
-                android:textColor="@color/text_secondary"/>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBarberDetailRetry"
-
-                android:layout_width="180dp"
-                android:layout_height="48dp"
-
-                android:layout_marginTop="22dp"
-
-                android:text="Thử lại"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textAllCaps="false"
-
-                android:textColor="@color/surface"
-
-                app:backgroundTint="@color/primary"
-                app:cornerRadius="12dp"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnBarberDetailRetry" android:layout_width="180dp" android:layout_height="48dp" android:layout_marginTop="20dp" android:text="Thử lại" android:textAllCaps="false" android:textColor="@color/white" android:textSize="14sp" android:textStyle="bold" app:backgroundTint="@color/primary" app:cornerRadius="12dp" />
 
         </LinearLayout>
 
     </FrameLayout>
 
-    <!-- 11. KHU VỰC NÚT THAO TÁC -->
+    <com.google.android.material.card.MaterialCardView android:id="@+id/cardBarberDetailActions" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="0dp" app:cardElevation="3dp" app:strokeWidth="0dp">
 
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardBarberDetailActions"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_default" />
 
-        android:visibility="gone"
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="10dp" android:paddingEnd="16dp" android:paddingBottom="10dp">
 
-        app:cardCornerRadius="0dp"
-        app:cardElevation="6dp"
+                <LinearLayout android:id="@+id/layoutBarberDetailUpdating" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal" android:padding="12dp" android:visibility="gone">
 
-        app:cardBackgroundColor="@color/surface">
+                    <ProgressBar android:layout_width="24dp" android:layout_height="24dp" android:indeterminateTint="@color/primary" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="Đang cập nhật trạng thái..." android:textColor="@color/primary_dark" android:textSize="13sp" android:textStyle="bold" />
 
-            android:orientation="vertical"
+                </LinearLayout>
 
-            android:paddingStart="20dp"
-            android:paddingTop="14dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="14dp">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnBarberDetailStartBooking" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:text="Bắt đầu phục vụ" android:textAllCaps="false" android:textColor="@color/white" android:textSize="15sp" android:textStyle="bold" android:visibility="gone" app:backgroundTint="@color/primary" app:cornerRadius="12dp" />
 
-            <!-- 11.1. XÁC NHẬN BOOKING -->
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnBarberDetailCompleteBooking" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:text="Hoàn thành dịch vụ" android:textAllCaps="false" android:textColor="@color/white" android:textSize="15sp" android:textStyle="bold" android:visibility="gone" app:backgroundTint="@color/status_completed" app:cornerRadius="12dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBarberDetailConfirmBooking"
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnBarberDetailProposeReschedule" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:text="Đề xuất đổi lịch" android:textAllCaps="false" android:textColor="@color/primary_dark" android:textSize="15sp" android:textStyle="bold" android:visibility="gone" app:backgroundTint="@color/primary_light" app:cornerRadius="12dp" />
 
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-
-                android:text="Xác nhận lịch hẹn"
-
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textAllCaps="false"
-
-                android:textColor="@color/surface"
-
-                android:visibility="gone"
-
-                app:backgroundTint="@color/primary"
-                app:cornerRadius="12dp"/>
-
-            <!-- 11.2. HOÀN THÀNH BOOKING -->
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBarberDetailCompleteBooking"
-
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-
-                android:text="Đánh dấu hoàn thành"
-
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textAllCaps="false"
-
-                android:textColor="@color/surface"
-
-                android:visibility="gone"
-
-                app:backgroundTint="@color/status_completed"
-                app:cornerRadius="12dp"/>
-
-            <!-- 11.3. ĐỀ XUẤT ĐỔI LỊCH -->
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBarberDetailProposeReschedule"
-
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-
-                android:layout_marginTop="6dp"
-
-                android:text="Đề xuất đổi lịch"
-
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textAllCaps="false"
-
-                android:textColor="@color/primary_dark"
-
-                android:visibility="gone"
-
-                app:backgroundTint="@color/primary_light"
-                app:cornerRadius="12dp"
-                app:elevation="0dp"/>
+            </LinearLayout>
 
         </LinearLayout>
 

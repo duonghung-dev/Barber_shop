@@ -4,10 +4,14 @@ package com.example.barber_shop.ui.guest.barber;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.AppCompatImageView;
 import androidx.core.graphics.Insets;
@@ -17,20 +21,35 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.barber_shop.R;
 import com.example.barber_shop.data.model.Barber;
 import com.example.barber_shop.data.model.Branch;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
 import com.example.barber_shop.data.repository.BarberRepository;
 import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.example.barber_shop.ui.guest.branch.BranchDetailActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 public class BarberDetailActivity extends AppCompatActivity {
 
-    // Key dùng để nhận ID Barber từ Intent
     public static final String EXTRA_BARBER_ID = "extra_barber_id";
+
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
+
+    private static final Locale VIETNAM_LOCALE = new Locale("vi", "VN");
 
     private MaterialToolbar toolbarBarberDetail;
     private AppCompatImageView imgDetailBarber;
@@ -41,16 +60,26 @@ public class BarberDetailActivity extends AppCompatActivity {
     private TextView txtDetailBarberExperience;
     private TextView txtDetailBarberBranchName;
     private TextView txtDetailBarberBranchAddress;
+    private TextView txtDetailBarberServices;
+    private TextView txtBarberDetailError;
+
+    private View cardDetailBarberServices;
+    private View layoutBarberDetailError;
+    private ScrollView scrollBarberDetail;
+    private ProgressBar progressBarberDetail;
 
     private MaterialButton btnViewBarberBranch;
     private MaterialButton btnBookWithBarber;
+    private MaterialButton btnRetryBarberDetail;
 
     private Barber currentBarber;
     private Branch currentBranch;
+    private BarberResponse currentPublicBarber;
+    private BranchResponse currentPublicBranch;
 
-    // ========================================
-    // 1. KHỞI TẠO ACTIVITY
-    // ========================================
+    private String currentBarberId;
+    private boolean isBarberReady = false;
+    private int loadVersion = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,26 +90,20 @@ public class BarberDetailActivity extends AppCompatActivity {
 
         setupWindowInsets();
         initViews();
-
-        if (!loadBarberDetail()) {
-            return;
-        }
-
         setupListeners();
+        loadBarberDetail();
     }
 
-    // ========================================
-    // 2. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
-
     private void setupWindowInsets() {
-
         View root = findViewById(R.id.barberDetailRoot);
+
+        if (root == null) {
+            return;
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
@@ -97,188 +120,433 @@ public class BarberDetailActivity extends AppCompatActivity {
         );
     }
 
-    // ========================================
-    // 3. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
+        toolbarBarberDetail = findViewById(R.id.toolbarBarberDetail);
+        imgDetailBarber = findViewById(R.id.imgDetailBarber);
 
-        toolbarBarberDetail = findViewById(
-                R.id.toolbarBarberDetail
-        );
+        txtDetailBarberName = findViewById(R.id.txtDetailBarberName);
+        txtDetailBarberSpecialty = findViewById(R.id.txtDetailBarberSpecialty);
+        txtDetailBarberRating = findViewById(R.id.txtDetailBarberRating);
+        txtDetailBarberExperience = findViewById(R.id.txtDetailBarberExperience);
+        txtDetailBarberBranchName = findViewById(R.id.txtDetailBarberBranchName);
+        txtDetailBarberBranchAddress = findViewById(R.id.txtDetailBarberBranchAddress);
+        txtDetailBarberServices = findViewById(R.id.txtDetailBarberServices);
+        txtBarberDetailError = findViewById(R.id.txtBarberDetailError);
 
-        imgDetailBarber = findViewById(
-                R.id.imgDetailBarber
-        );
+        cardDetailBarberServices = findViewById(R.id.cardDetailBarberServices);
+        layoutBarberDetailError = findViewById(R.id.layoutBarberDetailError);
+        scrollBarberDetail = findViewById(R.id.scrollBarberDetail);
+        progressBarberDetail = findViewById(R.id.progressBarberDetail);
 
-        txtDetailBarberName = findViewById(
-                R.id.txtDetailBarberName
-        );
-
-        txtDetailBarberSpecialty = findViewById(
-                R.id.txtDetailBarberSpecialty
-        );
-
-        txtDetailBarberRating = findViewById(
-                R.id.txtDetailBarberRating
-        );
-
-        txtDetailBarberExperience = findViewById(
-                R.id.txtDetailBarberExperience
-        );
-
-        txtDetailBarberBranchName = findViewById(
-                R.id.txtDetailBarberBranchName
-        );
-
-        txtDetailBarberBranchAddress = findViewById(
-                R.id.txtDetailBarberBranchAddress
-        );
-
-        btnViewBarberBranch = findViewById(
-                R.id.btnViewBarberBranch
-        );
-
-        btnBookWithBarber = findViewById(
-                R.id.btnBookWithBarber
-        );
+        btnViewBarberBranch = findViewById(R.id.btnViewBarberBranch);
+        btnBookWithBarber = findViewById(R.id.btnBookWithBarber);
+        btnRetryBarberDetail = findViewById(R.id.btnRetryBarberDetail);
     }
 
-    // ========================================
-    // 4. LẤY DỮ LIỆU BARBER
-    // ========================================
+    private void setupListeners() {
+        toolbarBarberDetail.setNavigationOnClickListener(v -> finish());
 
-    private boolean loadBarberDetail() {
+        btnViewBarberBranch.setOnClickListener(v -> {
+            if (isBarberReady) {
+                openBranchDetail();
+            }
+        });
 
-        // Nhận ID Barber từ Intent
-        String barberId = getIntent().getStringExtra(
-                EXTRA_BARBER_ID
+        btnBookWithBarber.setOnClickListener(v -> {
+            if (isBarberReady) {
+                showLoginRequiredDialog();
+            }
+        });
+
+        btnRetryBarberDetail.setOnClickListener(v -> loadBarberDetail());
+    }
+
+    private void loadBarberDetail() {
+        final int requestId = ++loadVersion;
+
+        currentBarber = null;
+        currentBranch = null;
+        currentPublicBarber = null;
+        currentPublicBranch = null;
+        currentBarberId = normalizeOptionalText(
+                getIntent() == null
+                        ? null
+                        : getIntent().getStringExtra(EXTRA_BARBER_ID)
         );
 
-        // Tìm Barber theo ID
-        currentBarber = BarberRepository.findById(
-                barberId
-        );
+        cardDetailBarberServices.setVisibility(View.GONE);
+        btnViewBarberBranch.setVisibility(View.VISIBLE);
+        txtDetailBarberBranchAddress.setVisibility(View.VISIBLE);
 
-        // Không tìm thấy Barber
-        if (currentBarber == null) {
-
-            Toast.makeText(
-                    this,
-                    "Không tìm thấy thông tin Barber.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            finish();
-            return false;
+        if (currentBarberId == null) {
+            showLoadError("Không tìm thấy mã Barber cần xem.", false);
+            return;
         }
 
-        // Tìm chi nhánh mà Barber đang làm việc
-        currentBranch = BranchRepository.findById(
-                currentBarber.getBranchId()
-        );
+        showLoading();
 
-        // Hiển thị dữ liệu
-        displayBarberInfo();
-
-        return true;
+        if (isUuid(currentBarberId)) {
+            loadPublicBarber(requestId, currentBarberId);
+        } else {
+            loadDemoBarber(requestId, currentBarberId);
+        }
     }
 
-    // ========================================
-    // 5. HIỂN THỊ THÔNG TIN BARBER
-    // ========================================
+    private void loadDemoBarber(
+            int requestId,
+            @NonNull String barberId
+    ) {
+        Barber barber = BarberRepository.findById(barberId);
 
-    private void displayBarberInfo() {
+        if (barber == null) {
+            showErrorAndFinish("Không tìm thấy thông tin Barber.");
+            return;
+        }
 
-        // Họ tên
+        if (!canApplyResult(requestId)) {
+            return;
+        }
+
+        currentBarber = barber;
+        currentBranch = BranchRepository.findById(barber.getBranchId());
+
+        displayDemoBarberInfo(barber);
+        showLoadedContent();
+    }
+
+    private void loadPublicBarber(
+            int requestId,
+            @NonNull String barberId
+    ) {
+        BarberRepository.getPublicBarberById(
+                barberId,
+                new BarberRepository.PublicBarberCallback() {
+
+                    @Override
+                    public void onSuccess(@NonNull BarberResponse barber) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            if (!barber.isActive()
+                                    || isBlank(barber.getId())
+                                    || isBlank(barber.getName())
+                                    || !barberId.equalsIgnoreCase(barber.getId())
+                                    || !isUuid(barber.getBranchId())) {
+                                showLoadError(
+                                        "Thông tin Barber từ Backend không hợp lệ.",
+                                        true
+                                );
+                                return;
+                            }
+
+                            currentPublicBarber = barber;
+                            loadPublicBranch(requestId, barber.getBranchId());
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            if (canApplyResult(requestId)) {
+                                showLoadError(message, true);
+                            }
+                        });
+                    }
+                }
+        );
+    }
+
+    private void loadPublicBranch(
+            int requestId,
+            @NonNull String branchId
+    ) {
+        BranchRepository.getPublicBranchById(
+                branchId,
+                new BranchRepository.PublicBranchCallback() {
+
+                    @Override
+                    public void onSuccess(@NonNull BranchResponse branch) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            if (!branch.isActive()
+                                    || isBlank(branch.getId())
+                                    || !branchId.equalsIgnoreCase(branch.getId())) {
+                                showLoadError(
+                                        "Chi nhánh của Barber không hợp lệ hoặc đã ngừng hoạt động.",
+                                        true
+                                );
+                                return;
+                            }
+
+                            currentPublicBranch = branch;
+                            loadPublicBarberServices(requestId);
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            if (canApplyResult(requestId)) {
+                                showLoadError(message, true);
+                            }
+                        });
+                    }
+                }
+        );
+    }
+
+    private void loadPublicBarberServices(int requestId) {
+        if (currentPublicBarber == null) {
+            showLoadError("Không tìm thấy thông tin Barber.", true);
+            return;
+        }
+
+        List<String> serviceIds = currentPublicBarber.getServiceIds();
+
+        if (serviceIds == null || serviceIds.isEmpty()) {
+            displayPublicBarberInfo();
+            cardDetailBarberServices.setVisibility(View.GONE);
+            showLoadedContent();
+            return;
+        }
+
+        ServiceRepository.getPublicServices(
+                new ServiceRepository.PublicServicesCallback() {
+
+                    @Override
+                    public void onSuccess(@NonNull List<ServiceResponse> services) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            displayPublicBarberInfo();
+                            displayAssignedServices(serviceIds, services);
+                            showLoadedContent();
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        runOnUiThread(() -> {
+                            if (canApplyResult(requestId)) {
+                                showLoadError(message, true);
+                            }
+                        });
+                    }
+                }
+        );
+    }
+
+    private void displayDemoBarberInfo(@NonNull Barber barber) {
         txtDetailBarberName.setText(
-                currentBarber.getName()
+                getDisplayText(barber.getName(), "Barber chưa có tên")
         );
 
-        // Chuyên môn
-        txtDetailBarberSpecialty.setText(
-                currentBarber.getSpecialty()
-        );
+        showOptionalIntroduction(barber.getSpecialty());
+        showRating(barber.getRating());
+        showExperience(barber.getExperienceYears());
 
-        // Đánh giá
-        txtDetailBarberRating.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "★ %.1f / 5.0",
-                        currentBarber.getRating()
-                )
-        );
-
-        // Kinh nghiệm
-        txtDetailBarberExperience.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d năm kinh nghiệm",
-                        currentBarber.getExperienceYears()
-                )
-        );
-
-        // Ảnh đại diện
         imgDetailBarber.setImageResource(
-                currentBarber.getImageResId()
+                barber.getImageResId() > 0
+                        ? barber.getImageResId()
+                        : R.drawable.ic_guest_nav_account
         );
 
-        // Thông tin chi nhánh
-        if (currentBranch != null) {
+        cardDetailBarberServices.setVisibility(View.GONE);
 
+        if (currentBranch != null) {
             txtDetailBarberBranchName.setText(
-                    currentBranch.getName()
+                    getDisplayText(currentBranch.getName(), "Chi nhánh đang cập nhật")
             );
 
             txtDetailBarberBranchAddress.setText(
-                    currentBranch.getAddress()
+                    getDisplayText(currentBranch.getAddress(), "Chưa cập nhật địa chỉ")
             );
 
+            txtDetailBarberBranchAddress.setVisibility(View.VISIBLE);
+            btnViewBarberBranch.setVisibility(View.VISIBLE);
         } else {
-
-            txtDetailBarberBranchName.setText(
-                    "Chi nhánh đang cập nhật"
-            );
-
-            txtDetailBarberBranchAddress.setVisibility(
-                    View.GONE
-            );
-
-            btnViewBarberBranch.setVisibility(
-                    View.GONE
-            );
+            txtDetailBarberBranchName.setText("Chi nhánh đang cập nhật");
+            txtDetailBarberBranchAddress.setVisibility(View.GONE);
+            btnViewBarberBranch.setVisibility(View.GONE);
         }
     }
 
-    // ========================================
-    // 6. XỬ LÝ SỰ KIỆN
-    // ========================================
+    private void displayPublicBarberInfo() {
+        if (currentPublicBarber == null || currentPublicBranch == null) {
+            return;
+        }
 
-    private void setupListeners() {
+        txtDetailBarberName.setText(currentPublicBarber.getName());
+        showOptionalIntroduction(currentPublicBarber.getBio());
+        txtDetailBarberRating.setVisibility(View.GONE);
+        showExperience(currentPublicBarber.getExperienceYears());
+        imgDetailBarber.setImageResource(R.drawable.ic_guest_nav_account);
 
-        // Quay về màn hình trước
-        toolbarBarberDetail.setNavigationOnClickListener(
-                v -> finish()
+        txtDetailBarberBranchName.setText(
+                getDisplayText(currentPublicBranch.getName(), "Chi nhánh đang cập nhật")
         );
 
-        // Xem chi tiết chi nhánh làm việc
-        btnViewBarberBranch.setOnClickListener(
-                v -> openBranchDetail()
+        txtDetailBarberBranchAddress.setText(
+                getDisplayText(currentPublicBranch.getAddress(), "Chưa cập nhật địa chỉ")
         );
 
-        // Guest nhấn đặt lịch
-        btnBookWithBarber.setOnClickListener(
-                v -> showLoginRequiredDialog()
+        txtDetailBarberBranchAddress.setVisibility(View.VISIBLE);
+        btnViewBarberBranch.setVisibility(View.VISIBLE);
+    }
+
+    private void displayAssignedServices(
+            @NonNull List<String> serviceIds,
+            @NonNull List<ServiceResponse> services
+    ) {
+        Map<String, String> activeServiceNames = new HashMap<>();
+
+        for (ServiceResponse service : services) {
+            if (service == null
+                    || !service.isActive()
+                    || isBlank(service.getId())
+                    || isBlank(service.getName())) {
+                continue;
+            }
+
+            activeServiceNames.put(
+                    normalizeKey(service.getId()),
+                    service.getName().trim()
+            );
+        }
+
+        Set<String> names = new LinkedHashSet<>();
+
+        for (String serviceId : serviceIds) {
+            if (isBlank(serviceId)) {
+                continue;
+            }
+
+            String name = activeServiceNames.get(normalizeKey(serviceId));
+
+            if (!isBlank(name)) {
+                names.add(name);
+            }
+        }
+
+        if (names.isEmpty()) {
+            cardDetailBarberServices.setVisibility(View.GONE);
+            return;
+        }
+
+        StringBuilder builder = new StringBuilder();
+
+        for (String name : names) {
+            if (builder.length() > 0) {
+                builder.append("\n");
+            }
+
+            builder.append("• ").append(name);
+        }
+
+        txtDetailBarberServices.setText(builder.toString());
+        cardDetailBarberServices.setVisibility(View.VISIBLE);
+    }
+
+    private void showOptionalIntroduction(@Nullable String introduction) {
+        String content = normalizeOptionalText(introduction);
+
+        if (content == null) {
+            txtDetailBarberSpecialty.setText("");
+            txtDetailBarberSpecialty.setVisibility(View.GONE);
+        } else {
+            txtDetailBarberSpecialty.setText(content);
+            txtDetailBarberSpecialty.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showRating(double rating) {
+        if (!Double.isNaN(rating)
+                && !Double.isInfinite(rating)
+                && rating >= 0
+                && rating <= 5) {
+            txtDetailBarberRating.setText(
+                    String.format(
+                            VIETNAM_LOCALE,
+                            "★ %.1f / 5.0",
+                            rating
+                    )
+            );
+
+            txtDetailBarberRating.setVisibility(View.VISIBLE);
+        } else {
+            txtDetailBarberRating.setVisibility(View.GONE);
+        }
+    }
+
+    private void showExperience(int years) {
+        txtDetailBarberExperience.setText(
+                String.format(
+                        VIETNAM_LOCALE,
+                        "%d năm kinh nghiệm",
+                        years
+                )
         );
     }
 
-    // ========================================
-    // 7. ĐIỀU HƯỚNG ĐẾN BRANCH DETAIL
-    // ========================================
+    private void showLoading() {
+        isBarberReady = false;
+        scrollBarberDetail.setVisibility(View.GONE);
+        progressBarberDetail.setVisibility(View.VISIBLE);
+        layoutBarberDetailError.setVisibility(View.GONE);
+        btnViewBarberBranch.setEnabled(false);
+        btnBookWithBarber.setEnabled(false);
+    }
+
+    private void showLoadedContent() {
+        isBarberReady = true;
+        scrollBarberDetail.setVisibility(View.VISIBLE);
+        progressBarberDetail.setVisibility(View.GONE);
+        layoutBarberDetailError.setVisibility(View.GONE);
+        btnViewBarberBranch.setEnabled(
+                currentBranch != null || currentPublicBranch != null
+        );
+        btnBookWithBarber.setEnabled(true);
+    }
+
+    private void showLoadError(
+            @Nullable String message,
+            boolean canRetry
+    ) {
+        isBarberReady = false;
+        scrollBarberDetail.setVisibility(View.GONE);
+        progressBarberDetail.setVisibility(View.GONE);
+        layoutBarberDetailError.setVisibility(View.VISIBLE);
+        btnViewBarberBranch.setEnabled(false);
+        btnBookWithBarber.setEnabled(false);
+
+        txtBarberDetailError.setText(
+                getDisplayText(message, "Không thể tải thông tin Barber.")
+        );
+
+        btnRetryBarberDetail.setVisibility(
+                canRetry ? View.VISIBLE : View.GONE
+        );
+    }
 
     private void openBranchDetail() {
+        if (!isBarberReady) {
+            return;
+        }
 
-        if (currentBranch == null) {
+        String branchId = currentPublicBranch != null
+                ? currentPublicBranch.getId()
+                : currentBranch != null
+                  ? currentBranch.getId()
+                  : null;
+
+        if (isBlank(branchId)) {
             return;
         }
 
@@ -287,26 +555,34 @@ public class BarberDetailActivity extends AppCompatActivity {
                 BranchDetailActivity.class
         );
 
-        // Truyền ID chi nhánh
         intent.putExtra(
                 BranchDetailActivity.EXTRA_BRANCH_ID,
-                currentBranch.getId()
+                branchId
         );
 
         startActivity(intent);
     }
 
-    // ========================================
-    // 8. YÊU CẦU ĐĂNG NHẬP ĐỂ ĐẶT LỊCH
-    // ========================================
-
     private void showLoginRequiredDialog() {
+        if (!isBarberReady) {
+            return;
+        }
+
+        String barberName = currentPublicBarber != null
+                ? currentPublicBarber.getName()
+                : currentBarber != null
+                  ? currentBarber.getName()
+                  : null;
+
+        if (isBlank(barberName)) {
+            return;
+        }
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle("Yêu cầu đăng nhập")
                 .setMessage(
                         "Bạn cần đăng nhập để đặt lịch với "
-                                + currentBarber.getName() + "."
+                                + barberName + "."
                 )
                 .setNegativeButton(
                         "Để sau",
@@ -319,26 +595,72 @@ public class BarberDetailActivity extends AppCompatActivity {
                 .show();
     }
 
-    // ========================================
-    // 9. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
-
     private void openLogin() {
-
         Intent intent = new Intent(
                 BarberDetailActivity.this,
                 LoginActivity.class
         );
 
-        // Tái sử dụng Login nếu còn trong Back Stack
         intent.addFlags(
-                Intent.FLAG_ACTIVITY_CLEAR_TOP |
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
         );
 
         startActivity(intent);
-
-        // Đóng Barber Detail
         finish();
+    }
+
+    private void showErrorAndFinish(@NonNull String message) {
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_SHORT
+        ).show();
+
+        finish();
+    }
+
+    @Nullable
+    private String normalizeOptionalText(@Nullable String value) {
+        if (isBlank(value)) {
+            return null;
+        }
+
+        return value.trim();
+    }
+
+    @NonNull
+    private String normalizeKey(@Nullable String value) {
+        return value == null
+                ? ""
+                : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    @NonNull
+    private String getDisplayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        return isBlank(value) ? fallback : value.trim();
+    }
+
+    private boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private boolean isUuid(@Nullable String value) {
+        return value != null && UUID_PATTERN.matcher(value).matches();
+    }
+
+    private boolean canApplyResult(int requestId) {
+        return requestId == loadVersion
+                && !isFinishing()
+                && !isDestroyed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        loadVersion++;
+        super.onDestroy();
     }
 }

@@ -1,211 +1,341 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-
     android:id="@+id/barberBookingRoot"
-
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-
     android:orientation="vertical"
     android:background="@color/background">
 
-    <!-- 1. TOOLBAR -->
-
-    <LinearLayout
+    <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbarBarberBooking"
-
         android:layout_width="match_parent"
-        android:layout_height="68dp"
-
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-
-        android:background="@color/surface">
-
-        <TextView
-            android:id="@+id/btnBarberBookingBack"
-
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-
-            android:gravity="center"
-
-            android:text="←"
-            android:textSize="26sp"
-            android:textColor="@color/text_primary"
-
-            android:clickable="true"
-            android:focusable="true"
-
-            android:contentDescription="Quay lại"
-
-            android:background="?attr/selectableItemBackgroundBorderless"/>
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/surface"
+        app:contentInsetStart="0dp"
+        app:contentInsetEnd="0dp">
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="12dp">
 
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-
-            android:orientation="vertical">
+            <ImageButton
+                android:id="@+id/btnBarberBookingBack"
+                android:layout_width="56dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Quay lại"
+                android:padding="14dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_guest_branch_back"
+                app:tint="@color/primary" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-
+                android:layout_weight="1"
                 android:text="Tất cả lịch hẹn"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
 
-                android:textSize="19sp"
-                android:textStyle="bold"
-
-                android:textColor="@color/text_primary"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="3dp"
-
-                android:text="Quản lý các lịch hẹn của bạn"
-
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"/>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnBarberBookingRefresh"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="Làm mới"
+                android:textAllCaps="false"
+                android:textColor="@color/primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/btnBarberBookingRefresh"
-
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-
-            android:gravity="center"
-
-            android:text="↻"
-            android:textSize="27sp"
-            android:textColor="@color/primary"
-
-            android:clickable="true"
-            android:focusable="true"
-
-            android:contentDescription="Làm mới danh sách"
-
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-
-    </LinearLayout>
-
-    <!-- 2. ĐƯỜNG PHÂN CÁCH -->
+    </com.google.android.material.appbar.MaterialToolbar>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
+        android:background="@color/border_default" />
 
-        android:background="@color/border_default"/>
-
-    <!-- 3. THẺ THỐNG KÊ BOOKING -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:text="Quản lý toàn bộ lịch hẹn được phân công."
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardBarberBookingOverview"
-
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="18dp"
-        android:layout_marginEnd="20dp"
-
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/primary"
         app:cardCornerRadius="18dp"
         app:cardElevation="0dp"
-        app:cardBackgroundColor="@color/primary_light">
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
-            android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
 
-            android:padding="18dp"
-
-            android:baselineAligned="false">
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_barber_nav_booking"
+                app:tint="@color/white" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-
+                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-
                     android:text="Tổng lịch hẹn"
-
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary"/>
+                    android:textColor="@color/white"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/txtBarberBookingTotalCount"
-
+                    android:id="@+id/txtBarberBookingDateRange"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-
                     android:layout_marginTop="5dp"
-
-                    android:text="—"
-                    android:textSize="29sp"
-                    android:textStyle="bold"
-
-                    android:textColor="@color/primary_dark"/>
+                    android:text="Tất cả thời gian"
+                    android:textColor="@color/primary_light"
+                    android:textSize="12sp" />
 
             </LinearLayout>
 
             <View
                 android:layout_width="1dp"
-                android:layout_height="47dp"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="12dp"
+                android:alpha="0.4"
+                android:background="@color/white" />
 
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="20dp"
+            <TextView
+                android:id="@+id/txtBarberBookingTotalCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:gravity="center"
+                android:text="—"
+                android:textColor="@color/white"
+                android:textSize="30sp"
+                android:textStyle="bold" />
 
-                android:background="@color/border_default"/>
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        app:cardBackgroundColor="@color/surface"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/border_default"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
 
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp">
 
-                    android:text="Chờ xác nhận"
+                    <TextView
+                        android:id="@+id/txtBarberBookingPendingCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—"
+                        android:textColor="@color/status_pending"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
 
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary"/>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center"
+                        android:text="Chờ xác nhận"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
 
-                <TextView
-                    android:id="@+id/txtBarberBookingPendingCount"
+                </LinearLayout>
 
-                    android:layout_width="match_parent"
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@color/border_default" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp">
 
-                    android:layout_marginTop="5dp"
+                    <TextView
+                        android:id="@+id/txtBarberBookingConfirmedCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—"
+                        android:textColor="@color/status_confirmed"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
 
-                    android:text="—"
-                    android:textSize="29sp"
-                    android:textStyle="bold"
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center"
+                        android:text="Đã xác nhận"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
 
-                    android:textColor="@color/status_pending"/>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@color/border_default" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp">
+
+                    <TextView
+                        android:id="@+id/txtBarberBookingInProgressCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—"
+                        android:textColor="@color/status_in_progress"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center"
+                        android:text="Đang thực hiện"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="10dp"
+                android:background="@color/border_default" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/txtBarberBookingCompletedCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—"
+                        android:textColor="@color/status_completed"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center"
+                        android:text="Đã hoàn thành"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@color/border_default" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/txtBarberBookingCancelledCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—"
+                        android:textColor="@color/status_cancelled"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center"
+                        android:text="Đã hủy"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                </LinearLayout>
 
             </LinearLayout>
 
@@ -213,478 +343,535 @@
 
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 4. TÌM KIẾM BOOKING -->
-
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/inputLayoutBarberBookingSearch"
-
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="18dp"
-        android:layout_marginEnd="20dp"
-
-        android:hint="Tìm mã lịch hẹn hoặc dịch vụ"
-
-        app:boxBackgroundMode="outline"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="14dp"
+        android:hint="Tìm mã lịch, dịch vụ, khách hàng..."
+        app:boxBackgroundColor="@color/surface"
         app:boxCornerRadiusTopStart="12dp"
         app:boxCornerRadiusTopEnd="12dp"
         app:boxCornerRadiusBottomStart="12dp"
         app:boxCornerRadiusBottomEnd="12dp"
-
         app:boxStrokeColor="@color/primary"
-
         app:endIconMode="clear_text">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edtBarberBookingSearch"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-
             android:inputType="text"
-            android:maxLines="1"
-
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-
             android:imeOptions="actionSearch"
-
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
             android:paddingTop="14dp"
-            android:paddingBottom="14dp"/>
+            android:paddingBottom="14dp" />
 
     </com.google.android.material.textfield.TextInputLayout>
-
-    <!-- 5. BỘ LỌC NGÀY HẸN -->
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="20dp"
-
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBarberBookingSelectDate"
-
+            android:id="@+id/btnBarberBookingToggleFilters"
+            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="0dp"
-            android:layout_height="44dp"
-
+            android:layout_height="48dp"
             android:layout_weight="1"
-
-            android:text="📅  Tất cả ngày"
-
-            android:textSize="13sp"
+            android:gravity="start|center_vertical"
+            android:text="Bộ lọc nâng cao ▾"
             android:textAllCaps="false"
+            android:textColor="@color/primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
-            android:textColor="@color/primary_dark"
-
-            app:backgroundTint="@color/primary_light"
-            app:cornerRadius="12dp"
-            app:elevation="0dp"/>
-
-        <TextView
-            android:id="@+id/btnBarberBookingClearDate"
-
-            android:layout_width="48dp"
-            android:layout_height="44dp"
-
-            android:layout_marginStart="8dp"
-
-            android:gravity="center"
-
-            android:text="✕"
-            android:textSize="18sp"
-            android:textColor="@color/text_secondary"
-
-            android:visibility="gone"
-
-            android:clickable="true"
-            android:focusable="true"
-
-            android:contentDescription="Bỏ lọc ngày hẹn"
-
-            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBarberBookingResetFilters"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="Xóa bộ lọc"
+            android:textAllCaps="false"
+            android:textColor="@color/primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
     </LinearLayout>
 
-    <!-- 6. TIÊU ĐỀ BỘ LỌC TRẠNG THÁI -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/layoutBarberBookingAdvancedFilters"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/surface"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/border_default"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Khoảng ngày hẹn"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Từ ngày"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBarberBookingSelectDate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_marginTop="4dp"
+                        android:text="Chọn ngày"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/primary_light"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_barber_nav_schedule"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/primary_dark" />
+
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="10dp"
+                    android:layout_height="1dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Đến ngày"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBarberBookingSelectEndDate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_marginTop="4dp"
+                        android:text="Chọn ngày"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary_dark"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/primary_light"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_barber_nav_schedule"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/primary_dark" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Chọn cùng một ngày để xem lịch hẹn trong ngày đó."
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnBarberBookingClearDate"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:text="Bỏ lọc ngày"
+                android:textColor="@color/primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:visibility="gone" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="10dp"
+                android:background="@color/border_default" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Sắp xếp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBarberBookingSort"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Mới nhất trước ▾"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary"
+                    android:textSize="12sp"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/border_default"
+                    app:strokeWidth="1dp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="20dp"
-
-        android:text="Trạng thái lịch hẹn"
-
-        android:textSize="15sp"
-        android:textStyle="bold"
-
-        android:textColor="@color/text_primary"/>
-
-    <!-- 7. BỘ LỌC TRẠNG THÁI -->
+        android:layout_marginHorizontal="16dp"
+        android:text="Lọc theo trạng thái"
+        android:textColor="@color/text_primary"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginTop="8dp"
-
+        android:layout_marginTop="4dp"
+        android:clipToPadding="false"
+        android:fillViewport="false"
         android:scrollbars="none">
 
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chipGroupBarberBookingStatus"
-
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             app:singleLine="true"
             app:singleSelection="true"
             app:selectionRequired="true"
-
             app:chipSpacingHorizontal="8dp">
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberBookingAll"
-
+                style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
-                android:text="Tất cả"
-                android:textSize="13sp"
-
                 android:checked="true"
+                android:text="Tất cả"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
                 android:checkable="true"
-
-                app:checkedIconVisible="true"/>
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberBookingPending"
-
+                style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:text="Chờ xác nhận"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp"
-
                 android:checkable="true"
-
-                app:checkedIconVisible="true"/>
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberBookingConfirmed"
-
+                style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:text="Đã xác nhận"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp"
-
                 android:checkable="true"
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
-                app:checkedIconVisible="true"/>
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipBarberBookingInProgress"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Đang thực hiện"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:checkable="true"
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberBookingCompleted"
-
+                style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
-                android:text="Hoàn thành"
+                android:text="Đã hoàn thành"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp"
-
                 android:checkable="true"
-
-                app:checkedIconVisible="true"/>
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipBarberBookingCancelled"
-
+                style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-
                 android:text="Đã hủy"
+                android:textColor="@color/text_primary"
                 android:textSize="13sp"
-
                 android:checkable="true"
-
-                app:checkedIconVisible="true"/>
+                app:checkedIconVisible="true"
+                app:checkedIconTint="@color/primary" />
 
         </com.google.android.material.chip.ChipGroup>
 
     </HorizontalScrollView>
 
-    <!-- 8. SỐ KẾT QUẢ -->
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="12dp"
-
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
             android:id="@+id/txtBarberBookingResultCount"
-
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-
             android:layout_weight="1"
-
             android:text="Chưa tải danh sách"
-
+            android:textColor="@color/text_primary"
             android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"/>
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-
             android:layout_marginStart="8dp"
-
-            android:text="Chọn để xem chi tiết"
-
-            android:textSize="11sp"
-            android:textColor="@color/text_secondary"/>
+            android:text="Chạm để xem chi tiết"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
 
     </LinearLayout>
-
-    <!-- 9. KHU VỰC DANH SÁCH VÀ TRẠNG THÁI -->
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-
         android:layout_weight="1">
-
-        <!-- 9.1. DANH SÁCH BOOKING -->
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerBarberBookings"
-
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-
-            android:paddingStart="20dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="20dp"
-
             android:clipToPadding="false"
+            android:paddingStart="16dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="24dp"
             android:scrollbars="vertical"
-
-            android:visibility="gone"/>
-
-        <!-- 9.2. TRẠNG THÁI TRỐNG -->
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/layoutBarberBookingEmpty"
-
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-
-            android:orientation="vertical"
             android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
 
-            android:padding="24dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-
-                android:text="📋"
-                android:textSize="44sp"/>
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_barber_nav_booking"
+                app:tint="@color/primary" />
 
             <TextView
                 android:id="@+id/txtBarberBookingEmptyTitle"
-
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-
                 android:layout_marginTop="14dp"
-
                 android:gravity="center"
-
-                android:text="Chưa tải dữ liệu lịch hẹn"
-
+                android:text="Chưa có lịch hẹn"
+                android:textColor="@color/text_primary"
                 android:textSize="17sp"
-                android:textStyle="bold"
-
-                android:textColor="@color/text_primary"/>
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/txtBarberBookingEmptyMessage"
-
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-
-                android:layout_marginTop="9dp"
-
+                android:layout_marginTop="8dp"
                 android:gravity="center"
-
-                android:text="Danh sách lịch hẹn của bạn sẽ được hiển thị tại đây."
-
-                android:textSize="13sp"
-                android:lineSpacingExtra="4dp"
-
-                android:textColor="@color/text_secondary"/>
+                android:lineSpacingExtra="3dp"
+                android:text="Danh sách lịch hẹn sẽ được hiển thị tại đây."
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBarberBookingClearFilters"
-
                 android:layout_width="wrap_content"
-                android:layout_height="46dp"
-
-                android:layout_marginTop="18dp"
-
+                android:layout_height="48dp"
+                android:layout_marginTop="16dp"
                 android:minWidth="160dp"
-
                 android:text="Xóa bộ lọc"
-
-                android:textSize="14sp"
                 android:textAllCaps="false"
-
                 android:textColor="@color/primary_dark"
-
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone"
                 app:backgroundTint="@color/primary_light"
-                app:cornerRadius="12dp"
-                app:elevation="0dp"
-
-                android:visibility="gone"/>
+                app:cornerRadius="12dp" />
 
         </LinearLayout>
-
-        <!-- 9.3. TRẠNG THÁI ĐANG TẢI -->
 
         <LinearLayout
             android:id="@+id/layoutBarberBookingLoading"
-
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-
-            android:orientation="vertical"
-            android:gravity="center"
-
-            android:padding="24dp"
-
             android:background="@color/background"
-            android:visibility="gone">
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="visible">
 
             <ProgressBar
                 android:id="@+id/progressBarberBookings"
-
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-
-                android:indeterminateTint="@color/primary"/>
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:indeterminateTint="@color/primary" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-
-                android:layout_marginTop="15dp"
-
+                android:layout_marginTop="14dp"
                 android:gravity="center"
-
-                android:text="Đang tải danh sách lịch hẹn..."
-
+                android:text="Đang tải lịch hẹn..."
+                android:textColor="@color/text_primary"
                 android:textSize="14sp"
-                android:textColor="@color/text_secondary"/>
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="Đang cập nhật dữ liệu từ hệ thống."
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
 
         </LinearLayout>
 
-        <!-- 9.4. TRẠNG THÁI LỖI -->
-
         <LinearLayout
             android:id="@+id/layoutBarberBookingError"
-
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-
-            android:orientation="vertical"
-            android:gravity="center"
-
-            android:padding="24dp"
-
             android:background="@color/background"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-
-                android:text="⚠"
-                android:textSize="42sp"
-
-                android:textColor="@color/primary"/>
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_barber_warning"
+                app:tint="@color/primary" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-
-                android:layout_marginTop="15dp"
-
+                android:layout_marginTop="14dp"
                 android:gravity="center"
-
                 android:text="Không thể tải lịch hẹn"
-
-                android:textSize="18sp"
-                android:textStyle="bold"
-
-                android:textColor="@color/text_primary"/>
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/txtBarberBookingError"
-
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-
-                android:layout_marginTop="10dp"
-
+                android:layout_marginTop="8dp"
                 android:gravity="center"
-
+                android:lineSpacingExtra="3dp"
                 android:text="Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại."
-
-                android:textSize="14sp"
-                android:lineSpacingExtra="4dp"
-
-                android:textColor="@color/text_secondary"/>
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBarberBookingRetry"
-
                 android:layout_width="180dp"
                 android:layout_height="48dp"
-
-                android:layout_marginTop="22dp"
-
+                android:layout_marginTop="18dp"
                 android:text="Thử lại"
-
+                android:textAllCaps="false"
+                android:textColor="@color/white"
                 android:textSize="14sp"
                 android:textStyle="bold"
-                android:textAllCaps="false"
-
-                android:textColor="@color/surface"
-
                 app:backgroundTint="@color/primary"
-                app:cornerRadius="12dp"/>
+                app:cornerRadius="12dp" />
 
         </LinearLayout>
 

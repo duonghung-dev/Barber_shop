@@ -1,7 +1,6 @@
 
 package com.example.barber_shop.ui.customer.barber;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -11,6 +10,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -21,124 +22,117 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.repository.BarberRepository;
-import com.example.barber_shop.data.repository.FavoriteBarberRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.repository.BranchRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
-
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.annotations.SerializedName;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
-public class CustomerFavoriteBarbersActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.DELETE;
+import retrofit2.http.GET;
+import retrofit2.http.Path;
 
-    // ========================================
-    // 1. KHAI BÁO CÁC VIEW
-    // ========================================
+public class CustomerFavoriteBarbersActivity extends AppCompatActivity {
 
-    // Toolbar
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
+
     private MaterialToolbar toolbarCustomerFavoriteBarbers;
-
-    // Tổng số Barber yêu thích
     private TextView txtCustomerFavoriteBarbersCount;
-
-    // Danh sách Barber
     private RecyclerView recyclerCustomerFavoriteBarbers;
-
-    // ========================================
-    // 2. TRẠNG THÁI KHÔNG CÓ YÊU THÍCH
-    // ========================================
-
     private LinearLayout layoutEmptyCustomerFavoriteBarbers;
-
     private TextView txtEmptyCustomerFavoriteTitle;
     private TextView txtEmptyCustomerFavoriteMessage;
-
     private MaterialButton btnCustomerFavoriteExploreBarbers;
-
-    // ========================================
-    // 3. TRẠNG THÁI LOADING VÀ ERROR
-    // ========================================
-
     private ProgressBar progressCustomerFavoriteBarbers;
-
     private LinearLayout layoutErrorCustomerFavoriteBarbers;
-
     private TextView txtErrorCustomerFavoriteBarbers;
-
     private MaterialButton btnRetryCustomerFavoriteBarbers;
 
-    // ========================================
-    // 4. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
-
-    // Adapter của RecyclerView
     private CustomerFavoriteBarberAdapter favoriteBarberAdapter;
 
-    // Danh sách Barber yêu thích đang hiển thị
-    private final List<Barber> favoriteBarbers =
-            new ArrayList<>();
+    private final List<Barber> favoriteBarbers = new ArrayList<>();
+    private final Map<String, String> branchNames = new HashMap<>();
 
-    // Executor xử lý đọc, ghi dữ liệu
-    private final ExecutorService favoriteExecutor =
-            Executors.newSingleThreadExecutor();
+    private Call<ApiResponse<List<FavoriteItemResponse>>> favoritesCall;
+    private Call<ApiResponse<JsonObject>> removeCall;
 
-    // Phân biệt các yêu cầu tải dữ liệu
-    private int loadRequestVersion = 0;
+    private int loadRequestVersion;
+    private int removeRequestVersion;
 
-    // Đánh dấu đang tải danh sách
-    private boolean isLoading = false;
+    private boolean isLoading;
+    private boolean isRemoving;
+    private boolean isRedirectingToLogin;
 
-    // Đánh dấu đang bỏ yêu thích
-    private boolean isRemoving = false;
+    private interface FavoriteApi {
 
-    // ========================================
-    // 5. KHỞI TẠO ACTIVITY
-    // ========================================
+        @GET("favorites/barbers")
+        Call<ApiResponse<List<FavoriteItemResponse>>> getMyFavoriteBarbers();
+
+        @DELETE("favorites/barbers/{barberId}")
+        Call<ApiResponse<JsonObject>> removeFavoriteBarber(
+                @Path("barberId") String barberId
+        );
+    }
+
+    private static final class FavoriteItemResponse {
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("barber")
+        private FavoriteBarberSummary barber;
+    }
+
+    private static final class FavoriteBarberSummary {
+
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("name")
+        private String name;
+
+        @SerializedName("branchId")
+        private String branchId;
+
+        @SerializedName("status")
+        private String status;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // ========================================
-        // 5.1. KHỞI TẠO SESSION
-        // ========================================
-
         sessionManager = new SessionManager(this);
 
-        // Chỉ cho phép Customer truy cập
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 5.2. KÍCH HOẠT EDGE-TO-EDGE
-        // ========================================
-
         EdgeToEdge.enable(this);
-
-        // ========================================
-        // 5.3. HIỂN THỊ GIAO DIỆN
-        // ========================================
 
         setContentView(
                 R.layout.activity_customer_favorite_barbers
         );
-
-        // ========================================
-        // 5.4. THIẾT LẬP THÀNH PHẦN
-        // ========================================
 
         setupWindowInsets();
         initViews();
@@ -146,110 +140,82 @@ public class CustomerFavoriteBarbersActivity
         setupListeners();
     }
 
-    // ========================================
-    // 6. TẢI LẠI DỮ LIỆU KHI QUAY VỀ
-    // ========================================
-
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()) {
+        if (isFinishing() || isRedirectingToLogin) {
             return;
         }
 
-        // ========================================
-        // 6.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 6.2. TRÁNH TẢI KHI ĐANG XÓA
-        // ========================================
-
-        if (isRemoving) {
-            return;
+        if (!isRemoving) {
+            loadFavoriteBarbers();
         }
-
-        // ========================================
-        // 6.3. TẢI DANH SÁCH MỚI NHẤT
-        // ========================================
-
-        // Khi Customer quay về từ màn hình
-        // Chi tiết Barber, danh sách sẽ được
-        // cập nhật theo dữ liệu yêu thích mới.
-
-        loadFavoriteBarbers();
     }
 
-    // ========================================
-    // 7. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+        removeRequestVersion++;
+
+        if (favoritesCall != null) {
+            favoritesCall.cancel();
+        }
+
+        if (removeCall != null) {
+            removeCall.cancel();
+        }
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
-
         View root = findViewById(
                 R.id.customerFavoriteBarbersRoot
         );
 
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
-                (view, windowInsets) -> {
-
-                    Insets insets = windowInsets.getInsets(
+                (view, insets) -> {
+                    Insets bars = insets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + bars.left,
+                            top + bars.top,
+                            right + bars.right,
+                            bottom + bars.bottom
                     );
 
-                    return windowInsets;
+                    return insets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 8. ÁNH XẠ CÁC VIEW
-    // ========================================
-
     private void initViews() {
-
-        // ========================================
-        // 8.1. TOOLBAR
-        // ========================================
-
         toolbarCustomerFavoriteBarbers = findViewById(
                 R.id.toolbarCustomerFavoriteBarbers
         );
-
-        // ========================================
-        // 8.2. SỐ LƯỢNG BARBER YÊU THÍCH
-        // ========================================
 
         txtCustomerFavoriteBarbersCount = findViewById(
                 R.id.txtCustomerFavoriteBarbersCount
         );
 
-        // ========================================
-        // 8.3. RECYCLERVIEW
-        // ========================================
-
         recyclerCustomerFavoriteBarbers = findViewById(
                 R.id.recyclerCustomerFavoriteBarbers
         );
-
-        // ========================================
-        // 8.4. EMPTY STATE
-        // ========================================
 
         layoutEmptyCustomerFavoriteBarbers = findViewById(
                 R.id.layoutEmptyCustomerFavoriteBarbers
@@ -267,17 +233,9 @@ public class CustomerFavoriteBarbersActivity
                 R.id.btnCustomerFavoriteExploreBarbers
         );
 
-        // ========================================
-        // 8.5. LOADING
-        // ========================================
-
         progressCustomerFavoriteBarbers = findViewById(
                 R.id.progressCustomerFavoriteBarbers
         );
-
-        // ========================================
-        // 8.6. ERROR STATE
-        // ========================================
 
         layoutErrorCustomerFavoriteBarbers = findViewById(
                 R.id.layoutErrorCustomerFavoriteBarbers
@@ -292,331 +250,300 @@ public class CustomerFavoriteBarbersActivity
         );
     }
 
-    // ========================================
-    // 9. THIẾT LẬP RECYCLERVIEW
-    // ========================================
-
     private void setupRecyclerView() {
+        favoriteBarberAdapter = new RemoteFavoriteBarberAdapter(
+                new CustomerFavoriteBarberAdapter
+                        .OnFavoriteBarberActionListener() {
 
-        // ========================================
-        // 9.1. TẠO ADAPTER
-        // ========================================
+                    @Override
+                    public void onBarberClick(
+                            Barber barber
+                    ) {
+                        openBarberDetail(barber);
+                    }
 
-        // Adapter gửi hai sự kiện:
-        // - onBarberClick()
-        // - onRemoveFavorite()
-
-        favoriteBarberAdapter =
-                new CustomerFavoriteBarberAdapter(
-                        new CustomerFavoriteBarberAdapter
-                                .OnFavoriteBarberActionListener() {
-
-                            @Override
-                            public void onBarberClick(
-                                    Barber barber
-                            ) {
-
-                                openBarberDetail(barber);
-                            }
-
-                            @Override
-                            public void onRemoveFavorite(
-                                    Barber barber
-                            ) {
-
-                                confirmRemoveFavorite(barber);
-                            }
-                        }
-                );
-
-        // ========================================
-        // 9.2. THIẾT LẬP LAYOUT MANAGER
-        // ========================================
+                    @Override
+                    public void onRemoveFavorite(
+                            Barber barber
+                    ) {
+                        confirmRemoveFavorite(barber);
+                    }
+                }
+        );
 
         recyclerCustomerFavoriteBarbers.setLayoutManager(
                 new LinearLayoutManager(this)
         );
-
-        // ========================================
-        // 9.3. GẮN ADAPTER
-        // ========================================
 
         recyclerCustomerFavoriteBarbers.setAdapter(
                 favoriteBarberAdapter
         );
     }
 
-    // ========================================
-    // 10. THIẾT LẬP SỰ KIỆN
-    // ========================================
-
     private void setupListeners() {
-
-        // ========================================
-        // 10.1. NÚT QUAY LẠI
-        // ========================================
-
-        toolbarCustomerFavoriteBarbers
-                .setNavigationOnClickListener(
-                        v -> finish()
-                );
-
-        // ========================================
-        // 10.2. KHÁM PHÁ BARBER
-        // ========================================
-
-        btnCustomerFavoriteExploreBarbers
-                .setOnClickListener(
-                        v -> openBarberList()
-                );
-
-        // ========================================
-        // 10.3. THỬ TẢI LẠI
-        // ========================================
-
-        btnRetryCustomerFavoriteBarbers
-                .setOnClickListener(
-                        v -> {
-
-                            if (!isLoading && !isRemoving) {
-
-                                loadFavoriteBarbers();
-                            }
-                        }
-                );
-    }
-
-    // ========================================
-    // 11. ĐỌC DANH SÁCH BARBER YÊU THÍCH
-    // ========================================
-
-    private void loadFavoriteBarbers() {
-
-        // ========================================
-        // 11.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 11.2. KIỂM TRA THAO TÁC ĐANG XỬ LÝ
-        // ========================================
-
-        if (isRemoving) {
-            return;
-        }
-
-        // ========================================
-        // 11.3. LẤY CUSTOMER ID
-        // ========================================
-
-        String customerId = normalizeValue(
-                sessionManager.getUserId()
+        toolbarCustomerFavoriteBarbers.setNavigationOnClickListener(
+                v -> finish()
         );
 
-        if (customerId == null) {
+        btnCustomerFavoriteExploreBarbers.setOnClickListener(
+                v -> openBarberList()
+        );
 
-            showLoadingError(
-                    "Không tìm thấy thông tin Customer."
-            );
+        btnRetryCustomerFavoriteBarbers.setOnClickListener(
+                v -> {
+                    if (!isLoading && !isRemoving) {
+                        loadFavoriteBarbers();
+                    }
+                }
+        );
+    }
 
+    private void loadFavoriteBarbers() {
+        if (!ensureCustomerSession() || isRemoving) {
             return;
         }
 
-        // ========================================
-        // 11.4. HIỂN THỊ LOADING
-        // ========================================
+        final String userId = sessionManager.getUserId();
+        final int requestVersion = ++loadRequestVersion;
+
+        if (favoritesCall != null) {
+            favoritesCall.cancel();
+        }
 
         isLoading = true;
-
         showLoading();
 
-        // Phân biệt các lần tải dữ liệu
-        final int requestVersion =
-                ++loadRequestVersion;
+        try {
+            FavoriteApi api = RetrofitClient
+                    .getAuthenticatedInstance(
+                            getApplicationContext()
+                    )
+                    .create(FavoriteApi.class);
 
-        final Context appContext =
-                getApplicationContext();
+            favoritesCall = api.getMyFavoriteBarbers();
 
-        // ========================================
-        // 11.5. ĐỌC DỮ LIỆU TRÊN LUỒNG RIÊNG
-        // ========================================
+            favoritesCall.enqueue(
+                    new Callback<ApiResponse<List<FavoriteItemResponse>>>() {
 
-        favoriteExecutor.execute(() -> {
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<List<FavoriteItemResponse>>> call,
+                                @NonNull Response<ApiResponse<List<FavoriteItemResponse>>> response
+                        ) {
+                            if (!isCurrentLoad(
+                                    requestVersion,
+                                    userId
+                            )) {
+                                return;
+                            }
 
-            List<Barber> loadedBarbers =
-                    new ArrayList<>();
+                            ApiResponse<List<FavoriteItemResponse>> body =
+                                    response.body();
 
-            String errorMessage = null;
-
-            try {
-
-                // Lấy danh sách Barber ID
-                // của Customer đang đăng nhập.
-
-                List<String> favoriteIds =
-                        FavoriteBarberRepository
-                                .getFavoriteBarberIds(
-                                        appContext,
-                                        customerId
+                            if (!response.isSuccessful()) {
+                                showLoadingError(
+                                        getHttpError(response.code())
                                 );
+                                return;
+                            }
 
-                // ========================================
-                // 11.6. ĐỌC THÔNG TIN TỪNG BARBER
-                // ========================================
+                            if (body == null
+                                    || !body.isSuccess()
+                                    || body.getData() == null) {
+                                showLoadingError(
+                                        "Dữ liệu Barber yêu thích từ Backend không hợp lệ."
+                                );
+                                return;
+                            }
 
-                for (String barberId : favoriteIds) {
-
-                    if (barberId == null) {
-                        continue;
-                    }
-
-                    Barber barber =
-                            BarberRepository.findById(
-                                    barberId
+                            List<Barber> result = mapFavorites(
+                                    body.getData()
                             );
 
-                    // Nếu Barber không còn tồn tại
-                    // trong dữ liệu hiện tại thì bỏ
-                    // qua khi hiển thị, không tự ý
-                    // xóa yêu thích đã lưu.
+                            loadBranchNames(
+                                    requestVersion,
+                                    userId,
+                                    result
+                            );
+                        }
 
-                    if (barber != null) {
-
-                        loadedBarbers.add(barber);
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<List<FavoriteItemResponse>>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentLoad(
+                                    requestVersion,
+                                    userId
+                            )) {
+                                showLoadingError(
+                                        "Không thể kết nối để tải Barber yêu thích. Vui lòng thử lại."
+                                );
+                            }
+                        }
                     }
-                }
+            );
 
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể đọc danh sách Barber yêu thích.";
+        } catch (RuntimeException exception) {
+            if (isCurrentLoad(requestVersion, userId)) {
+                showLoadingError(
+                        "Không thể khởi tạo yêu cầu tải Barber yêu thích."
+                );
             }
-
-            final List<Barber> resultBarbers =
-                    loadedBarbers;
-
-            final String resultError =
-                    errorMessage;
-
-            // ========================================
-            // 11.7. CẬP NHẬT MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                // Activity đã đóng thì không cập nhật
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                // Bỏ qua kết quả đọc cũ
-                if (requestVersion != loadRequestVersion) {
-                    return;
-                }
-
-                // ========================================
-                // 11.8. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 11.9. XỬ LÝ LỖI
-                // ========================================
-
-                isLoading = false;
-
-                if (resultError != null) {
-
-                    showLoadingError(resultError);
-                    return;
-                }
-
-                // ========================================
-                // 11.10. CẬP NHẬT DANH SÁCH
-                // ========================================
-
-                favoriteBarbers.clear();
-
-                favoriteBarbers.addAll(
-                        resultBarbers
-                );
-
-                // Gửi bản sao danh sách sang Adapter
-                favoriteBarberAdapter.submitList(
-                        new ArrayList<>(favoriteBarbers)
-                );
-
-                // ========================================
-                // 11.11. CẬP NHẬT GIAO DIỆN
-                // ========================================
-
-                updateFavoriteCount();
-
-                showFavoriteContent();
-            });
-        });
+        }
     }
 
-    // ========================================
-    // 12. HIỂN THỊ TRẠNG THÁI ĐANG TẢI
-    // ========================================
+    @NonNull
+    private List<Barber> mapFavorites(
+            @NonNull List<FavoriteItemResponse> items
+    ) {
+        List<Barber> result = new ArrayList<>();
+        Set<String> addedIds = new HashSet<>();
+
+        for (FavoriteItemResponse entry : items) {
+            if (entry == null || entry.barber == null) {
+                continue;
+            }
+
+            FavoriteBarberSummary summary = entry.barber;
+
+            String id = normalizeValue(summary.id);
+            String favoriteBarberId = normalizeValue(
+                    entry.barberId
+            );
+
+            if (!isValidUuid(id)
+                    || !isValidUuid(favoriteBarberId)
+                    || !id.equalsIgnoreCase(favoriteBarberId)
+                    || !addedIds.add(
+                    id.toLowerCase(Locale.ROOT)
+            )) {
+                continue;
+            }
+
+            String name = normalizeValue(summary.name);
+            String branchId = normalizeValue(summary.branchId);
+            String status = normalizeValue(summary.status);
+
+            result.add(
+                    new Barber(
+                            id,
+                            name == null ? "Barber" : name,
+                            branchId == null ? "" : branchId,
+                            "",
+                            0,
+                            0.0,
+                            0,
+                            "",
+                            status == null
+                                    ? Barber.STATUS_UNKNOWN
+                                    : status
+                    )
+            );
+        }
+
+        return result;
+    }
+
+    private void loadBranchNames(
+            int requestVersion,
+            @NonNull String userId,
+            @NonNull List<Barber> result
+    ) {
+        branchNames.clear();
+
+        if (result.isEmpty()) {
+            displayFavorites(result);
+            return;
+        }
+
+        BranchRepository.getPublicBranches(
+                new BranchRepository.PublicBranchesCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        if (!isCurrentLoad(
+                                requestVersion,
+                                userId
+                        )) {
+                            return;
+                        }
+
+                        for (BranchResponse branch : branches) {
+                            if (branch == null
+                                    || !isValidUuid(branch.getId())) {
+                                continue;
+                            }
+
+                            String name = normalizeValue(
+                                    branch.getName()
+                            );
+
+                            if (name != null) {
+                                branchNames.put(
+                                        branch.getId()
+                                                .trim()
+                                                .toLowerCase(Locale.ROOT),
+                                        name
+                                );
+                            }
+                        }
+
+                        displayFavorites(result);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (isCurrentLoad(
+                                requestVersion,
+                                userId
+                        )) {
+                            displayFavorites(result);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void displayFavorites(
+            @NonNull List<Barber> result
+    ) {
+        isLoading = false;
+
+        favoriteBarbers.clear();
+        favoriteBarbers.addAll(result);
+
+        favoriteBarberAdapter.submitList(
+                new ArrayList<>(favoriteBarbers)
+        );
+
+        updateFavoriteCount();
+        showFavoriteContent();
+    }
 
     private void showLoading() {
-
-        // ========================================
-        // 12.1. HIỂN THỊ PROGRESSBAR
-        // ========================================
-
         progressCustomerFavoriteBarbers.setVisibility(
                 View.VISIBLE
         );
-
-        // ========================================
-        // 12.2. ẨN DANH SÁCH
-        // ========================================
 
         recyclerCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
 
-        // ========================================
-        // 12.3. ẨN EMPTY STATE
-        // ========================================
-
         layoutEmptyCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
-
-        // ========================================
-        // 12.4. ẨN ERROR STATE
-        // ========================================
 
         layoutErrorCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
     }
 
-    // ========================================
-    // 13. CẬP NHẬT SỐ LƯỢNG YÊU THÍCH
-    // ========================================
-
     private void updateFavoriteCount() {
-
         txtCustomerFavoriteBarbersCount.setText(
                 String.format(
                         Locale.getDefault(),
@@ -626,38 +553,19 @@ public class CustomerFavoriteBarbersActivity
         );
     }
 
-    // ========================================
-    // 14. HIỂN THỊ NỘI DUNG
-    // ========================================
-
     private void showFavoriteContent() {
-
-        // ========================================
-        // 14.1. DỪNG LOADING
-        // ========================================
-
         progressCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
 
-        // Ẩn thông báo lỗi
         layoutErrorCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
 
-        // ========================================
-        // 14.2. KIỂM TRA DANH SÁCH TRỐNG
-        // ========================================
-
         if (favoriteBarbers.isEmpty()) {
-
             showEmptyState();
             return;
         }
-
-        // ========================================
-        // 14.3. HIỂN THỊ RECYCLERVIEW
-        // ========================================
 
         layoutEmptyCustomerFavoriteBarbers.setVisibility(
                 View.GONE
@@ -668,70 +576,36 @@ public class CustomerFavoriteBarbersActivity
         );
     }
 
-    // ========================================
-    // 15. HIỂN THỊ TRẠNG THÁI TRỐNG
-    // ========================================
-
     private void showEmptyState() {
-
-        // ========================================
-        // 15.1. ẨN DANH SÁCH
-        // ========================================
-
         recyclerCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
 
-        // ========================================
-        // 15.2. HIỂN THỊ EMPTY STATE
-        // ========================================
-
         layoutEmptyCustomerFavoriteBarbers.setVisibility(
                 View.VISIBLE
         );
-
-        // ========================================
-        // 15.3. NỘI DUNG THÔNG BÁO
-        // ========================================
 
         txtEmptyCustomerFavoriteTitle.setText(
                 "Chưa có Barber yêu thích"
         );
 
         txtEmptyCustomerFavoriteMessage.setText(
-                "Hãy khám phá các Barber và nhấn "
-                        + "biểu tượng trái tim để lưu "
-                        + "vào danh sách yêu thích."
+                "Hãy khám phá các Barber và nhấn biểu tượng trái tim để lưu vào danh sách yêu thích."
         );
-
-        // ========================================
-        // 15.4. HIỂN THỊ NÚT KHÁM PHÁ BARBER
-        // ========================================
 
         btnCustomerFavoriteExploreBarbers.setVisibility(
                 View.VISIBLE
         );
     }
 
-    // ========================================
-    // 16. HIỂN THỊ LỖI TẢI DỮ LIỆU
-    // ========================================
-
-    private void showLoadingError(String message) {
-
-        // ========================================
-        // 16.1. KẾT THÚC LOADING
-        // ========================================
-
+    private void showLoadingError(
+            @NonNull String message
+    ) {
         isLoading = false;
 
         progressCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
-
-        // ========================================
-        // 16.2. XÓA DANH SÁCH CŨ
-        // ========================================
 
         favoriteBarbers.clear();
 
@@ -741,10 +615,6 @@ public class CustomerFavoriteBarbersActivity
 
         updateFavoriteCount();
 
-        // ========================================
-        // 16.3. ẨN NỘI DUNG VÀ EMPTY STATE
-        // ========================================
-
         recyclerCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
@@ -752,10 +622,6 @@ public class CustomerFavoriteBarbersActivity
         layoutEmptyCustomerFavoriteBarbers.setVisibility(
                 View.GONE
         );
-
-        // ========================================
-        // 16.4. HIỂN THỊ ERROR STATE
-        // ========================================
 
         layoutErrorCustomerFavoriteBarbers.setVisibility(
                 View.VISIBLE
@@ -766,362 +632,310 @@ public class CustomerFavoriteBarbersActivity
         );
     }
 
-    // ========================================
-    // 17. MỞ CHI TIẾT BARBER
-    // ========================================
-
-    private void openBarberDetail(Barber barber) {
-
-        // ========================================
-        // 17.1. KIỂM TRA THAO TÁC
-        // ========================================
-
-        if (isLoading || isRemoving) {
+    private void openBarberDetail(
+            @Nullable Barber barber
+    ) {
+        if (isLoading
+                || isRemoving
+                || !ensureCustomerSession()
+                || barber == null) {
             return;
         }
 
-        // ========================================
-        // 17.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!isValidUuid(barber.getId())) {
+            showToast(
+                    "Thông tin Barber không hợp lệ."
+            );
             return;
         }
 
-        // ========================================
-        // 17.3. KIỂM TRA BARBER
-        // ========================================
-
-        if (barber == null) {
+        if (!barber.isActive()) {
+            showToast(
+                    "Barber này hiện không hoạt động. Bạn vẫn có thể bỏ yêu thích."
+            );
             return;
         }
-
-        String barberId = normalizeValue(
-                barber.getId()
-        );
-
-        if (barberId == null) {
-
-            Toast.makeText(
-                    this,
-                    "Thông tin Barber không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 17.4. TẠO INTENT
-        // ========================================
 
         Intent intent = new Intent(
-                CustomerFavoriteBarbersActivity.this,
+                this,
                 CustomerBarberDetailActivity.class
         );
 
-        // Chỉ truyền Barber ID
         intent.putExtra(
                 CustomerBarberDetailActivity.EXTRA_BARBER_ID,
-                barberId
+                barber.getId()
         );
-
-        // ========================================
-        // 17.5. MỞ MÀN HÌNH CHI TIẾT
-        // ========================================
 
         startActivity(intent);
     }
 
-    // ========================================
-    // 18. XÁC NHẬN BỎ YÊU THÍCH
-    // ========================================
-
-    private void confirmRemoveFavorite(Barber barber) {
-
-        // ========================================
-        // 18.1. KIỂM TRA THAO TÁC
-        // ========================================
-
-        if (isLoading || isRemoving) {
+    private void confirmRemoveFavorite(
+            @Nullable Barber barber
+    ) {
+        if (isLoading
+                || isRemoving
+                || !ensureCustomerSession()
+                || barber == null) {
             return;
         }
 
-        // ========================================
-        // 18.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!isValidUuid(barber.getId())) {
+            showToast(
+                    "Thông tin Barber không hợp lệ."
+            );
             return;
         }
 
-        // ========================================
-        // 18.3. KIỂM TRA BARBER
-        // ========================================
-
-        if (barber == null) {
-            return;
-        }
-
-        String barberId = normalizeValue(
-                barber.getId()
-        );
-
-        if (barberId == null) {
-
-            Toast.makeText(
-                    this,
-                    "Thông tin Barber không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 18.4. HIỂN THỊ DIALOG XÁC NHẬN
-        // ========================================
-
-        String barberName = normalizeValue(
+        String name = normalizeValue(
                 barber.getName()
         );
 
-        if (barberName == null) {
-            barberName = "Barber này";
-        }
-
-        String message =
-                "Bạn có chắc chắn muốn bỏ "
-                        + barberName
-                        + " khỏi danh sách yêu thích?";
+        String message = "Bạn có chắc chắn muốn bỏ "
+                + (name == null ? "Barber này" : name)
+                + " khỏi danh sách yêu thích?";
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle("Bỏ Barber yêu thích")
                 .setMessage(message)
                 .setNegativeButton(
                         "Giữ lại",
-                        (dialog, which) ->
-                                dialog.dismiss()
+                        (dialog, which) -> dialog.dismiss()
                 )
                 .setPositiveButton(
                         "Bỏ yêu thích",
                         (dialog, which) ->
-                                performRemoveFavorite(barberId)
+                                performRemoveFavorite(
+                                        barber.getId()
+                                )
                 )
                 .show();
     }
 
-    // ========================================
-    // 19. THỰC HIỆN BỎ YÊU THÍCH
-    // ========================================
-
-    private void performRemoveFavorite(String barberId) {
-
-        // ========================================
-        // 19.1. KIỂM TRA THAO TÁC
-        // ========================================
-
-        if (isLoading || isRemoving) {
+    private void performRemoveFavorite(
+            @NonNull String barberId
+    ) {
+        if (isLoading
+                || isRemoving
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 19.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 19.3. LẤY THÔNG TIN
-        // ========================================
-
-        String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        barberId = normalizeValue(barberId);
-
-        if (customerId == null || barberId == null) {
-
-            Toast.makeText(
-                    this,
-                    "Thông tin yêu thích không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        final String targetBarberId = barberId;
-
-        final Context appContext =
-                getApplicationContext();
-
-        // ========================================
-        // 19.4. KHÓA THAO TÁC LẶP
-        // ========================================
+        final String userId = sessionManager.getUserId();
+        final int requestVersion = ++removeRequestVersion;
 
         isRemoving = true;
+        loadRequestVersion++;
 
-        // Hiển thị Loading khi đang lưu
+        if (favoritesCall != null) {
+            favoritesCall.cancel();
+        }
+
         showLoading();
 
-        // ========================================
-        // 19.5. GỌI REPOSITORY TRÊN LUỒNG RIÊNG
-        // ========================================
+        try {
+            FavoriteApi api = RetrofitClient
+                    .getAuthenticatedInstance(
+                            getApplicationContext()
+                    )
+                    .create(FavoriteApi.class);
 
-        favoriteExecutor.execute(() -> {
+            removeCall = api.removeFavoriteBarber(
+                    barberId
+            );
 
-            FavoriteBarberRepository.FavoriteResult result;
+            removeCall.enqueue(
+                    new Callback<ApiResponse<JsonObject>>() {
 
-            try {
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<JsonObject>> call,
+                                @NonNull Response<ApiResponse<JsonObject>> response
+                        ) {
+                            if (!isCurrentRemoval(
+                                    requestVersion,
+                                    userId
+                            )) {
+                                return;
+                            }
 
-                result =
-                        FavoriteBarberRepository.removeFavorite(
-                                appContext,
-                                customerId,
-                                targetBarberId
-                        );
+                            isRemoving = false;
 
-            } catch (RuntimeException e) {
+                            ApiResponse<JsonObject> body =
+                                    response.body();
 
-                result = null;
-            }
+                            boolean removed =
+                                    response.isSuccessful()
+                                            && body != null
+                                            && body.isSuccess()
+                                            && body.getData() != null
+                                            && body.getData().has("removed")
+                                            && body.getData()
+                                            .get("removed")
+                                            .isJsonPrimitive()
+                                            && body.getData()
+                                            .get("removed")
+                                            .getAsBoolean();
 
-            final FavoriteBarberRepository.FavoriteResult
-                    finalResult = result;
+                            showToast(
+                                    removed
+                                            ? "Đã bỏ Barber khỏi danh sách yêu thích."
+                                            : getHttpError(response.code())
+                            );
 
-            // ========================================
-            // 19.6. CẬP NHẬT MAIN THREAD
-            // ========================================
+                            loadFavoriteBarbers();
+                        }
 
-            runOnUiThread(() -> {
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<JsonObject>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (!isCurrentRemoval(
+                                    requestVersion,
+                                    userId
+                            )) {
+                                return;
+                            }
 
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
+                            isRemoving = false;
 
-                // ========================================
-                // 19.7. KẾT THÚC TRẠNG THÁI ĐANG XÓA
-                // ========================================
+                            showToast(
+                                    "Không thể xác nhận bỏ yêu thích. Đang tải lại danh sách."
+                            );
 
-                isRemoving = false;
-
-                // ========================================
-                // 19.8. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 19.9. KIỂM TRA KẾT QUẢ
-                // ========================================
-
-                if (finalResult != null
-                        && finalResult.isSuccess()) {
-
-                    Toast.makeText(
-                            this,
-                            finalResult.getMessage(),
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                } else {
-
-                    String errorMessage =
-                            finalResult != null
-                                    ? normalizeValue(
-                                    finalResult.getMessage()
-                            )
-                                    : null;
-
-                    if (errorMessage == null) {
-
-                        errorMessage =
-                                "Không thể bỏ yêu thích. "
-                                        + "Vui lòng thử lại.";
+                            loadFavoriteBarbers();
+                        }
                     }
+            );
 
-                    Toast.makeText(
-                            this,
-                            errorMessage,
-                            Toast.LENGTH_LONG
-                    ).show();
-                }
+        } catch (RuntimeException exception) {
+            isRemoving = false;
 
-                // ========================================
-                // 19.10. TẢI LẠI DANH SÁCH
-                // ========================================
+            showToast(
+                    "Không thể khởi tạo yêu cầu bỏ yêu thích."
+            );
 
-                // Chỉ Repository thay đổi dữ liệu.
-                //
-                // Activity đọc lại dữ liệu mới nhất
-                // sau khi xử lý xong, tránh xóa item
-                // khỏi giao diện trước khi ghi thành công.
-
-                loadFavoriteBarbers();
-            });
-        });
+            loadFavoriteBarbers();
+        }
     }
 
-    // ========================================
-    // 20. MỞ DANH SÁCH BARBER
-    // ========================================
-
     private void openBarberList() {
-
-        // ========================================
-        // 20.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 20.2. TẠO INTENT
-        // ========================================
-
-        Intent intent = new Intent(
-                CustomerFavoriteBarbersActivity.this,
-                CustomerBarberListActivity.class
+        startActivity(
+                new Intent(
+                        this,
+                        CustomerBarberListActivity.class
+                )
         );
-
-        // Không truyền branchId hoặc bookingMode:
-        // Customer đang khám phá tất cả Barber.
-
-        // ========================================
-        // 20.3. MỞ DANH SÁCH
-        // ========================================
-
-        startActivity(intent);
     }
 
-    // ========================================
-    // 21. CHUẨN HÓA CHUỖI
-    // ========================================
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
 
-    private String normalizeValue(String value) {
+        openLogin();
+        return false;
+    }
 
+    private boolean isCurrentLoad(
+            int version,
+            @NonNull String userId
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && !isRemoving
+                && version == loadRequestVersion
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && userId.equals(
+                sessionManager.getUserId()
+        );
+    }
+
+    private boolean isCurrentRemoval(
+            int version,
+            @NonNull String userId
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && isRemoving
+                && version == removeRequestVersion
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && userId.equals(
+                sessionManager.getUserId()
+        );
+    }
+
+    @NonNull
+    private String getHttpError(int code) {
+        if (code == 401) {
+            return "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.";
+        }
+
+        if (code == 403) {
+            return "Tài khoản không có quyền truy cập danh sách yêu thích.";
+        }
+
+        if (code == 404) {
+            return "Mục yêu thích không còn tồn tại. Đang đồng bộ lại danh sách.";
+        }
+
+        if (code == 429) {
+            return "Bạn đang gửi quá nhiều yêu cầu. Vui lòng thử lại sau.";
+        }
+
+        if (code >= 500) {
+            return "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.";
+        }
+
+        return "Yêu cầu không thành công (HTTP "
+                + code
+                + ").";
+    }
+
+    private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
+
+        isRedirectingToLogin = true;
+
+        Intent intent = new Intent(
+                this,
+                LoginActivity.class
+        );
+
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
+        startActivity(intent);
+        finish();
+    }
+
+    private void showToast(
+            @NonNull String message
+    ) {
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_LONG
+        ).show();
+    }
+
+    @Nullable
+    private String normalizeValue(
+            @Nullable String value
+    ) {
         if (value == null) {
             return null;
         }
@@ -1133,36 +947,66 @@ public class CustomerFavoriteBarbersActivity
                 : normalized;
     }
 
-    // ========================================
-    // 22. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
-
-    private void openLogin() {
-
-        Intent intent = new Intent(
-                CustomerFavoriteBarbersActivity.this,
-                LoginActivity.class
-        );
-
-        intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
-        );
-
-        startActivity(intent);
-
-        finish();
+    private boolean isValidUuid(
+            @Nullable String value
+    ) {
+        return value != null
+                && UUID_PATTERN.matcher(
+                value.trim()
+        ).matches();
     }
 
-    // ========================================
-    // 23. GIẢI PHÓNG EXECUTOR
-    // ========================================
+    private final class RemoteFavoriteBarberAdapter
+            extends CustomerFavoriteBarberAdapter {
 
-    @Override
-    protected void onDestroy() {
+        private RemoteFavoriteBarberAdapter(
+                @NonNull OnFavoriteBarberActionListener listener
+        ) {
+            super(listener);
+        }
 
-        favoriteExecutor.shutdown();
+        @Override
+        public void onBindViewHolder(
+                @NonNull FavoriteBarberViewHolder holder,
+                int position
+        ) {
+            super.onBindViewHolder(holder, position);
 
-        super.onDestroy();
+            if (position < 0
+                    || position >= favoriteBarbers.size()) {
+                return;
+            }
+
+            Barber barber = favoriteBarbers.get(position);
+
+            TextView branchView = holder.itemView.findViewById(
+                    R.id.txtCustomerFavoriteBarberBranch
+            );
+
+            TextView nameView = holder.itemView.findViewById(
+                    R.id.txtCustomerFavoriteBarberName
+            );
+
+            if (branchView != null) {
+                String branchName = branchNames.get(
+                        barber.getBranchId()
+                                .trim()
+                                .toLowerCase(Locale.ROOT)
+                );
+
+                branchView.setText(
+                        branchName == null
+                                ? "Chưa có thông tin chi nhánh"
+                                : branchName
+                );
+            }
+
+            if (nameView != null && !barber.isActive()) {
+                nameView.setText(
+                        barber.getName()
+                                + " (Ngừng hoạt động)"
+                );
+            }
+        }
     }
 }

@@ -7,12 +7,16 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+/.idea/androidTestResultsUserPreferences.xml
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+
 # Build outputs
 **/build/
 
@@ -21,3 +25,4 @@ local.properties
 *.keystore
 *.env
 .env
+.env.*

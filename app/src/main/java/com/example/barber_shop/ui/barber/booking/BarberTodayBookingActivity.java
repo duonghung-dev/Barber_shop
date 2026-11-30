@@ -1,13 +1,13 @@
-
 package com.example.barber_shop.ui.barber.booking;
 
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -17,12 +17,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.repository.BarberRepository;
-import com.example.barber_shop.data.repository.BookingRepository;
+import com.example.barber_shop.data.remote.dto.response.BookingResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberBookingRemoteRepository;
+import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.chip.ChipGroup;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
@@ -30,25 +32,32 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
 
-public class BarberTodayBookingActivity
-        extends AppCompatActivity {
+public class BarberTodayBookingActivity extends AppCompatActivity {
 
     private static final String STATE_SELECTED_FILTER =
             "state_selected_filter";
 
+    private static final String COUNT_NOT_LOADED = "—";
+
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
-    private static final String COUNT_NOT_LOADED = "—";
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     private View btnBarberTodayBack;
     private View btnBarberTodayRefresh;
 
     private TextView txtBarberTodayBookingDate;
     private TextView txtBarberTodayTotalCount;
+    private TextView txtBarberTodayPendingCount;
+    private TextView txtBarberTodayConfirmedCount;
+    private TextView txtBarberTodayInProgressCount;
+    private TextView txtBarberTodayCompletedCount;
+    private TextView txtBarberTodayCancelledCount;
+
     private TextView txtBarberTodayResultCount;
 
     private ChipGroup chipGroupBarberTodayStatus;
@@ -56,35 +65,36 @@ public class BarberTodayBookingActivity
     private RecyclerView recyclerBarberTodayBookings;
     private BarberTodayBookingAdapter bookingAdapter;
 
-    private LinearLayout layoutBarberTodayEmpty;
+    private View layoutBarberTodayEmpty;
     private TextView txtBarberTodayEmptyTitle;
     private TextView txtBarberTodayEmptyMessage;
     private View btnBarberTodayEmptyRefresh;
 
-    private LinearLayout layoutBarberTodayLoading;
+    private View layoutBarberTodayLoading;
 
-    private LinearLayout layoutBarberTodayError;
+    private View layoutBarberTodayError;
     private TextView txtBarberTodayError;
     private View btnBarberTodayRetry;
 
     private SessionManager sessionManager;
 
-    private ExecutorService executorService;
+    private SessionManager.SessionSnapshot loadedSession;
 
-    private final List<Booking> allTodayBookings =
+    private final List<BookingResponse> allTodayBookings =
             new ArrayList<>();
 
     private int selectedFilterId =
             R.id.chipBarberTodayAll;
 
-    private int loadRequestVersion = 0;
+    private long loadRequestVersion = 0;
 
     private boolean isRedirectingToLogin = false;
+    private boolean isScreenActive = false;
     private boolean hasLoadedData = false;
+    private boolean isLoading = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-
         super.onCreate(savedInstanceState);
 
         sessionManager = new SessionManager(this);
@@ -113,45 +123,50 @@ public class BarberTodayBookingActivity
                 R.layout.activity_barber_today_booking
         );
 
-        executorService =
-                Executors.newSingleThreadExecutor();
-
         setupWindowInsets();
-
         initViews();
-
         setupRecyclerView();
-
         setupStatusFilters();
-
         setupListeners();
     }
 
     @Override
     protected void onResume() {
-
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isRedirectingToLogin
+                || !ensureBarberSession()) {
             return;
         }
 
-        if (!hasValidBarberSession()) {
-            openLogin();
-            return;
-        }
+        isScreenActive = true;
 
         loadTodayBookings();
     }
 
     @Override
-    protected void onDestroy() {
+    protected void onPause() {
+
+        isScreenActive = false;
+        isLoading = false;
 
         loadRequestVersion++;
 
-        if (executorService != null) {
-            executorService.shutdownNow();
-        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+
+        isScreenActive = false;
+        isLoading = false;
+
+        loadRequestVersion++;
+
+        loadedSession = null;
+
+        allTodayBookings.clear();
 
         super.onDestroy();
     }
@@ -180,7 +195,8 @@ public class BarberTodayBookingActivity
 
                     Insets insets =
                             windowInsets.getInsets(
-                                    WindowInsetsCompat.Type.systemBars()
+                                    WindowInsetsCompat.Type
+                                            .systemBars()
                             );
 
                     view.setPadding(
@@ -215,12 +231,32 @@ public class BarberTodayBookingActivity
                 R.id.txtBarberTodayTotalCount
         );
 
-        chipGroupBarberTodayStatus = findViewById(
-                R.id.chipGroupBarberTodayStatus
+        txtBarberTodayPendingCount = findViewById(
+                R.id.txtBarberTodayPendingCount
+        );
+
+        txtBarberTodayConfirmedCount = findViewById(
+                R.id.txtBarberTodayConfirmedCount
+        );
+
+        txtBarberTodayInProgressCount = findViewById(
+                R.id.txtBarberTodayInProgressCount
+        );
+
+        txtBarberTodayCompletedCount = findViewById(
+                R.id.txtBarberTodayCompletedCount
+        );
+
+        txtBarberTodayCancelledCount = findViewById(
+                R.id.txtBarberTodayCancelledCount
         );
 
         txtBarberTodayResultCount = findViewById(
                 R.id.txtBarberTodayResultCount
+        );
+
+        chipGroupBarberTodayStatus = findViewById(
+                R.id.chipGroupBarberTodayStatus
         );
 
         recyclerBarberTodayBookings = findViewById(
@@ -301,462 +337,40 @@ public class BarberTodayBookingActivity
                             int checkedId =
                                     checkedIds.get(0);
 
-                            if (!isSupportedFilter(checkedId)) {
+                            if (!isSupportedFilter(
+                                    checkedId
+                            )) {
                                 return;
                             }
 
-                            selectedFilterId = checkedId;
+                            selectedFilterId =
+                                    checkedId;
 
                             if (hasLoadedData) {
 
                                 applyStatusFilter();
 
-                            } else {
+                            } else if (isLoading) {
 
-                                txtBarberTodayResultCount.setText(
-                                        getSelectedFilterName()
-                                                + " • Đang cập nhật"
-                                );
+                                txtBarberTodayResultCount
+                                        .setText(
+                                                getSelectedFilterName()
+                                                        + " • Đang tải..."
+                                        );
                             }
                         }
                 );
     }
 
-    private boolean isSupportedFilter(int filterId) {
-
+    private boolean isSupportedFilter(
+            int filterId
+    ) {
         return filterId == R.id.chipBarberTodayAll
                 || filterId == R.id.chipBarberTodayPending
                 || filterId == R.id.chipBarberTodayConfirmed
+                || filterId == R.id.chipBarberTodayInProgress
                 || filterId == R.id.chipBarberTodayCompleted
                 || filterId == R.id.chipBarberTodayCancelled;
-    }
-
-    private String getSelectedFilterName() {
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayPending) {
-            return "Chờ xác nhận";
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayConfirmed) {
-            return "Đã xác nhận";
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayCompleted) {
-            return "Hoàn thành";
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayCancelled) {
-            return "Đã hủy";
-        }
-
-        return "Tất cả";
-    }
-
-    private void setupTodayDate(Date date) {
-
-        SimpleDateFormat dateFormat =
-                new SimpleDateFormat(
-                        "EEEE, dd/MM/yyyy",
-                        VIETNAM_LOCALE
-                );
-
-        String todayText = dateFormat.format(date);
-
-        if (!todayText.isEmpty()) {
-
-            todayText =
-                    todayText.substring(0, 1)
-                            .toUpperCase(VIETNAM_LOCALE)
-                            + todayText.substring(1);
-        }
-
-        txtBarberTodayBookingDate.setText(
-                todayText
-        );
-    }
-
-    private String getTodayDateKey(Date date) {
-
-        SimpleDateFormat dateFormat =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
-
-        return dateFormat.format(date);
-    }
-
-    private void loadTodayBookings() {
-
-        if (!ensureBarberSession()) {
-            return;
-        }
-
-        String barberId = sessionManager.getUserId();
-
-        if (barberId == null
-                || barberId.trim().isEmpty()) {
-
-            showError(
-                    "Không xác định được Barber hiện tại."
-            );
-
-            return;
-        }
-
-        if (executorService == null
-                || executorService.isShutdown()) {
-            return;
-        }
-
-        Date currentDate = new Date();
-
-        String todayDate = getTodayDateKey(
-                currentDate
-        );
-
-        setupTodayDate(currentDate);
-
-        int currentRequestVersion =
-                ++loadRequestVersion;
-
-        hasLoadedData = false;
-
-        allTodayBookings.clear();
-
-        bookingAdapter.setBookings(
-                new ArrayList<>()
-        );
-
-        txtBarberTodayTotalCount.setText(
-                COUNT_NOT_LOADED
-        );
-
-        txtBarberTodayResultCount.setText(
-                getSelectedFilterName()
-                        + " • Đang tải..."
-        );
-
-        showLoading();
-
-        String requestedBarberId = barberId.trim();
-
-        executorService.execute(() -> {
-
-            List<Booking> resultBookings = null;
-
-            String resultError = null;
-
-            try {
-
-                if (BarberRepository.findById(
-                        requestedBarberId
-                ) == null) {
-
-                    throw new IllegalStateException(
-                            "Tài khoản Barber chưa được liên kết "
-                                    + "với hồ sơ Barber hợp lệ."
-                    );
-                }
-
-                resultBookings =
-                        BookingRepository
-                                .getBookingsForBarberOnDate(
-                                        getApplicationContext(),
-                                        requestedBarberId,
-                                        todayDate
-                                );
-
-                if (resultBookings == null) {
-
-                    throw new IllegalStateException(
-                            "Không nhận được danh sách lịch hẹn."
-                    );
-                }
-
-            } catch (RuntimeException e) {
-
-                resultError = e.getMessage();
-
-                if (resultError == null
-                        || resultError.trim().isEmpty()) {
-
-                    resultError =
-                            "Không thể đọc dữ liệu lịch hẹn. "
-                                    + "Vui lòng thử lại.";
-                }
-            }
-
-            List<Booking> finalBookings =
-                    resultBookings;
-
-            String finalError =
-                    resultError;
-
-            runOnUiThread(() -> {
-
-                if (isFinishing()
-                        || isDestroyed()
-                        || isRedirectingToLogin
-                        || currentRequestVersion
-                        != loadRequestVersion) {
-                    return;
-                }
-
-                if (!hasValidBarberSession()) {
-
-                    openLogin();
-                    return;
-                }
-
-                String currentBarberId =
-                        sessionManager.getUserId();
-
-                if (currentBarberId == null
-                        || !requestedBarberId.equals(
-                        currentBarberId.trim()
-                )) {
-                    return;
-                }
-
-                if (finalError != null) {
-
-                    hasLoadedData = false;
-
-                    txtBarberTodayTotalCount.setText(
-                            COUNT_NOT_LOADED
-                    );
-
-                    txtBarberTodayResultCount.setText(
-                            "Không thể tải lịch hẹn"
-                    );
-
-                    showError(finalError);
-
-                    return;
-                }
-
-                allTodayBookings.clear();
-
-                if (finalBookings != null) {
-
-                    allTodayBookings.addAll(
-                            finalBookings
-                    );
-                }
-
-                hasLoadedData = true;
-
-                txtBarberTodayTotalCount.setText(
-                        String.valueOf(
-                                allTodayBookings.size()
-                        )
-                );
-
-                applyStatusFilter();
-            });
-        });
-    }
-
-    private void applyStatusFilter() {
-
-        if (!hasLoadedData) {
-            return;
-        }
-
-        List<Booking> filteredBookings =
-                new ArrayList<>();
-
-        String selectedStatus =
-                getSelectedStatus();
-
-        for (Booking booking : allTodayBookings) {
-
-            if (booking == null) {
-                continue;
-            }
-
-            if (selectedStatus == null
-                    || selectedStatus.equals(
-                    booking.getStatus()
-            )) {
-
-                filteredBookings.add(
-                        booking
-                );
-            }
-        }
-
-        bookingAdapter.setBookings(
-                filteredBookings
-        );
-
-        txtBarberTodayResultCount.setText(
-                getSelectedFilterName()
-                        + " • "
-                        + filteredBookings.size()
-                        + " lịch hẹn"
-        );
-
-        if (filteredBookings.isEmpty()) {
-
-            if (allTodayBookings.isEmpty()) {
-
-                showEmptyState(
-                        "Hôm nay bạn chưa có lịch hẹn "
-                                + "nào được phân công."
-                );
-
-            } else {
-
-                showEmptyState(
-                        "Không có lịch hẹn nào ở trạng thái "
-                                + getSelectedFilterName()
-                                .toLowerCase(VIETNAM_LOCALE)
-                                + "."
-                );
-            }
-
-            return;
-        }
-
-        showBookingList();
-    }
-
-    private String getSelectedStatus() {
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayPending) {
-
-            return Booking.STATUS_PENDING;
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayConfirmed) {
-
-            return Booking.STATUS_CONFIRMED;
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayCompleted) {
-
-            return Booking.STATUS_COMPLETED;
-        }
-
-        if (selectedFilterId
-                == R.id.chipBarberTodayCancelled) {
-
-            return Booking.STATUS_CANCELLED;
-        }
-
-        return null;
-    }
-
-    private void showBookingList() {
-
-        layoutBarberTodayLoading.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayEmpty.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayError.setVisibility(
-                View.GONE
-        );
-
-        recyclerBarberTodayBookings.setVisibility(
-                View.VISIBLE
-        );
-    }
-
-    private void showLoading() {
-
-        recyclerBarberTodayBookings.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayEmpty.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayError.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayLoading.setVisibility(
-                View.VISIBLE
-        );
-    }
-
-    private void showEmptyState(String message) {
-
-        recyclerBarberTodayBookings.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayLoading.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayError.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayEmpty.setVisibility(
-                View.VISIBLE
-        );
-
-        txtBarberTodayEmptyTitle.setText(
-                "Không có lịch hẹn phù hợp"
-        );
-
-        if (message == null
-                || message.trim().isEmpty()) {
-
-            message =
-                    "Không có lịch hẹn nào phù hợp "
-                            + "với bộ lọc hiện tại.";
-        }
-
-        txtBarberTodayEmptyMessage.setText(
-                message
-        );
-    }
-
-    private void showError(String message) {
-
-        recyclerBarberTodayBookings.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayLoading.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayEmpty.setVisibility(
-                View.GONE
-        );
-
-        layoutBarberTodayError.setVisibility(
-                View.VISIBLE
-        );
-
-        if (message == null
-                || message.trim().isEmpty()) {
-
-            message =
-                    "Không thể tải dữ liệu lịch hẹn.";
-        }
-
-        txtBarberTodayError.setText(
-                message
-        );
     }
 
     private void setupListeners() {
@@ -780,118 +394,741 @@ public class BarberTodayBookingActivity
 
     private void refreshTodayBookings() {
 
-        if (!ensureBarberSession()) {
+        if (!isScreenActive
+                || isLoading
+                || !ensureBarberSession()) {
             return;
         }
 
         loadTodayBookings();
     }
 
-    private void showBookingDetails(Booking booking) {
+    private void setupTodayDate() {
 
-        if (!ensureBarberSession()) {
-            return;
-        }
-
-        if (booking == null) {
-            return;
-        }
-
-        String currentBarberId =
-                sessionManager.getUserId();
-
-        if (currentBarberId == null
-                || !currentBarberId.trim().equals(
-                booking.getBarberId()
-        )) {
-
-            showError(
-                    "Bạn không có quyền xem lịch hẹn này."
-            );
-
-            return;
-        }
-
-        NumberFormat numberFormat =
-                NumberFormat.getNumberInstance(
+        SimpleDateFormat dateFormat =
+                new SimpleDateFormat(
+                        "EEEE, dd/MM/yyyy",
                         VIETNAM_LOCALE
                 );
 
-        String bookingInformation =
-                "Mã lịch hẹn: "
-                        + booking.getBookingCode()
-                        + "\n\n"
-                        + "Mã khách hàng: "
-                        + booking.getCustomerId()
-                        + "\n"
-                        + "Dịch vụ: "
-                        + booking.getServiceName()
-                        + "\n"
-                        + "Chi nhánh: "
-                        + booking.getBranchName()
-                        + "\n\n"
-                        + "Ngày: "
-                        + formatBookingDate(
-                        booking.getBookingDate()
-                )
-                        + "\n"
-                        + "Giờ: "
-                        + booking.getBookingTime()
-                        + "\n"
-                        + "Thời lượng: "
-                        + booking.getDurationMinutes()
-                        + " phút"
-                        + "\n\n"
-                        + "Tổng tiền: "
-                        + numberFormat.format(
-                        booking.getTotalPrice()
-                )
-                        + " đ"
-                        + "\n"
-                        + "Trạng thái: "
-                        + booking.getStatusDisplayName();
+        dateFormat.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Thông tin lịch hẹn")
-                .setMessage(bookingInformation)
-                .setPositiveButton(
-                        "Đóng",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .show();
-    }
+        String todayText =
+                dateFormat.format(new Date());
 
-    private String formatBookingDate(
-            String bookingDate
-    ) {
+        if (!todayText.isEmpty()) {
 
-        if (bookingDate == null
-                || !bookingDate.matches(
-                "[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        )) {
-            return "Chưa cập nhật";
+            todayText =
+                    todayText.substring(0, 1)
+                            .toUpperCase(
+                                    VIETNAM_LOCALE
+                            )
+                            + todayText.substring(1);
         }
 
-        return bookingDate.substring(8, 10)
-                + "/"
-                + bookingDate.substring(5, 7)
-                + "/"
-                + bookingDate.substring(0, 4);
+        txtBarberTodayBookingDate.setText(
+                todayText
+        );
+    }
+
+    private void loadTodayBookings() {
+
+        if (!isScreenActive
+                || !ensureBarberSession()) {
+            return;
+        }
+
+        final SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        if (!isValidBarberSnapshot(snapshot)) {
+            openLogin();
+            return;
+        }
+
+        final long requestVersion =
+                ++loadRequestVersion;
+
+        setupTodayDate();
+
+        resetBookingData();
+
+        showLoading();
+
+        BarberBookingRemoteRepository
+                .getBarberTodayBookings(
+                        this,
+                        new BarberBookingRemoteRepository.BarberBookingsCallback() {
+
+                            @Override
+                            public void onSuccess(
+                                    @NonNull List<BookingResponse> bookings
+                            ) {
+                                if (!canApplyResult(
+                                        requestVersion,
+                                        snapshot
+                                )) {
+                                    return;
+                                }
+
+                                allTodayBookings.clear();
+
+                                allTodayBookings.addAll(
+                                        bookings
+                                );
+
+                                loadedSession = snapshot;
+
+                                hasLoadedData = true;
+
+                                setLoadingState(false);
+
+                                bindBookingStatistics();
+
+                                applyStatusFilter();
+
+                                if (!bookings.isEmpty()) {
+
+                                    loadServiceCatalog(
+                                            requestVersion,
+                                            snapshot
+                                    );
+
+                                    loadBranchCatalog(
+                                            requestVersion,
+                                            snapshot
+                                    );
+                                }
+                            }
+
+                            @Override
+                            public void onError(
+                                    @NonNull String message
+                            ) {
+                                if (!canApplyResult(
+                                        requestVersion,
+                                        snapshot
+                                )) {
+                                    return;
+                                }
+
+                                hasLoadedData = false;
+
+                                loadedSession = null;
+
+                                setLoadingState(false);
+
+                                resetStatistics();
+
+                                txtBarberTodayResultCount
+                                        .setText(
+                                                "Không thể tải lịch hẹn"
+                                        );
+
+                                showError(message);
+                            }
+                        }
+                );
+    }
+
+    private void loadServiceCatalog(
+            long requestVersion,
+            @NonNull SessionManager.SessionSnapshot snapshot
+    ) {
+        ServiceRepository.getPublicServices(
+                new ServiceRepository.PublicServicesCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<ServiceResponse> services
+                    ) {
+                        if (!canApplyResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        bookingAdapter.setServiceCatalog(
+                                services
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        bookingAdapter.setServiceCatalog(
+                                null
+                        );
+                    }
+                }
+        );
+    }
+
+    private void loadBranchCatalog(
+            long requestVersion,
+            @NonNull SessionManager.SessionSnapshot snapshot
+    ) {
+        BranchRepository.getPublicBranches(
+                new BranchRepository.PublicBranchesCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        if (!canApplyResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        bookingAdapter.setBranchCatalog(
+                                branches
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        bookingAdapter.setBranchCatalog(
+                                null
+                        );
+                    }
+                }
+        );
+    }
+
+    private void bindBookingStatistics() {
+
+        int pendingCount = 0;
+        int confirmedCount = 0;
+        int inProgressCount = 0;
+        int completedCount = 0;
+        int cancelledCount = 0;
+
+        for (BookingResponse booking
+                : allTodayBookings) {
+
+            if (booking == null) {
+                continue;
+            }
+
+            if (booking.isPending()) {
+
+                pendingCount++;
+
+            } else if (booking.isConfirmed()) {
+
+                confirmedCount++;
+
+            } else if (booking.isInProgress()) {
+
+                inProgressCount++;
+
+            } else if (booking.isCompleted()) {
+
+                completedCount++;
+
+            } else if (booking.isCancelled()) {
+
+                cancelledCount++;
+            }
+        }
+
+        setCount(
+                txtBarberTodayTotalCount,
+                allTodayBookings.size()
+        );
+
+        setCount(
+                txtBarberTodayPendingCount,
+                pendingCount
+        );
+
+        setCount(
+                txtBarberTodayConfirmedCount,
+                confirmedCount
+        );
+
+        setCount(
+                txtBarberTodayInProgressCount,
+                inProgressCount
+        );
+
+        setCount(
+                txtBarberTodayCompletedCount,
+                completedCount
+        );
+
+        setCount(
+                txtBarberTodayCancelledCount,
+                cancelledCount
+        );
+    }
+
+    private void applyStatusFilter() {
+
+        if (!hasLoadedData
+                || !isScreenActive
+                || !ensureBarberSession()) {
+            return;
+        }
+
+        if (!sessionManager.isCurrentSession(
+                loadedSession
+        )) {
+            loadTodayBookings();
+            return;
+        }
+
+        String selectedStatus =
+                getSelectedStatus();
+
+        List<BookingResponse> filteredBookings =
+                new ArrayList<>();
+
+        for (BookingResponse booking
+                : allTodayBookings) {
+
+            if (booking == null) {
+                continue;
+            }
+
+            if (selectedStatus == null
+                    || selectedStatus.equalsIgnoreCase(
+                    booking.getStatus()
+            )) {
+                filteredBookings.add(booking);
+            }
+        }
+
+        bookingAdapter.setBookings(
+                filteredBookings
+        );
+
+        txtBarberTodayResultCount.setText(
+                getSelectedFilterName()
+                        + " • "
+                        + formatCount(
+                        filteredBookings.size()
+                )
+                        + " lịch hẹn"
+        );
+
+        if (filteredBookings.isEmpty()) {
+
+            if (allTodayBookings.isEmpty()) {
+
+                showEmptyState(
+                        "Chưa có lịch hẹn hôm nay",
+                        "Hôm nay bạn chưa có lịch hẹn nào được phân công."
+                );
+
+            } else {
+
+                showEmptyState(
+                        "Không có lịch hẹn phù hợp",
+                        "Không có lịch hẹn nào ở trạng thái "
+                                + getSelectedFilterName()
+                                .toLowerCase(
+                                        VIETNAM_LOCALE
+                                )
+                                + "."
+                );
+            }
+
+            return;
+        }
+
+        showBookingList();
+    }
+
+    @Nullable
+    private String getSelectedStatus() {
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayPending) {
+
+            return BookingResponse.STATUS_PENDING;
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayConfirmed) {
+
+            return BookingResponse.STATUS_CONFIRMED;
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayInProgress) {
+
+            return BookingResponse.STATUS_IN_PROGRESS;
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayCompleted) {
+
+            return BookingResponse.STATUS_COMPLETED;
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayCancelled) {
+
+            return BookingResponse.STATUS_CANCELLED;
+        }
+
+        return null;
+    }
+
+    @NonNull
+    private String getSelectedFilterName() {
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayPending) {
+
+            return "Chờ xác nhận";
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayConfirmed) {
+
+            return "Đã xác nhận";
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayInProgress) {
+
+            return "Đang thực hiện";
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayCompleted) {
+
+            return "Đã hoàn thành";
+        }
+
+        if (selectedFilterId
+                == R.id.chipBarberTodayCancelled) {
+
+            return "Đã hủy";
+        }
+
+        return "Tất cả";
+    }
+
+    private void resetBookingData() {
+
+        hasLoadedData = false;
+
+        loadedSession = null;
+
+        allTodayBookings.clear();
+
+        bookingAdapter.setBookings(
+                new ArrayList<>()
+        );
+
+        bookingAdapter.clearReferenceData();
+
+        resetStatistics();
+
+        txtBarberTodayResultCount.setText(
+                getSelectedFilterName()
+                        + " • Đang tải..."
+        );
+    }
+
+    private void resetStatistics() {
+
+        TextView[] statisticViews = {
+
+                txtBarberTodayTotalCount,
+                txtBarberTodayPendingCount,
+                txtBarberTodayConfirmedCount,
+                txtBarberTodayInProgressCount,
+                txtBarberTodayCompletedCount,
+                txtBarberTodayCancelledCount
+        };
+
+        for (TextView textView : statisticViews) {
+
+            textView.setText(
+                    COUNT_NOT_LOADED
+            );
+        }
+    }
+
+    private void setCount(
+            @NonNull TextView textView,
+            int count
+    ) {
+        textView.setText(
+                formatCount(count)
+        );
+    }
+
+    @NonNull
+    private String formatCount(int count) {
+
+        return NumberFormat.getIntegerInstance(
+                VIETNAM_LOCALE
+        ).format(count);
+    }
+
+    private void setLoadingState(
+            boolean loading
+    ) {
+        isLoading = loading;
+
+        btnBarberTodayRefresh.setEnabled(
+                !loading
+        );
+
+        btnBarberTodayEmptyRefresh.setEnabled(
+                !loading
+        );
+
+        btnBarberTodayRetry.setEnabled(
+                !loading
+        );
+    }
+
+    private void showLoading() {
+
+        setLoadingState(true);
+
+        recyclerBarberTodayBookings.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayEmpty.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayError.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayLoading.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void showBookingList() {
+
+        layoutBarberTodayLoading.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayEmpty.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayError.setVisibility(
+                View.GONE
+        );
+
+        recyclerBarberTodayBookings.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void showEmptyState(
+            @NonNull String title,
+            @NonNull String message
+    ) {
+        recyclerBarberTodayBookings.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayLoading.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayError.setVisibility(
+                View.GONE
+        );
+
+        txtBarberTodayEmptyTitle.setText(
+                title
+        );
+
+        txtBarberTodayEmptyMessage.setText(
+                message
+        );
+
+        layoutBarberTodayEmpty.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void showError(
+            @Nullable String message
+    ) {
+        recyclerBarberTodayBookings.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayLoading.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberTodayEmpty.setVisibility(
+                View.GONE
+        );
+
+        if (isBlank(message)) {
+
+            message =
+                    "Không thể tải dữ liệu lịch hẹn. Vui lòng thử lại.";
+        }
+
+        txtBarberTodayError.setText(
+                message
+        );
+
+        layoutBarberTodayError.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void showBookingDetails(
+            @NonNull BookingResponse booking
+    ) {
+        if (!isScreenActive
+                || isLoading
+                || !hasLoadedData
+                || !ensureBarberSession()) {
+            return;
+        }
+
+        if (!sessionManager.isCurrentSession(
+                loadedSession
+        )) {
+            loadTodayBookings();
+            return;
+        }
+
+        String bookingId = booking.getId();
+
+        if (isBlank(bookingId)) {
+            return;
+        }
+
+        BookingResponse selectedBooking =
+                findLoadedBookingById(
+                        bookingId
+                );
+
+        if (selectedBooking == null) {
+            return;
+        }
+
+        String selectedStatus =
+                getSelectedStatus();
+
+        if (selectedStatus != null
+                && !selectedStatus.equalsIgnoreCase(
+                selectedBooking.getStatus()
+        )) {
+            return;
+        }
+
+        Intent intent = new Intent(
+                this,
+                BarberBookingDetailActivity.class
+        );
+
+        intent.putExtra(
+                BarberBookingDetailActivity.EXTRA_BOOKING_CODE,
+                selectedBooking.getId()
+        );
+
+        startActivity(intent);
+    }
+
+    @Nullable
+    private BookingResponse findLoadedBookingById(
+            @NonNull String bookingId
+    ) {
+        for (BookingResponse booking
+                : allTodayBookings) {
+
+            if (booking != null
+                    && bookingId.equals(
+                    booking.getId()
+            )) {
+                return booking;
+            }
+        }
+
+        return null;
+    }
+
+    private boolean canApplyResult(
+            long requestVersion,
+            @NonNull SessionManager.SessionSnapshot snapshot
+    ) {
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || requestVersion != loadRequestVersion) {
+            return false;
+        }
+
+        if (!hasValidBarberSession()) {
+            openLogin();
+            return false;
+        }
+
+        if (!sessionManager.isCurrentSession(
+                snapshot
+        )) {
+            loadTodayBookings();
+            return false;
+        }
+
+        return true;
+    }
+
+    private boolean isValidBarberSnapshot(
+            @Nullable SessionManager.SessionSnapshot snapshot
+    ) {
+        return snapshot != null
+                && snapshot.isAuthenticated()
+                && SessionManager.ROLE_BARBER.equals(
+                snapshot.getUserRole()
+        )
+                && !isBlank(
+                snapshot.getUserId()
+        );
     }
 
     private boolean hasValidBarberSession() {
 
-        if (sessionManager == null
-                || !sessionManager.isBarber()) {
-
-            return false;
-        }
-
-        String barberId =
-                sessionManager.getUserId();
-
-        return barberId != null
-                && !barberId.trim().isEmpty();
+        return sessionManager != null
+                && isValidBarberSnapshot(
+                sessionManager.getSessionSnapshot()
+        );
     }
 
     private boolean ensureBarberSession() {
@@ -913,8 +1150,18 @@ public class BarberTodayBookingActivity
 
         isRedirectingToLogin = true;
 
+        isScreenActive = false;
+
+        isLoading = false;
+
+        hasLoadedData = false;
+
+        loadedSession = null;
+
+        loadRequestVersion++;
+
         Intent intent = new Intent(
-                BarberTodayBookingActivity.this,
+                this,
                 LoginActivity.class
         );
 
@@ -928,18 +1175,22 @@ public class BarberTodayBookingActivity
         finish();
     }
 
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
     @Override
     protected void onSaveInstanceState(
-            Bundle outState
+            @NonNull Bundle outState
     ) {
-
         outState.putInt(
                 STATE_SELECTED_FILTER,
                 selectedFilterId
         );
 
-        super.onSaveInstanceState(
-                outState
-        );
+        super.onSaveInstanceState(outState);
     }
 }

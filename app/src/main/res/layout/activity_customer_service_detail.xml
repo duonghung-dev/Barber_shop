@@ -250,20 +250,6 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========================================
-                 9. GHI CHÚ DỮ LIỆU MINH HỌA
-                 ======================================== -->
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="12dp"
-                android:gravity="center"
-                android:text="Giá và thời lượng hiện là dữ liệu minh họa."
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-
         </LinearLayout>
 
     </ScrollView>

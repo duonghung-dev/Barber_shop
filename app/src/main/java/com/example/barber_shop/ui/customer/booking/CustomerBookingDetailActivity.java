@@ -1,4 +1,3 @@
-
 package com.example.barber_shop.ui.customer.booking;
 
 import android.content.ClipData;
@@ -15,6 +14,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -22,253 +25,253 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.model.Review;
-import com.example.barber_shop.data.repository.BookingRepository;
-import com.example.barber_shop.data.repository.ReviewRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.remote.dto.response.SalonSettingsResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
+import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
+import com.example.barber_shop.data.repository.SalonSettingsRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.example.barber_shop.ui.customer.review.CustomerReviewActivity;
-
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.annotations.SerializedName;
 
 import java.text.NumberFormat;
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-public class CustomerBookingDetailActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.Body;
+import retrofit2.http.GET;
+import retrofit2.http.PATCH;
+import retrofit2.http.Path;
 
-    // ========================================
-    // 1. KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
+public class CustomerBookingDetailActivity extends AppCompatActivity {
 
-    public static final String EXTRA_BOOKING_CODE =
-            "extra_booking_code";
+    public static final String EXTRA_BOOKING_CODE = "extra_booking_code";
 
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
 
-    // Toolbar
+    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIMEZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
     private MaterialToolbar toolbarCustomerBookingDetail;
-
-    // Vùng hiển thị nội dung
     private ScrollView scrollCustomerBookingDetail;
-
-    // Mã Booking và trạng thái
     private TextView txtDetailBookingCode;
     private TextView txtDetailBookingStatus;
-
-    // Thông tin dịch vụ
     private TextView txtDetailBranchName;
     private TextView txtDetailServiceName;
     private TextView txtDetailBarberName;
-
-    // Ngày giờ và thời lượng
     private TextView txtDetailBookingDate;
     private TextView txtDetailBookingTime;
     private TextView txtDetailDuration;
-
-    // Tổng tiền
     private TextView txtDetailTotalPrice;
-
-    // Thông báo
     private TextView txtDetailNotice;
-
-    // Loading và Error
     private ProgressBar progressCustomerBookingDetail;
-
     private LinearLayout layoutCustomerBookingDetailError;
-
     private TextView txtCustomerBookingDetailError;
-
-    // ========================================
-    // 3. KHAI BÁO CÁC NÚT CHỨC NĂNG
-    // ========================================
-
-    // Sao chép mã Booking
     private MaterialButton btnDetailCopyCode;
-
-    // STT 16 - Đổi lịch hẹn
     private MaterialButton btnDetailRescheduleBooking;
-
-    // STT 17 - Hủy lịch hẹn
     private MaterialButton btnDetailCancelBooking;
-
-    // STT 20 - Đánh giá dịch vụ (MỚI)
     private MaterialButton btnDetailReviewBooking;
-
-    // Quay lại danh sách
     private MaterialButton btnDetailBackToList;
 
-    // ========================================
-    // 4. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
-
-    // Mã Booking nhận từ Intent
     private String currentBookingCode;
+    private BookingDetailResponse currentBooking;
+    private boolean hasReview;
+    private boolean isLoading;
+    private boolean isCancelling;
+    private boolean isRedirectingToLogin;
+    private int loadRequestVersion;
+    private int cancelRequestVersion;
 
-    // Booking hiện tại
-    private Booking currentBooking;
+    private Call<ApiResponse<BookingDetailResponse>> detailCall;
+    private Call<ApiResponse<BookingDetailResponse>> cancelCall;
+    private Call<ApiResponse<List<ReviewSummary>>> reviewCall;
+    private Call<ApiResponse<SalonSettingsResponse>> salonSettingsCall;
 
-    // STT 20 - Đánh giá đã lưu (MỚI)
-    private Review currentReview;
+    private AlertDialog cancelConfirmationDialog;
 
-    // Executor xử lý dữ liệu cục bộ
-    private final ExecutorService bookingExecutor =
-            Executors.newSingleThreadExecutor();
+    private interface BookingDetailApi {
 
-    // Phân biệt kết quả các lần tải
-    private int loadRequestVersion = 0;
+        @GET("bookings/me/{id}")
+        Call<ApiResponse<BookingDetailResponse>> getDetail(
+                @Path("id") String bookingId
+        );
 
-    // Tránh gửi nhiều yêu cầu hủy cùng lúc
-    private boolean isCancelling = false;
+        @PATCH("bookings/me/{id}/cancel")
+        Call<ApiResponse<BookingDetailResponse>> cancel(
+                @Path("id") String bookingId,
+                @Body Map<String, String> body
+        );
 
-    // ========================================
-    // 5. KHỞI TẠO ACTIVITY
-    // ========================================
+        @GET("reviews/me")
+        Call<ApiResponse<List<ReviewSummary>>> getMyReviews();
+    }
+
+    private static final class BookingDetailResponse {
+
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("customerId")
+        private String customerId;
+
+        @SerializedName("branchId")
+        private String branchId;
+
+        @SerializedName("serviceId")
+        private String serviceId;
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("startAt")
+        private String startAt;
+
+        @SerializedName("endAt")
+        private String endAt;
+
+        @SerializedName("status")
+        private String status;
+
+        @SerializedName("finalPrice")
+        private long finalPrice;
+    }
+
+    private static final class ReviewSummary {
+
+        @SerializedName("bookingId")
+        private String bookingId;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Khởi tạo Session
         sessionManager = new SessionManager(this);
 
-        // Chỉ cho phép Customer truy cập
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // Kích hoạt Edge-to-Edge
         EdgeToEdge.enable(this);
 
-        // Hiển thị giao diện
         setContentView(
                 R.layout.activity_customer_booking_detail
         );
 
-        // Thiết lập các thành phần
         setupWindowInsets();
         initViews();
         setupListeners();
 
-        // Nhận mã Booking từ Intent
         currentBookingCode = normalizeValue(
-                getIntent().getStringExtra(
-                        EXTRA_BOOKING_CODE
-                )
+                getIntent().getStringExtra(EXTRA_BOOKING_CODE)
         );
 
-        // Kiểm tra mã Booking
-        if (currentBookingCode == null) {
+        if (!isValidUuid(currentBookingCode)) {
             showLoadError(
-                    "Không tìm thấy mã lịch hẹn."
+                    "Mã lịch hẹn không đúng định dạng UUID."
             );
         }
-
-        // Dữ liệu được tải trong onResume().
     }
-
-    // ========================================
-    // 6. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()) {
+        if (isFinishing()
+                || isRedirectingToLogin
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // Kiểm tra phiên Customer
-        if (!sessionManager.isCustomer()) {
-            openLogin();
-            return;
-        }
-
-        // Không tải lại khi đang hủy lịch
-        if (isCancelling) {
-            return;
-        }
-
-        // Tải lại Booking và Review.
-        //
-        // Khi Customer quay lại từ màn hình
-        // Đổi lịch hoặc Đánh giá, onResume()
-        // sẽ được gọi để cập nhật dữ liệu.
-
-        if (currentBookingCode != null) {
+        if (!isCancelling && isValidUuid(currentBookingCode)) {
             loadBookingDetail();
         }
     }
 
-    // ========================================
-    // 7. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+        cancelRequestVersion++;
+
+        dismissCancelConfirmation();
+
+        if (detailCall != null) {
+            detailCall.cancel();
+        }
+
+        if (cancelCall != null) {
+            cancelCall.cancel();
+        }
+
+        if (reviewCall != null) {
+            reviewCall.cancel();
+        }
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
-
         View root = findViewById(
                 R.id.customerBookingDetailRoot
         );
 
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
                     );
 
                     return windowInsets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 8. ÁNH XẠ CÁC VIEW
-    // ========================================
-
     private void initViews() {
-
-        // ========================================
-        // 8.1. TOOLBAR
-        // ========================================
-
         toolbarCustomerBookingDetail = findViewById(
                 R.id.toolbarCustomerBookingDetail
         );
 
-        // ========================================
-        // 8.2. VÙNG NỘI DUNG
-        // ========================================
-
         scrollCustomerBookingDetail = findViewById(
                 R.id.scrollCustomerBookingDetail
         );
-
-        // ========================================
-        // 8.3. MÃ BOOKING VÀ TRẠNG THÁI
-        // ========================================
 
         txtDetailBookingCode = findViewById(
                 R.id.txtDetailBookingCode
@@ -277,10 +280,6 @@ public class CustomerBookingDetailActivity
         txtDetailBookingStatus = findViewById(
                 R.id.txtDetailBookingStatus
         );
-
-        // ========================================
-        // 8.4. THÔNG TIN DỊCH VỤ
-        // ========================================
 
         txtDetailBranchName = findViewById(
                 R.id.txtDetailBranchName
@@ -294,10 +293,6 @@ public class CustomerBookingDetailActivity
                 R.id.txtDetailBarberName
         );
 
-        // ========================================
-        // 8.5. THỜI GIAN BOOKING
-        // ========================================
-
         txtDetailBookingDate = findViewById(
                 R.id.txtDetailBookingDate
         );
@@ -310,33 +305,17 @@ public class CustomerBookingDetailActivity
                 R.id.txtDetailDuration
         );
 
-        // ========================================
-        // 8.6. TỔNG TIỀN
-        // ========================================
-
         txtDetailTotalPrice = findViewById(
                 R.id.txtDetailTotalPrice
         );
-
-        // ========================================
-        // 8.7. THÔNG BÁO
-        // ========================================
 
         txtDetailNotice = findViewById(
                 R.id.txtDetailNotice
         );
 
-        // ========================================
-        // 8.8. LOADING
-        // ========================================
-
         progressCustomerBookingDetail = findViewById(
                 R.id.progressCustomerBookingDetail
         );
-
-        // ========================================
-        // 8.9. KHU VỰC LỖI
-        // ========================================
 
         layoutCustomerBookingDetailError = findViewById(
                 R.id.layoutCustomerBookingDetailError
@@ -346,1319 +325,628 @@ public class CustomerBookingDetailActivity
                 R.id.txtCustomerBookingDetailError
         );
 
-        // ========================================
-        // 8.10. CÁC NÚT CHỨC NĂNG
-        // ========================================
-
-        // Sao chép mã Booking
         btnDetailCopyCode = findViewById(
                 R.id.btnDetailCopyCode
         );
 
-        // STT 16 - Đổi lịch
         btnDetailRescheduleBooking = findViewById(
                 R.id.btnDetailRescheduleBooking
         );
 
-        // STT 17 - Hủy lịch
         btnDetailCancelBooking = findViewById(
                 R.id.btnDetailCancelBooking
         );
 
-        // STT 20 - Đánh giá dịch vụ (MỚI)
         btnDetailReviewBooking = findViewById(
                 R.id.btnDetailReviewBooking
         );
 
-        // Quay lại danh sách
         btnDetailBackToList = findViewById(
                 R.id.btnDetailBackToList
         );
     }
 
-    // ========================================
-    // 9. THIẾT LẬP SỰ KIỆN
-    // ========================================
-
     private void setupListeners() {
-
-        // ========================================
-        // 9.1. NÚT BACK TRÊN TOOLBAR
-        // ========================================
-
-        toolbarCustomerBookingDetail
-                .setNavigationOnClickListener(
-                        v -> {
-                            if (!isCancelling) {
-                                finish();
-                            }
-                        }
-                );
-
-        // ========================================
-        // 9.2. SAO CHÉP MÃ BOOKING
-        // ========================================
+        toolbarCustomerBookingDetail.setNavigationOnClickListener(
+                v -> goBack()
+        );
 
         btnDetailCopyCode.setOnClickListener(
                 v -> copyBookingCode()
         );
 
-        // ========================================
-        // 9.3. ĐỔI LỊCH - STT 16
-        // ========================================
-
         btnDetailRescheduleBooking.setOnClickListener(
                 v -> openRescheduleBooking()
         );
-
-        // ========================================
-        // 9.4. HỦY LỊCH - STT 17
-        // ========================================
 
         btnDetailCancelBooking.setOnClickListener(
                 v -> confirmCancelBooking()
         );
 
-        // ========================================
-        // 9.5. ĐÁNH GIÁ - STT 20 (MỚI)
-        // ========================================
-
         btnDetailReviewBooking.setOnClickListener(
                 v -> openReviewBooking()
         );
 
-        // ========================================
-        // 9.6. QUAY LẠI DANH SÁCH
-        // ========================================
-
         btnDetailBackToList.setOnClickListener(
+                v -> goBack()
+        );
+
+        layoutCustomerBookingDetailError.setOnClickListener(
                 v -> {
-                    if (!isCancelling) {
-                        finish();
+                    if (!isLoading
+                            && !isCancelling
+                            && isValidUuid(currentBookingCode)) {
+                        loadBookingDetail();
+                    }
+                }
+        );
+
+        getOnBackPressedDispatcher().addCallback(
+                this,
+                new OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() {
+                        goBack();
                     }
                 }
         );
     }
 
-    // ========================================
-    // 10. TẢI BOOKING VÀ REVIEW
-    // ========================================
-
-    private void loadBookingDetail() {
-
-        // ========================================
-        // 10.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+    private void goBack() {
+        if (isCancelling) {
+            showToast(
+                    "Đang xử lý yêu cầu hủy lịch. Vui lòng kiểm tra kết quả."
+            );
             return;
         }
 
-        // ========================================
-        // 10.2. LẤY CUSTOMER ID
-        // ========================================
+        finish();
+    }
 
-        final String customerId = normalizeValue(
+    private void loadBookingDetail() {
+        if (!ensureCustomerSession()
+                || !isValidUuid(currentBookingCode)) {
+            return;
+        }
+
+        String customerId = normalizeValue(
                 sessionManager.getUserId()
         );
 
-        if (customerId == null) {
-
+        if (!isValidUuid(customerId)) {
             showLoadError(
-                    "Không tìm thấy thông tin Customer."
+                    "Không tìm thấy tài khoản Customer hợp lệ."
             );
-
             return;
         }
 
-        // ========================================
-        // 10.3. LẤY BOOKING CODE
-        // ========================================
+        dismissCancelConfirmation();
 
-        final String bookingCode = normalizeValue(
-                currentBookingCode
-        );
+        final int version = ++loadRequestVersion;
 
-        if (bookingCode == null) {
-
-            showLoadError(
-                    "Mã lịch hẹn không hợp lệ."
-            );
-
-            return;
+        if (detailCall != null) {
+            detailCall.cancel();
         }
 
-        // ========================================
-        // 10.4. HIỂN THỊ LOADING
-        // ========================================
+        if (reviewCall != null) {
+            reviewCall.cancel();
+        }
+
+        currentBooking = null;
+        hasReview = false;
+        isLoading = true;
 
         showLoading();
 
-        // Đánh dấu phiên tải dữ liệu
-        final int requestVersion =
-                ++loadRequestVersion;
+        try {
+            BookingDetailApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(BookingDetailApi.class);
 
-        final Context appContext =
-                getApplicationContext();
+            detailCall = api.getDetail(currentBookingCode);
 
-        // ========================================
-        // 10.5. ĐỌC DỮ LIỆU TRÊN LUỒNG RIÊNG
-        // ========================================
+            detailCall.enqueue(
+                    new Callback<ApiResponse<BookingDetailResponse>>() {
 
-        bookingExecutor.execute(() -> {
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                                @NonNull Response<ApiResponse<BookingDetailResponse>> response
+                        ) {
+                            if (!isCurrentRequest(version, customerId)) {
+                                return;
+                            }
 
-            Booking loadedBooking = null;
-            Review loadedReview = null;
+                            ApiResponse<BookingDetailResponse> body =
+                                    response.body();
 
-            String errorMessage = null;
+                            if (!response.isSuccessful()) {
+                                showLoadError(
+                                        getHttpError(response.code())
+                                );
+                                return;
+                            }
 
-            try {
+                            if (body == null
+                                    || !body.isSuccess()
+                                    || !isValidBooking(
+                                    body.getData(),
+                                    customerId
+                            )) {
+                                showLoadError(
+                                        "Backend trả về thông tin Booking không hợp lệ."
+                                );
+                                return;
+                            }
 
-                // ========================================
-                // 10.6. TÌM BOOKING
-                // ========================================
+                            currentBooking = body.getData();
+                            isLoading = false;
 
-                loadedBooking =
-                        BookingRepository.findByCode(
-                                appContext,
-                                bookingCode
-                        );
+                            displayBookingInfo();
+                            loadNames(version, customerId);
 
-                // ========================================
-                // 10.7. ĐỌC REVIEW - STT 20 (MỚI)
-                // ========================================
+                            if ("COMPLETED".equalsIgnoreCase(
+                                    currentBooking.status
+                            )) {
+                                loadReviewStatus(version, customerId);
+                            }
+                        }
 
-                // Chỉ đọc Review khi:
-                // - Booking tồn tại
-                // - Booking thuộc Customer
-                // - Booking đã COMPLETED
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentRequest(version, customerId)
+                                    && !call.isCanceled()) {
+                                showLoadError(
+                                        "Không thể kết nối để tải chi tiết lịch hẹn."
+                                );
+                            }
+                        }
+                    }
+            );
 
-                if (loadedBooking != null
-                        && customerId.equals(
-                        loadedBooking.getCustomerId()
-                )
-                        && Booking.STATUS_COMPLETED.equals(
-                        loadedBooking.getStatus()
-                )) {
-
-                    loadedReview =
-                            ReviewRepository.getReviewForBooking(
-                                    appContext,
-                                    customerId,
-                                    bookingCode
-                            );
-                }
-
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể đọc thông tin lịch hẹn.";
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, customerId)) {
+                showLoadError(
+                        "Không thể khởi tạo yêu cầu lấy lịch hẹn."
+                );
             }
-
-            final Booking resultBooking = loadedBooking;
-            final Review resultReview = loadedReview;
-            final String resultError = errorMessage;
-
-            // ========================================
-            // 10.8. CẬP NHẬT TRÊN MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                // Activity đã đóng
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                // Bỏ qua kết quả cũ
-                if (requestVersion != loadRequestVersion) {
-                    return;
-                }
-
-                // ========================================
-                // 10.9. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 10.10. XỬ LÝ LỖI
-                // ========================================
-
-                if (resultError != null) {
-
-                    showLoadError(resultError);
-                    return;
-                }
-
-                // ========================================
-                // 10.11. KIỂM TRA BOOKING TỒN TẠI
-                // ========================================
-
-                if (resultBooking == null) {
-
-                    showLoadError(
-                            "Không tìm thấy lịch hẹn đã chọn."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 10.12. KIỂM TRA CHỦ SỞ HỮU
-                // ========================================
-
-                if (!customerId.equals(
-                        resultBooking.getCustomerId()
-                )) {
-
-                    showLoadError(
-                            "Bạn không có quyền xem lịch hẹn này."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 10.13. CẬP NHẬT DỮ LIỆU
-                // ========================================
-
-                currentBooking = resultBooking;
-
-                // STT 20 - Review đã lưu
-                currentReview = resultReview;
-
-                // ========================================
-                // 10.14. HIỂN THỊ GIAO DIỆN
-                // ========================================
-
-                displayBookingInfo();
-            });
-        });
+        }
     }
 
-    // ========================================
-    // 11. HIỂN THỊ TRẠNG THÁI LOADING
-    // ========================================
+    private boolean isValidBooking(
+            @Nullable BookingDetailResponse booking,
+            @NonNull String customerId
+    ) {
+        if (booking == null
+                || !currentBookingCode.equalsIgnoreCase(booking.id)
+                || !customerId.equalsIgnoreCase(booking.customerId)
+                || !isValidUuid(booking.branchId)
+                || !isValidUuid(booking.serviceId)
+                || !isValidUuid(booking.barberId)
+                || isBlank(booking.status)
+                || booking.finalPrice < 0) {
+            return false;
+        }
+
+        Date start = parseIsoDate(booking.startAt);
+        Date end = parseIsoDate(booking.endAt);
+
+        return start != null
+                && end != null
+                && end.after(start);
+    }
 
     private void showLoading() {
+        scrollCustomerBookingDetail.setVisibility(View.GONE);
+        layoutCustomerBookingDetailError.setVisibility(View.GONE);
+        progressCustomerBookingDetail.setVisibility(View.VISIBLE);
 
-        // Xóa dữ liệu cũ
-        currentBooking = null;
-        currentReview = null;
-
-        // Ẩn nội dung
-        scrollCustomerBookingDetail.setVisibility(
-                View.GONE
-        );
-
-        // Ẩn khu vực lỗi
-        layoutCustomerBookingDetailError.setVisibility(
-                View.GONE
-        );
-
-        // Hiển thị ProgressBar
-        progressCustomerBookingDetail.setVisibility(
-                View.VISIBLE
-        );
-
-        // Khóa sao chép
         btnDetailCopyCode.setEnabled(false);
 
-        // Ẩn nút Đổi lịch
-        btnDetailRescheduleBooking.setEnabled(false);
-        btnDetailRescheduleBooking.setVisibility(
-                View.GONE
-        );
+        hideActionButtons();
 
-        // Ẩn nút Hủy lịch
-        btnDetailCancelBooking.setEnabled(false);
-        btnDetailCancelBooking.setVisibility(
-                View.GONE
-        );
-
-        // STT 20 - Ẩn nút Đánh giá (MỚI)
-        btnDetailReviewBooking.setEnabled(false);
-        btnDetailReviewBooking.setVisibility(
-                View.GONE
-        );
-
-        // Khóa nút quay lại nếu đang hủy
-        btnDetailBackToList.setEnabled(
-                !isCancelling
-        );
+        btnDetailBackToList.setEnabled(!isCancelling);
     }
 
-    // ========================================
-    // 12. HIỂN THỊ THÔNG TIN BOOKING
-    // ========================================
+    private void showLoadError(@NonNull String message) {
+        currentBooking = null;
+        hasReview = false;
+        isLoading = false;
+
+        progressCustomerBookingDetail.setVisibility(View.GONE);
+        scrollCustomerBookingDetail.setVisibility(View.GONE);
+        layoutCustomerBookingDetailError.setVisibility(View.VISIBLE);
+
+        txtCustomerBookingDetailError.setText(
+                isValidUuid(currentBookingCode)
+                        ? message + "\nChạm để thử lại."
+                        : message
+        );
+
+        btnDetailCopyCode.setEnabled(false);
+        btnDetailBackToList.setEnabled(!isCancelling);
+
+        hideActionButtons();
+    }
+
+    private void hideActionButtons() {
+        btnDetailRescheduleBooking.setEnabled(false);
+        btnDetailCancelBooking.setEnabled(false);
+        btnDetailReviewBooking.setEnabled(false);
+
+        btnDetailRescheduleBooking.setVisibility(View.GONE);
+        btnDetailCancelBooking.setVisibility(View.GONE);
+        btnDetailReviewBooking.setVisibility(View.GONE);
+    }
 
     private void displayBookingInfo() {
-
         if (currentBooking == null) {
             return;
         }
 
-        // ========================================
-        // 12.1. MÃ BOOKING
-        // ========================================
+        Date start = parseIsoDate(currentBooking.startAt);
+        Date end = parseIsoDate(currentBooking.endAt);
 
-        txtDetailBookingCode.setText(
-                currentBooking.getBookingCode()
-        );
-
-        // ========================================
-        // 12.2. TRẠNG THÁI BOOKING
-        // ========================================
+        txtDetailBookingCode.setText(currentBooking.id);
+        txtDetailBookingCode.setTextSize(16f);
 
         txtDetailBookingStatus.setText(
-                currentBooking.getStatusDisplayName()
+                getStatusDisplayName(currentBooking.status)
         );
 
         txtDetailBookingStatus.setTextColor(
-                getBookingStatusColor(
-                        currentBooking.getStatus()
-                )
+                getBookingStatusColor(currentBooking.status)
         );
-
-        // ========================================
-        // 12.3. CHI NHÁNH
-        // ========================================
 
         txtDetailBranchName.setText(
-                currentBooking.getBranchName()
+                "Chi nhánh (" + currentBooking.branchId + ")"
         );
-
-        // ========================================
-        // 12.4. DỊCH VỤ
-        // ========================================
 
         txtDetailServiceName.setText(
-                currentBooking.getServiceName()
+                "Dịch vụ (" + currentBooking.serviceId + ")"
         );
-
-        // ========================================
-        // 12.5. BARBER
-        // ========================================
 
         txtDetailBarberName.setText(
-                currentBooking.getBarberName()
+                "Barber (" + currentBooking.barberId + ")"
         );
-
-        // ========================================
-        // 12.6. NGÀY HẸN
-        // ========================================
 
         txtDetailBookingDate.setText(
-                formatBookingDate(
-                        currentBooking.getBookingDate()
-                )
+                formatDate(start, "EEEE, dd/MM/yyyy")
         );
-
-        // ========================================
-        // 12.7. GIỜ HẸN
-        // ========================================
 
         txtDetailBookingTime.setText(
-                currentBooking.getBookingTime()
+                formatDate(start, "HH:mm")
         );
 
-        // ========================================
-        // 12.8. THỜI LƯỢNG DỊCH VỤ
-        // ========================================
+        if (start != null && end != null) {
+            long duration = (end.getTime() - start.getTime()) / 60000L;
 
-        txtDetailDuration.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d phút",
-                        currentBooking.getDurationMinutes()
-                )
-        );
-
-        // ========================================
-        // 12.9. TỔNG TIỀN
-        // ========================================
-
-        NumberFormat formatter =
-                NumberFormat.getNumberInstance(
-                        new Locale("vi", "VN")
-                );
-
-        String totalPriceText = formatter.format(
-                currentBooking.getTotalPrice()
-        ) + " đ";
+            txtDetailDuration.setText(
+                    duration + " phút"
+            );
+        } else {
+            txtDetailDuration.setText("-- phút");
+        }
 
         txtDetailTotalPrice.setText(
-                totalPriceText
+                NumberFormat.getNumberInstance(VIETNAMESE)
+                        .format(currentBooking.finalPrice) + " đ"
         );
 
-        // ========================================
-        // 12.10. THÔNG BÁO
-        // ========================================
-
         String notice =
-                "Thông tin lịch hẹn được lưu cục bộ "
-                        + "trên thiết bị để phục vụ kiểm thử.\n"
-                        + "Chưa đồng bộ với Backend.";
+                "Lịch hẹn được tải trực tiếp từ PostgreSQL. "
+                        + "Trạng thái hiện tại: "
+                        + getStatusDisplayName(currentBooking.status)
+                        + ".";
 
-        if (currentBooking.isActive()
-                && !isBookingInFuture(currentBooking)) {
-
-            notice += "\n\n"
-                    + "Lịch hẹn đã qua giờ bắt đầu, "
-                    + "nhưng trạng thái chưa được cập nhật.";
+        if (isActiveStatus(currentBooking.status)
+                && !isBookingInFuture()) {
+            notice += "\nLịch hẹn đã qua giờ bắt đầu nhưng trạng thái chưa được cập nhật.";
         }
 
         txtDetailNotice.setText(notice);
 
-        // ========================================
-        // 12.11. HIỂN THỊ NỘI DUNG
-        // ========================================
+        progressCustomerBookingDetail.setVisibility(View.GONE);
+        layoutCustomerBookingDetailError.setVisibility(View.GONE);
+        scrollCustomerBookingDetail.setVisibility(View.VISIBLE);
 
-        progressCustomerBookingDetail.setVisibility(
-                View.GONE
-        );
-
-        layoutCustomerBookingDetailError.setVisibility(
-                View.GONE
-        );
-
-        scrollCustomerBookingDetail.setVisibility(
-                View.VISIBLE
-        );
-
-        // Cho phép sao chép mã
         btnDetailCopyCode.setEnabled(true);
+        btnDetailBackToList.setEnabled(!isCancelling);
 
-        // Cho phép quay lại
-        btnDetailBackToList.setEnabled(true);
-
-        // ========================================
-        // 12.12. CẬP NHẬT CÁC NÚT CHỨC NĂNG
-        // ========================================
-
-        updateRescheduleButtonState();
-
-        updateCancelButtonState();
-
-        // STT 20 - Cập nhật nút đánh giá (MỚI)
-        updateReviewButtonState();
+        updateActionButtons();
     }
 
-    // ========================================
-    // 13. ĐỊNH DẠNG NGÀY HẸN
-    // ========================================
-
-    private String formatBookingDate(
-            String bookingDate
+    private void loadNames(
+            int version,
+            @NonNull String customerId
     ) {
-
-        if (bookingDate == null) {
-            return "--";
+        if (currentBooking == null) {
+            return;
         }
 
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
+        final String branchId = currentBooking.branchId;
+        final String serviceId = currentBooking.serviceId;
+        final String barberId = currentBooking.barberId;
 
-        parser.setLenient(false);
+        BranchRepository.getPublicBranchById(
+                branchId,
+                new BranchRepository.PublicBranchCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (isCurrentRequest(version, customerId)
+                                && branchId.equalsIgnoreCase(
+                                branch.getId()
+                        )
+                                && !isBlank(branch.getName())) {
+                            txtDetailBranchName.setText(
+                                    branch.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                    }
+                }
+        );
+
+        ServiceRepository.getPublicServiceById(
+                serviceId,
+                new ServiceRepository.PublicServiceCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (isCurrentRequest(version, customerId)
+                                && serviceId.equalsIgnoreCase(
+                                service.getId()
+                        )
+                                && !isBlank(service.getName())) {
+                            txtDetailServiceName.setText(
+                                    service.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                    }
+                }
+        );
+
+        BarberRepository.getPublicBarberById(
+                barberId,
+                new BarberRepository.PublicBarberCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse barber
+                    ) {
+                        if (isCurrentRequest(version, customerId)
+                                && barberId.equalsIgnoreCase(
+                                barber.getId()
+                        )
+                                && !isBlank(barber.getName())) {
+                            txtDetailBarberName.setText(
+                                    barber.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                    }
+                }
+        );
+    }
+
+    private void loadReviewStatus(
+            int version,
+            @NonNull String customerId
+    ) {
+        if (reviewCall != null) {
+            reviewCall.cancel();
+        }
 
         try {
-
-            Date date = parser.parse(
-                    bookingDate
-            );
-
-            if (date == null) {
-                return bookingDate;
-            }
-
-            SimpleDateFormat formatter =
-                    new SimpleDateFormat(
-                            "EEEE, dd/MM/yyyy",
-                            new Locale("vi", "VN")
-                    );
-
-            return formatter.format(date);
-
-        } catch (ParseException e) {
-
-            return bookingDate;
-        }
-    }
-
-    // ========================================
-    // 14. KIỂM TRA BOOKING TRONG TƯƠNG LAI
-    // ========================================
-
-    private boolean isBookingInFuture(
-            Booking booking
-    ) {
-
-        if (booking == null) {
-            return false;
-        }
-
-        String dateTimeText =
-                booking.getBookingDate()
-                        + " "
-                        + booking.getBookingTime();
-
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm",
-                        Locale.US
-                );
-
-        parser.setLenient(false);
-
-        try {
-
-            Date bookingDateTime =
-                    parser.parse(
-                            dateTimeText
-                    );
-
-            return bookingDateTime != null
-                    && bookingDateTime.getTime()
-                    > System.currentTimeMillis();
-
-        } catch (ParseException e) {
-
-            return false;
-        }
-    }
-
-    // ========================================
-    // 15. LẤY MÀU TRẠNG THÁI BOOKING
-    // ========================================
-
-    private int getBookingStatusColor(
-            String status
-    ) {
-
-        // PENDING - Chờ xác nhận
-        if (Booking.STATUS_PENDING.equals(status)) {
-
-            return Color.parseColor("#B26A00");
-        }
-
-        // CONFIRMED - Đã xác nhận
-        if (Booking.STATUS_CONFIRMED.equals(status)) {
-
-            return Color.parseColor("#2563EB");
-        }
-
-        // COMPLETED - Đã hoàn thành
-        if (Booking.STATUS_COMPLETED.equals(status)) {
-
-            return Color.parseColor("#16A34A");
-        }
-
-        // CANCELLED - Đã hủy
-        if (Booking.STATUS_CANCELLED.equals(status)) {
-
-            return Color.parseColor("#DC2626");
-        }
-
-        return Color.parseColor("#756F69");
-    }
-
-    // ========================================
-    // 16. SAO CHÉP MÃ BOOKING
-    // ========================================
-
-    private void copyBookingCode() {
-
-        // ========================================
-        // 16.1. KIỂM TRA BOOKING
-        // ========================================
-
-        if (currentBooking == null) {
-
-            Toast.makeText(
-                    this,
-                    "Không có mã lịch hẹn để sao chép.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 16.2. LẤY MÃ BOOKING
-        // ========================================
-
-        String bookingCode = normalizeValue(
-                currentBooking.getBookingCode()
-        );
-
-        if (bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Mã lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 16.3. LẤY CLIPBOARD MANAGER
-        // ========================================
-
-        ClipboardManager clipboardManager =
-                (ClipboardManager) getSystemService(
-                        Context.CLIPBOARD_SERVICE
-                );
-
-        if (clipboardManager == null) {
-
-            Toast.makeText(
-                    this,
-                    "Không thể sử dụng bộ nhớ tạm.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 16.4. SAO CHÉP
-        // ========================================
-
-        ClipData clipData = ClipData.newPlainText(
-                "Mã lịch hẹn",
-                bookingCode
-        );
-
-        clipboardManager.setPrimaryClip(
-                clipData
-        );
-
-        Toast.makeText(
-                this,
-                "Đã sao chép mã lịch hẹn.",
-                Toast.LENGTH_SHORT
-        ).show();
-    }
-
-    // ========================================
-    // 17. HIỂN THỊ LỖI ĐỌC BOOKING
-    // ========================================
-
-    private void showLoadError(
-            String message
-    ) {
-
-        // Xóa dữ liệu cũ
-        currentBooking = null;
-        currentReview = null;
-
-        // Ẩn Loading
-        progressCustomerBookingDetail.setVisibility(
-                View.GONE
-        );
-
-        // Ẩn nội dung
-        scrollCustomerBookingDetail.setVisibility(
-                View.GONE
-        );
-
-        // Hiển thị khu vực lỗi
-        layoutCustomerBookingDetailError.setVisibility(
-                View.VISIBLE
-        );
-
-        txtCustomerBookingDetailError.setText(
-                message
-        );
-
-        // Khóa sao chép
-        btnDetailCopyCode.setEnabled(false);
-
-        // Ẩn Đổi lịch
-        btnDetailRescheduleBooking.setEnabled(false);
-        btnDetailRescheduleBooking.setVisibility(
-                View.GONE
-        );
-
-        // Ẩn Hủy lịch
-        btnDetailCancelBooking.setEnabled(false);
-        btnDetailCancelBooking.setVisibility(
-                View.GONE
-        );
-
-        // STT 20 - Ẩn Đánh giá (MỚI)
-        btnDetailReviewBooking.setEnabled(false);
-        btnDetailReviewBooking.setVisibility(
-                View.GONE
-        );
-
-        // Cho phép quay lại danh sách
-        btnDetailBackToList.setEnabled(true);
-    }
-
-    // ========================================
-    // 18. KIỂM TRA BOOKING CÓ THỂ THAY ĐỔI
-    // ========================================
-
-    private boolean canModifyBooking() {
-
-        // Booking phải tồn tại
-        if (currentBooking == null) {
-            return false;
-        }
-
-        // Không đang hủy
-        if (isCancelling) {
-            return false;
-        }
-
-        // Chỉ PENDING hoặc CONFIRMED
-        if (!currentBooking.isActive()) {
-            return false;
-        }
-
-        // Chưa đến giờ bắt đầu
-        if (!isBookingInFuture(currentBooking)) {
-            return false;
-        }
-
-        // Kiểm tra Session
-        if (!sessionManager.isCustomer()) {
-            return false;
-        }
-
-        // Kiểm tra đúng Customer
-        String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        return customerId != null
-                && customerId.equals(
-                currentBooking.getCustomerId()
-        );
-    }
-
-    // ========================================
-    // 19. KIỂM TRA ĐIỀU KIỆN ĐỔI LỊCH
-    // ========================================
-
-    private boolean canRescheduleBooking() {
-
-        return canModifyBooking();
-    }
-
-    // ========================================
-    // 20. CẬP NHẬT NÚT ĐỔI LỊCH - STT 16
-    // ========================================
-
-    private void updateRescheduleButtonState() {
-
-        boolean canReschedule =
-                canRescheduleBooking();
-
-        btnDetailRescheduleBooking.setVisibility(
-                canReschedule
-                        ? View.VISIBLE
-                        : View.GONE
-        );
-
-        btnDetailRescheduleBooking.setEnabled(
-                canReschedule
-        );
-    }
-
-    // ========================================
-    // 21. MỞ MÀN HÌNH ĐỔI LỊCH - STT 16
-    // ========================================
-
-    private void openRescheduleBooking() {
-
-        // ========================================
-        // 21.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 21.2. KIỂM TRA ĐIỀU KIỆN
-        // ========================================
-
-        if (!canRescheduleBooking()) {
-
-            updateRescheduleButtonState();
-
-            Toast.makeText(
-                    this,
-                    "Lịch hẹn này hiện không thể đổi thời gian.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 21.3. LẤY MÃ BOOKING
-        // ========================================
-
-        String bookingCode = normalizeValue(
-                currentBooking.getBookingCode()
-        );
-
-        if (bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Mã lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 21.4. TẠO INTENT
-        // ========================================
-
-        Intent intent = new Intent(
-                CustomerBookingDetailActivity.this,
-                CustomerRescheduleBookingActivity.class
-        );
-
-        intent.putExtra(
-                CustomerRescheduleBookingActivity.EXTRA_BOOKING_CODE,
-                bookingCode
-        );
-
-        startActivity(intent);
-    }
-
-    // ========================================
-    // 22. KIỂM TRA ĐIỀU KIỆN HỦY LỊCH
-    // ========================================
-
-    private boolean canCancelBooking() {
-
-        // Quy tắc giống đổi lịch:
-        // - Booking thuộc Customer
-        // - PENDING hoặc CONFIRMED
-        // - Chưa đến giờ bắt đầu
-        // - Không đang hủy
-
-        return canModifyBooking();
-    }
-
-    // ========================================
-    // 23. CẬP NHẬT NÚT HỦY LỊCH - STT 17
-    // ========================================
-
-    private void updateCancelButtonState() {
-
-        boolean canCancel =
-                canCancelBooking();
-
-        btnDetailCancelBooking.setVisibility(
-                canCancel
-                        ? View.VISIBLE
-                        : View.GONE
-        );
-
-        btnDetailCancelBooking.setEnabled(
-                canCancel
-        );
-    }
-
-    // ========================================
-    // 24. HIỂN THỊ DIALOG XÁC NHẬN HỦY
-    // ========================================
-
-    private void confirmCancelBooking() {
-
-        // ========================================
-        // 24.1. TRÁNH THAO TÁC LẶP
-        // ========================================
-
-        if (isCancelling) {
-            return;
-        }
-
-        // ========================================
-        // 24.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 24.3. KIỂM TRA ĐIỀU KIỆN HỦY
-        // ========================================
-
-        if (!canCancelBooking()) {
-
-            updateCancelButtonState();
-
-            Toast.makeText(
-                    this,
-                    "Lịch hẹn này hiện không thể hủy.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 24.4. LẤY MÃ BOOKING
-        // ========================================
-
-        String bookingCode = normalizeValue(
-                currentBooking.getBookingCode()
-        );
-
-        if (bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Mã lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 24.5. TẠO NỘI DUNG XÁC NHẬN
-        // ========================================
-
-        String message =
-                "Mã lịch hẹn: "
-                        + bookingCode
-                        + "\n\n"
-                        + "Dịch vụ: "
-                        + currentBooking.getServiceName()
-                        + "\n"
-                        + "Barber: "
-                        + currentBooking.getBarberName()
-                        + "\n"
-                        + "Ngày hẹn: "
-                        + formatBookingDate(
-                        currentBooking.getBookingDate()
-                )
-                        + "\n"
-                        + "Giờ hẹn: "
-                        + currentBooking.getBookingTime()
-                        + "\n\n"
-                        + "Bạn có chắc chắn muốn hủy lịch hẹn này?";
-
-        // ========================================
-        // 24.6. HIỂN THỊ DIALOG
-        // ========================================
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Xác nhận hủy lịch hẹn")
-                .setMessage(message)
-                .setNegativeButton(
-                        "Giữ lịch",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .setPositiveButton(
-                        "Xác nhận hủy",
-                        (dialog, which) -> {
-
-                            // Kiểm tra lại điều kiện
-                            // trước khi thực hiện hủy.
-
-                            if (!canCancelBooking()) {
-
-                                updateCancelButtonState();
-
-                                Toast.makeText(
-                                        this,
-                                        "Lịch hẹn không còn đủ điều kiện hủy.",
-                                        Toast.LENGTH_SHORT
-                                ).show();
-
+            BookingDetailApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(BookingDetailApi.class);
+
+            reviewCall = api.getMyReviews();
+
+            reviewCall.enqueue(
+                    new Callback<ApiResponse<List<ReviewSummary>>>() {
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<List<ReviewSummary>>> call,
+                                @NonNull Response<ApiResponse<List<ReviewSummary>>> response
+                        ) {
+                            if (!isCurrentRequest(version, customerId)
+                                    || currentBooking == null) {
                                 return;
                             }
 
-                            performCancelBooking();
+                            ApiResponse<List<ReviewSummary>> body =
+                                    response.body();
+
+                            if (response.isSuccessful()
+                                    && body != null
+                                    && body.isSuccess()
+                                    && body.getData() != null) {
+                                for (ReviewSummary review : body.getData()) {
+                                    if (review != null
+                                            && currentBooking.id.equalsIgnoreCase(
+                                            review.bookingId
+                                    )) {
+                                        hasReview = true;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            updateActionButtons();
                         }
-                )
-                .show();
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<List<ReviewSummary>>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentRequest(version, customerId)) {
+                                updateActionButtons();
+                            }
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            updateActionButtons();
+        }
     }
 
-    // ========================================
-    // 25. THỰC HIỆN HỦY LỊCH - STT 17
-    // ========================================
+    private boolean isBookingInFuture() {
+        Date start = currentBooking == null
+                ? null
+                : parseIsoDate(currentBooking.startAt);
 
-    private void performCancelBooking() {
-
-        // ========================================
-        // 25.1. KIỂM TRA THAO TÁC
-        // ========================================
-
-        if (isCancelling || !canCancelBooking()) {
-            return;
-        }
-
-        // ========================================
-        // 25.2. LẤY CUSTOMER ID
-        // ========================================
-
-        final String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        // ========================================
-        // 25.3. LẤY BOOKING CODE
-        // ========================================
-
-        final String bookingCode = normalizeValue(
-                currentBooking.getBookingCode()
-        );
-
-        if (customerId == null || bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Thông tin lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        final Context appContext =
-                getApplicationContext();
-
-        // ========================================
-        // 25.4. KHÓA THAO TÁC HỦY LẶP
-        // ========================================
-
-        isCancelling = true;
-
-        showLoading();
-
-        // ========================================
-        // 25.5. GỌI REPOSITORY
-        // ========================================
-
-        bookingExecutor.execute(() -> {
-
-            BookingRepository.BookingResult result;
-
-            try {
-
-                result = BookingRepository.cancelBooking(
-                        appContext,
-                        customerId,
-                        bookingCode
-                );
-
-            } catch (RuntimeException e) {
-
-                result = null;
-            }
-
-            final BookingRepository.BookingResult
-                    finalResult = result;
-
-            // ========================================
-            // 25.6. CẬP NHẬT MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                isCancelling = false;
-
-                // ========================================
-                // 25.7. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 25.8. HỦY THÀNH CÔNG
-                // ========================================
-
-                if (finalResult != null
-                        && finalResult.isSuccess()) {
-
-                    // Tải lại Booking để cập nhật trạng thái
-                    loadBookingDetail();
-
-                    new MaterialAlertDialogBuilder(this)
-                            .setTitle("Hủy lịch thành công")
-                            .setMessage(
-                                    "Lịch hẹn "
-                                            + bookingCode
-                                            + " đã được hủy.\n\n"
-                                            + "Trạng thái lịch hẹn "
-                                            + "đã được cập nhật."
-                            )
-                            .setPositiveButton(
-                                    "Đã hiểu",
-                                    (dialog, which) ->
-                                            dialog.dismiss()
-                            )
-                            .show();
-
-                    return;
-                }
-
-                // ========================================
-                // 25.9. HỦY THẤT BẠI
-                // ========================================
-
-                String errorMessage =
-                        finalResult != null
-                                ? normalizeValue(
-                                finalResult.getMessage()
-                        )
-                                : null;
-
-                if (errorMessage == null) {
-
-                    errorMessage =
-                            "Không thể hủy lịch hẹn. "
-                                    + "Vui lòng thử lại.";
-                }
-
-                // Tải lại trạng thái mới nhất
-                loadBookingDetail();
-
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle("Hủy lịch chưa thành công")
-                        .setMessage(errorMessage)
-                        .setPositiveButton(
-                                "Đã hiểu",
-                                (dialog, which) ->
-                                        dialog.dismiss()
-                        )
-                        .show();
-            });
-        });
+        return start != null
+                && start.getTime() > System.currentTimeMillis();
     }
 
-    // ========================================
-    // 26. CẬP NHẬT NÚT ĐÁNH GIÁ - STT 20 (MỚI)
-    // ========================================
+    private boolean isActiveStatus(@Nullable String status) {
+        return "PENDING".equalsIgnoreCase(status)
+                || "CONFIRMED".equalsIgnoreCase(status);
+    }
 
-    private void updateReviewButtonState() {
-
-        // ========================================
-        // 26.1. KIỂM TRA ĐIỀU KIỆN
-        // ========================================
-
-        String customerId = normalizeValue(
+    private boolean canModifyBooking() {
+        return currentBooking != null
+                && !isLoading
+                && !isCancelling
+                && isActiveStatus(currentBooking.status)
+                && isBookingInFuture()
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && currentBooking.customerId.equalsIgnoreCase(
                 sessionManager.getUserId()
         );
+    }
 
-        boolean canReview =
-                currentBooking != null
-                        && !isCancelling
-                        && sessionManager.isCustomer()
-                        && customerId != null
-                        && customerId.equals(
-                        currentBooking.getCustomerId()
-                )
-                        && Booking.STATUS_COMPLETED.equals(
-                        currentBooking.getStatus()
-                );
+    private void updateActionButtons() {
+        boolean canModify = canModifyBooking();
 
-        // ========================================
-        // 26.2. HIỂN THỊ NÚT
-        // ========================================
+        btnDetailRescheduleBooking.setVisibility(
+                canModify ? View.VISIBLE : View.GONE
+        );
+
+        btnDetailRescheduleBooking.setEnabled(
+                canModify
+        );
+
+        btnDetailCancelBooking.setVisibility(
+                canModify ? View.VISIBLE : View.GONE
+        );
+
+        btnDetailCancelBooking.setEnabled(
+                canModify
+        );
+
+        boolean canReview = currentBooking != null
+                && !isLoading
+                && !isCancelling
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && "COMPLETED".equalsIgnoreCase(
+                currentBooking.status
+        );
 
         btnDetailReviewBooking.setVisibility(
-                canReview
-                        ? View.VISIBLE
-                        : View.GONE
+                canReview ? View.VISIBLE : View.GONE
         );
 
         btnDetailReviewBooking.setEnabled(
                 canReview
         );
 
-        // ========================================
-        // 26.3. CẬP NHẬT NỘI DUNG NÚT
-        // ========================================
-
-        if (canReview) {
-
-            // Chưa có Review: cho phép đánh giá.
-            //
-            // Đã có Review: cho phép xem lại.
-
-            btnDetailReviewBooking.setText(
-                    currentReview == null
-                            ? "Đánh giá dịch vụ"
-                            : "Xem đánh giá"
-            );
-        }
+        btnDetailReviewBooking.setText(
+                hasReview
+                        ? "Xem đánh giá"
+                        : "Đánh giá dịch vụ"
+        );
     }
 
-    // ========================================
-    // 27. MỞ MÀN HÌNH ĐÁNH GIÁ - STT 20 (MỚI)
-    // ========================================
+    private void copyBookingCode() {
+        if (currentBooking == null
+                || !ensureCustomerSession()) {
+            return;
+        }
+
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(
+                        Context.CLIPBOARD_SERVICE
+                );
+
+        if (clipboard == null) {
+            showToast(
+                    "Không thể sử dụng bộ nhớ tạm."
+            );
+            return;
+        }
+
+        clipboard.setPrimaryClip(
+                ClipData.newPlainText(
+                        "Mã lịch hẹn",
+                        currentBooking.id
+                )
+        );
+
+        showToast(
+                "Đã sao chép mã lịch hẹn."
+        );
+    }
+
+    private void openRescheduleBooking() {
+        if (!canModifyBooking()) {
+            updateActionButtons();
+
+            showToast(
+                    "Lịch hẹn này hiện không thể đổi thời gian."
+            );
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Đổi lịch hẹn")
+                .setMessage(
+                        "Backend hiện hỗ trợ Barber gửi đề xuất đổi lịch "
+                                + "để Customer chấp nhận hoặc từ chối. "
+                                + "Chưa có API để Customer chủ động đổi giờ "
+                                + "như bản Demo. "
+                                + "Chức năng này sẽ được đồng bộ "
+                                + "theo quy trình đề xuất đổi lịch."
+                )
+                .setPositiveButton(
+                        "Đã hiểu",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .show();
+    }
 
     private void openReviewBooking() {
-
-        // ========================================
-        // 27.1. KIỂM TRA BOOKING
-        // ========================================
-
-        if (isCancelling || currentBooking == null) {
+        if (isLoading
+                || isCancelling
+                || currentBooking == null
+                || !ensureCustomerSession()) {
             return;
         }
-
-        // ========================================
-        // 27.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 27.3. KIỂM TRA ĐIỀU KIỆN ĐÁNH GIÁ
-        // ========================================
 
         String customerId = normalizeValue(
                 sessionManager.getUserId()
@@ -1666,130 +954,646 @@ public class CustomerBookingDetailActivity
 
         boolean canReview =
                 customerId != null
-                        && customerId.equals(
-                        currentBooking.getCustomerId()
+                        && customerId.equalsIgnoreCase(
+                        currentBooking.customerId
                 )
-                        && Booking.STATUS_COMPLETED.equals(
-                        currentBooking.getStatus()
-                );
+                        && "COMPLETED".equalsIgnoreCase(
+                        currentBooking.status
+                )
+                        && isValidUuid(currentBooking.id);
 
         if (!canReview) {
+            updateActionButtons();
 
-            updateReviewButtonState();
-
-            Toast.makeText(
-                    this,
-                    "Lịch hẹn chưa đủ điều kiện đánh giá.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+            showToast(
+                    "Lịch hẹn chưa đủ điều kiện đánh giá."
+            );
             return;
         }
-
-        // ========================================
-        // 27.4. LẤY BOOKING CODE
-        // ========================================
-
-        String bookingCode = normalizeValue(
-                currentBooking.getBookingCode()
-        );
-
-        if (bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Mã lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 27.5. TẠO INTENT
-        // ========================================
 
         Intent intent = new Intent(
-                CustomerBookingDetailActivity.this,
+                this,
                 CustomerReviewActivity.class
         );
 
-        // ========================================
-        // 27.6. TRUYỀN BOOKING CODE
-        // ========================================
-
         intent.putExtra(
                 CustomerReviewActivity.EXTRA_BOOKING_CODE,
-                bookingCode
+                currentBooking.id
         );
 
-        // ========================================
-        // 27.7. MỞ MÀN HÌNH ĐÁNH GIÁ
-        // ========================================
-
         startActivity(intent);
-
-        // Sau khi quay lại:
-        // onResume() sẽ đọc lại Review.
-        //
-        // Nếu Customer đã gửi đánh giá,
-        // nút được đổi thành "Xem đánh giá".
     }
 
-    // ========================================
-    // 28. CHUẨN HÓA CHUỖI
-    // ========================================
+    private void confirmCancelBooking() {
+        if (!ensureCustomerSession() || !canModifyBooking()) {
+            updateActionButtons();
 
-    private String normalizeValue(
-            String value
+            showToast(
+                    "Lịch hẹn này hiện không thể hủy."
+            );
+
+            return;
+        }
+
+        if (cancelConfirmationDialog != null) {
+            return;
+        }
+
+        final int version = loadRequestVersion;
+
+        final String customerId =
+                sessionManager.getUserId();
+
+        final String bookingId =
+                currentBooking.id;
+
+        final String message =
+                "Mã lịch hẹn: "
+                        + bookingId
+                        + "\n\nDịch vụ: "
+                        + txtDetailServiceName.getText()
+                        + "\nBarber: "
+                        + txtDetailBarberName.getText()
+                        + "\nNgày: "
+                        + txtDetailBookingDate.getText()
+                        + "\nGiờ: "
+                        + txtDetailBookingTime.getText();
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Xác nhận hủy lịch hẹn")
+                        .setMessage(
+                                buildCancelMessage(
+                                        message,
+                                        "Đang tải chính sách hủy lịch..."
+                                )
+                        )
+                        .setNegativeButton(
+                                "Giữ lịch",
+                                (d, which) -> d.dismiss()
+                        )
+                        .setPositiveButton(
+                                "Xác nhận hủy",
+                                (d, which) -> {
+                                    if (isCurrentRequest(
+                                            version,
+                                            customerId
+                                    )
+                                            && currentBooking != null
+                                            && bookingId.equalsIgnoreCase(
+                                            currentBooking.id
+                                    )
+                                            && canModifyBooking()) {
+
+                                        performCancelBooking();
+
+                                    } else {
+                                        showToast(
+                                                "Lịch hẹn không còn đủ điều kiện hủy."
+                                        );
+                                    }
+                                }
+                        )
+                        .create();
+
+        cancelConfirmationDialog = dialog;
+
+        dialog.setOnDismissListener(d -> {
+
+            if (cancelConfirmationDialog == dialog) {
+
+                cancelConfirmationDialog = null;
+
+                cancelSalonSettingsRequest();
+            }
+        });
+
+        dialog.show();
+
+        dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setEnabled(false);
+
+        salonSettingsCall =
+                SalonSettingsRemoteRepository.getSalonSettings(
+                        new SalonSettingsRemoteRepository
+                                .SalonSettingsCallback() {
+
+                            @Override
+                            public void onSuccess(
+                                    @NonNull SalonSettingsResponse settings
+                            ) {
+
+                                runOnUiThread(() ->
+                                        updateCancellationPolicy(
+                                                dialog,
+                                                version,
+                                                customerId,
+                                                bookingId,
+                                                message,
+                                                settings.hasCancellationPolicy()
+                                                        ? settings.getCancellationPolicy()
+                                                        : "Salon chưa cập nhật chính sách hủy lịch."
+                                        )
+                                );
+                            }
+
+                            @Override
+                            public void onError(
+                                    @NonNull String error
+                            ) {
+
+                                runOnUiThread(() ->
+                                        updateCancellationPolicy(
+                                                dialog,
+                                                version,
+                                                customerId,
+                                                bookingId,
+                                                message,
+                                                "Không thể tải chính sách hủy lịch từ hệ thống. "
+                                                        + "Bạn vẫn có thể yêu cầu hủy nếu lịch hẹn còn đủ điều kiện."
+                                        )
+                                );
+                            }
+                        }
+                );
+    }
+
+    private String buildCancelMessage(
+            String bookingInfo,
+            String policy
     ) {
 
-        if (value == null) {
+        return bookingInfo
+                + "\n\nChính sách hủy lịch:\n"
+                + policy
+                + "\n\nBạn có chắc chắn muốn hủy lịch hẹn này?";
+    }
+
+    private void updateCancellationPolicy(
+            @NonNull AlertDialog dialog,
+            int version,
+            @NonNull String customerId,
+            @NonNull String bookingId,
+            @NonNull String message,
+            @NonNull String policy
+    ) {
+
+        if (cancelConfirmationDialog != dialog
+                || !dialog.isShowing()) {
+            return;
+        }
+
+        if (!isCurrentRequest(version, customerId)
+                || currentBooking == null
+                || !bookingId.equalsIgnoreCase(currentBooking.id)) {
+
+            dismissCancelConfirmation();
+
+            return;
+        }
+
+        dialog.setMessage(
+                buildCancelMessage(
+                        message,
+                        policy
+                )
+        );
+
+        dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setEnabled(
+                canModifyBooking()
+        );
+    }
+
+    private void cancelSalonSettingsRequest() {
+
+        if (salonSettingsCall != null) {
+
+            salonSettingsCall.cancel();
+
+            salonSettingsCall = null;
+        }
+    }
+
+    private void dismissCancelConfirmation() {
+
+        AlertDialog dialog = cancelConfirmationDialog;
+
+        cancelConfirmationDialog = null;
+
+        cancelSalonSettingsRequest();
+
+        if (dialog != null) {
+            dialog.dismiss();
+        }
+    }
+
+    private void performCancelBooking() {
+        if (!canModifyBooking()
+                || !ensureCustomerSession()) {
+            return;
+        }
+
+        final String customerId =
+                sessionManager.getUserId();
+
+        final String bookingId =
+                currentBooking.id;
+
+        final int version = ++cancelRequestVersion;
+
+        isCancelling = true;
+        isLoading = true;
+
+        showLoading();
+
+        try {
+            BookingDetailApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(BookingDetailApi.class);
+
+            cancelCall = api.cancel(
+                    bookingId,
+                    new HashMap<>()
+            );
+
+            cancelCall.enqueue(
+                    new Callback<ApiResponse<BookingDetailResponse>>() {
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                                @NonNull Response<ApiResponse<BookingDetailResponse>> response
+                        ) {
+                            if (!isCurrentCancelRequest(
+                                    version,
+                                    customerId
+                            )) {
+                                return;
+                            }
+
+                            isCancelling = false;
+
+                            ApiResponse<BookingDetailResponse> body =
+                                    response.body();
+
+                            boolean cancelled =
+                                    response.isSuccessful()
+                                            && body != null
+                                            && body.isSuccess()
+                                            && body.getData() != null
+                                            && bookingId.equalsIgnoreCase(
+                                            body.getData().id
+                                    )
+                                            && customerId.equalsIgnoreCase(
+                                            body.getData().customerId
+                                    )
+                                            && "CANCELLED".equalsIgnoreCase(
+                                            body.getData().status
+                                    );
+
+                            if (cancelled) {
+                                showResultDialog(
+                                        "Hủy lịch thành công",
+                                        "Lịch hẹn "
+                                                + bookingId
+                                                + " đã được hủy trên Backend."
+                                );
+                            } else {
+                                showResultDialog(
+                                        "Chưa xác nhận hủy lịch",
+                                        response.isSuccessful()
+                                                ? "Phản hồi hủy lịch chưa hợp lệ. "
+                                                  + "Đang tải lại trạng thái thực tế."
+                                                : getHttpError(response.code())
+                                );
+                            }
+
+                            loadBookingDetail();
+                        }
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (!isCurrentCancelRequest(
+                                    version,
+                                    customerId
+                            )) {
+                                return;
+                            }
+
+                            isCancelling = false;
+
+                            showResultDialog(
+                                    "Chưa rõ kết quả hủy lịch",
+                                    "Kết nối bị gián đoạn. Yêu cầu có thể "
+                                            + "đã được xử lý. Ứng dụng sẽ tải lại "
+                                            + "trạng thái từ Backend trước khi "
+                                            + "cho thao tác tiếp."
+                            );
+
+                            loadBookingDetail();
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            if (isCurrentCancelRequest(
+                    version,
+                    customerId
+            )) {
+                isCancelling = false;
+
+                showResultDialog(
+                        "Chưa rõ kết quả hủy lịch",
+                        "Không thể gửi hoặc xác minh yêu cầu hủy. "
+                                + "Đang tải lại Booking."
+                );
+
+                loadBookingDetail();
+            }
+        }
+    }
+
+    private void showResultDialog(
+            @NonNull String title,
+            @NonNull String message
+    ) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(
+                        "Đã hiểu",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .show();
+    }
+
+    private boolean isCurrentCancelRequest(
+            int version,
+            @NonNull String customerId
+    ) {
+        return version == cancelRequestVersion
+                && isCancelling
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(
+                sessionManager.getUserId()
+        );
+    }
+
+    private boolean isCurrentRequest(
+            int version,
+            @NonNull String customerId
+    ) {
+        return version == loadRequestVersion
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(
+                sessionManager.getUserId()
+        );
+    }
+
+    @Nullable
+    private Date parseIsoDate(
+            @Nullable String value
+    ) {
+        if (isBlank(value)) {
             return null;
         }
 
-        String normalized = value.trim();
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX"
+        };
 
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+        for (String pattern : patterns) {
+            SimpleDateFormat parser =
+                    new SimpleDateFormat(
+                            pattern,
+                            Locale.US
+                    );
+
+            parser.setTimeZone(
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            parser.setLenient(false);
+
+            ParsePosition position =
+                    new ParsePosition(0);
+
+            Date result = parser.parse(
+                    value,
+                    position
+            );
+
+            if (result != null
+                    && position.getIndex() == value.length()) {
+                return result;
+            }
+        }
+
+        return null;
     }
 
-    // ========================================
-    // 29. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
+    @NonNull
+    private String formatDate(
+            @Nullable Date date,
+            @NonNull String pattern
+    ) {
+        if (date == null) {
+            return "--";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAMESE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIMEZONE
+        );
+
+        return formatter.format(
+                date
+        );
+    }
+
+    @NonNull
+    private String getStatusDisplayName(
+            @Nullable String status
+    ) {
+        if (status == null) {
+            return "Chưa xác định";
+        }
+
+        switch (status.toUpperCase(Locale.ROOT)) {
+            case "PENDING":
+                return "Chờ xác nhận";
+
+            case "CONFIRMED":
+                return "Đã xác nhận";
+
+            case "IN_PROGRESS":
+                return "Đang thực hiện";
+
+            case "COMPLETED":
+                return "Đã hoàn thành";
+
+            case "CANCELLED":
+                return "Đã hủy";
+
+            default:
+                return status;
+        }
+    }
+
+    private int getBookingStatusColor(
+            @Nullable String status
+    ) {
+        if (status == null) {
+            return Color.parseColor("#756F69");
+        }
+
+        switch (status.toUpperCase(Locale.ROOT)) {
+            case "PENDING":
+                return Color.parseColor("#B26A00");
+
+            case "CONFIRMED":
+                return Color.parseColor("#2563EB");
+
+            case "IN_PROGRESS":
+                return Color.parseColor("#2563EB");
+
+            case "COMPLETED":
+                return Color.parseColor("#16A34A");
+
+            case "CANCELLED":
+                return Color.parseColor("#DC2626");
+
+            default:
+                return Color.parseColor("#756F69");
+        }
+    }
+
+    @NonNull
+    private String getHttpError(int code) {
+        if (code == 400) {
+            return "Thông tin yêu cầu không hợp lệ.";
+        }
+
+        if (code == 401) {
+            return "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.";
+        }
+
+        if (code == 403) {
+            return "Bạn không có quyền thao tác trên Booking này.";
+        }
+
+        if (code == 404) {
+            return "Không tìm thấy lịch hẹn thuộc tài khoản của bạn.";
+        }
+
+        if (code == 409) {
+            return "Lịch hẹn không còn đủ điều kiện hoặc đã qua giờ cho phép hủy.";
+        }
+
+        if (code == 429) {
+            return "Bạn gửi quá nhiều yêu cầu. Vui lòng thử lại sau.";
+        }
+
+        if (code >= 500) {
+            return "Máy chủ gặp sự cố. Vui lòng thử lại.";
+        }
+
+        return "Yêu cầu không thành công (HTTP "
+                + code
+                + ").";
+    }
+
+    @Nullable
+    private String normalizeValue(
+            @Nullable String value
+    ) {
+        return isBlank(value)
+                ? null
+                : value.trim();
+    }
+
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private boolean isValidUuid(
+            @Nullable String value
+    ) {
+        return value != null
+                && UUID_PATTERN.matcher(
+                value.trim()
+        ).matches();
+    }
+
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
+
+        openLogin();
+        return false;
+    }
 
     private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
+
+        isRedirectingToLogin = true;
+
+        dismissCancelConfirmation();
 
         Intent intent = new Intent(
-                CustomerBookingDetailActivity.this,
+                this,
                 LoginActivity.class
         );
 
-        // Xóa các Activity cũ khỏi Back Stack
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
 
         startActivity(intent);
-
         finish();
     }
 
-    // ========================================
-    // 30. GIẢI PHÓNG EXECUTOR
-    // ========================================
-
-    @Override
-    protected void onDestroy() {
-
-        // Không tiếp nhận thêm tác vụ mới
-        bookingExecutor.shutdown();
-
-        super.onDestroy();
+    private void showToast(
+            @NonNull String message
+    ) {
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_SHORT
+        ).show();
     }
 }
-
-
-

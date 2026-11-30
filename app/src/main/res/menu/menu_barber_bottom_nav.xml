@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/navBarberHome"
+        android:icon="@drawable/ic_barber_nav_home"
+        android:title="Trang chủ"
+        android:checkable="true" />
+
+    <item
+        android:id="@+id/navBarberBookings"
+        android:icon="@drawable/ic_barber_nav_booking"
+        android:title="Lịch hẹn"
+        android:checkable="true" />
+
+    <item
+        android:id="@+id/navBarberSchedule"
+        android:icon="@drawable/ic_barber_nav_schedule"
+        android:title="Lịch làm"
+        android:checkable="true" />
+
+    <item
+        android:id="@+id/navBarberNotifications"
+        android:icon="@drawable/ic_barber_nav_notification"
+        android:title="Thông báo"
+        android:checkable="true" />
+
+    <item
+        android:id="@+id/navBarberProfile"
+        android:icon="@drawable/ic_barber_nav_profile"
+        android:title="Hồ sơ"
+        android:checkable="true" />
+
+</menu>

@@ -6,12 +6,15 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -19,267 +22,215 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.repository.BookingRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
+import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.gson.annotations.SerializedName;
 
 import java.text.NumberFormat;
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-public class CustomerBookingSuccessActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.GET;
+import retrofit2.http.Path;
 
-    // ========================================
-    // 1. KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
+public class CustomerBookingSuccessActivity extends AppCompatActivity {
 
-    // Chỉ cần truyền mã Booking.
-    // Các thông tin còn lại đọc từ Repository.
-    public static final String EXTRA_BOOKING_CODE =
-            "extra_booking_code";
+    public static final String EXTRA_BOOKING_CODE = "extra_booking_code";
+    public static final String EXTRA_BOOKING_ID = EXTRA_BOOKING_CODE;
 
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
+
+    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+    private static final TimeZone VIETNAM_TIMEZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     private MaterialToolbar toolbarCustomerBookingSuccess;
-
     private TextView txtSuccessBookingCode;
     private TextView txtSuccessBookingStatus;
-
     private TextView txtSuccessBranchName;
     private TextView txtSuccessServiceName;
     private TextView txtSuccessBarberName;
-
     private TextView txtSuccessBookingDate;
     private TextView txtSuccessBookingTime;
     private TextView txtSuccessDuration;
-
     private TextView txtSuccessTotalPrice;
     private TextView txtSuccessNotice;
-
     private MaterialButton btnSuccessCopyCode;
     private MaterialButton btnSuccessBackHome;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
     private SessionManager sessionManager;
+    private BookingDetailResponse currentBooking;
+    private String currentBookingId;
+    private Call<ApiResponse<BookingDetailResponse>> bookingCall;
+    private boolean isLoading;
+    private boolean hasResumed;
+    private boolean isRedirectingToLogin;
+    private int loadRequestVersion;
 
-    // Booking được đọc từ Repository
-    private Booking currentBooking;
+    private interface BookingSuccessApi {
+        @GET("bookings/me/{id}")
+        Call<ApiResponse<BookingDetailResponse>> getMyBookingById(
+                @Path("id") String bookingId
+        );
+    }
 
-    // Mã Booking nhận từ STT 12
-    private String currentBookingCode;
+    private static final class BookingDetailResponse {
+        @SerializedName("id")
+        private String id;
 
-    // Dùng luồng riêng để đọc dữ liệu cục bộ
-    private final ExecutorService bookingExecutor =
-            Executors.newSingleThreadExecutor();
+        @SerializedName("customerId")
+        private String customerId;
 
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+        @SerializedName("branchId")
+        private String branchId;
+
+        @SerializedName("serviceId")
+        private String serviceId;
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("startAt")
+        private String startAt;
+
+        @SerializedName("endAt")
+        private String endAt;
+
+        @SerializedName("status")
+        private String status;
+
+        @SerializedName("finalPrice")
+        private long finalPrice;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Khởi tạo SessionManager
         sessionManager = new SessionManager(this);
 
-        // Kiểm tra Customer đã đăng nhập
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // Kích hoạt Edge-to-Edge
         EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_customer_booking_success);
 
-        // Sử dụng XML của STT 13
-        setContentView(
-                R.layout.activity_customer_booking_success
-        );
-
-        // Thiết lập giao diện
         setupWindowInsets();
         initViews();
         setupListeners();
 
-        // Nhận mã Booking
-        currentBookingCode = normalizeValue(
-                getIntent().getStringExtra(
-                        EXTRA_BOOKING_CODE
-                )
+        currentBookingId = normalizeValue(
+                getIntent().getStringExtra(EXTRA_BOOKING_CODE)
         );
 
-        // Kiểm tra mã Booking
-        if (currentBookingCode == null) {
-
-            showLoadError(
-                    "Không tìm thấy mã lịch hẹn."
-            );
-
+        if (!isValidUuid(currentBookingId)) {
+            showLoadError("Mã lịch hẹn không đúng định dạng UUID.");
             return;
         }
 
-        // Đọc Booking đã lưu
         loadBookingDetail();
     }
-
-    // ========================================
-    // 5. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()) {
+        if (isFinishing() || isRedirectingToLogin || !ensureCustomerSession()) {
             return;
         }
 
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (hasResumed && !isLoading && isValidUuid(currentBookingId)) {
+            loadBookingDetail();
         }
+
+        hasResumed = true;
     }
 
-    // ========================================
-    // 6. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+
+        if (bookingCall != null) {
+            bookingCall.cancel();
+        }
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
+        View root = findViewById(R.id.customerBookingSuccessRoot);
 
-        View root = findViewById(
-                R.id.customerBookingSuccessRoot
-        );
+        final int left = root.getPaddingLeft();
+        final int top = root.getPaddingTop();
+        final int right = root.getPaddingRight();
+        final int bottom = root.getPaddingBottom();
 
-        ViewCompat.setOnApplyWindowInsetsListener(
-                root,
-                (view, windowInsets) -> {
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+            );
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+            view.setPadding(
+                    left + insets.left,
+                    top + insets.top,
+                    right + insets.right,
+                    bottom + insets.bottom
+            );
 
-                    view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
-                    );
+            return windowInsets;
+        });
 
-                    return windowInsets;
-                }
-        );
+        ViewCompat.requestApplyInsets(root);
     }
-
-    // ========================================
-    // 7. ÁNH XẠ VIEW
-    // ========================================
 
     private void initViews() {
+        toolbarCustomerBookingSuccess = findViewById(R.id.toolbarCustomerBookingSuccess);
+        txtSuccessBookingCode = findViewById(R.id.txtSuccessBookingCode);
+        txtSuccessBookingStatus = findViewById(R.id.txtSuccessBookingStatus);
+        txtSuccessBranchName = findViewById(R.id.txtSuccessBranchName);
+        txtSuccessServiceName = findViewById(R.id.txtSuccessServiceName);
+        txtSuccessBarberName = findViewById(R.id.txtSuccessBarberName);
+        txtSuccessBookingDate = findViewById(R.id.txtSuccessBookingDate);
+        txtSuccessBookingTime = findViewById(R.id.txtSuccessBookingTime);
+        txtSuccessDuration = findViewById(R.id.txtSuccessDuration);
+        txtSuccessTotalPrice = findViewById(R.id.txtSuccessTotalPrice);
+        txtSuccessNotice = findViewById(R.id.txtSuccessNotice);
+        btnSuccessCopyCode = findViewById(R.id.btnSuccessCopyCode);
+        btnSuccessBackHome = findViewById(R.id.btnSuccessBackHome);
 
-        // Toolbar
-        toolbarCustomerBookingSuccess = findViewById(
-                R.id.toolbarCustomerBookingSuccess
-        );
-
-        // Mã Booking và trạng thái
-        txtSuccessBookingCode = findViewById(
-                R.id.txtSuccessBookingCode
-        );
-
-        txtSuccessBookingStatus = findViewById(
-                R.id.txtSuccessBookingStatus
-        );
-
-        // Chi nhánh
-        txtSuccessBranchName = findViewById(
-                R.id.txtSuccessBranchName
-        );
-
-        // Dịch vụ
-        txtSuccessServiceName = findViewById(
-                R.id.txtSuccessServiceName
-        );
-
-        // Barber
-        txtSuccessBarberName = findViewById(
-                R.id.txtSuccessBarberName
-        );
-
-        // Ngày và giờ
-        txtSuccessBookingDate = findViewById(
-                R.id.txtSuccessBookingDate
-        );
-
-        txtSuccessBookingTime = findViewById(
-                R.id.txtSuccessBookingTime
-        );
-
-        // Thời lượng
-        txtSuccessDuration = findViewById(
-                R.id.txtSuccessDuration
-        );
-
-        // Tổng tiền
-        txtSuccessTotalPrice = findViewById(
-                R.id.txtSuccessTotalPrice
-        );
-
-        // Thông báo
-        txtSuccessNotice = findViewById(
-                R.id.txtSuccessNotice
-        );
-
-        // Nút sao chép mã
-        btnSuccessCopyCode = findViewById(
-                R.id.btnSuccessCopyCode
-        );
-
-        // Nút về trang chủ
-        btnSuccessBackHome = findViewById(
-                R.id.btnSuccessBackHome
-        );
+        txtSuccessBookingCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
     }
 
-    // ========================================
-    // 8. THIẾT LẬP SỰ KIỆN
-    // ========================================
-
     private void setupListeners() {
-
-        // Toolbar quay về trang chủ,
-        // không quay lại màn hình xác nhận.
-        toolbarCustomerBookingSuccess
-                .setNavigationOnClickListener(
-                        v -> openCustomerHome()
-                );
-
-        // Sao chép mã Booking
-        btnSuccessCopyCode.setOnClickListener(
-                v -> copyBookingCode()
-        );
-
-        // Nút về trang chủ
-        btnSuccessBackHome.setOnClickListener(
+        toolbarCustomerBookingSuccess.setNavigationOnClickListener(
                 v -> openCustomerHome()
         );
 
-        // Xử lý nút Back của hệ thống Android
+        btnSuccessCopyCode.setOnClickListener(v -> copyBookingCode());
+        btnSuccessBackHome.setOnClickListener(v -> openCustomerHome());
+
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
-
                     @Override
                     public void handleOnBackPressed() {
                         openCustomerHome();
@@ -288,430 +239,415 @@ public class CustomerBookingSuccessActivity
         );
     }
 
-    // ========================================
-    // 9. ĐỌC THÔNG TIN BOOKING
-    // ========================================
-
     private void loadBookingDetail() {
+        if (!ensureCustomerSession() || !isValidUuid(currentBookingId)) {
+            return;
+        }
 
-        // Tạm khóa sao chép khi chưa tải xong
-        btnSuccessCopyCode.setEnabled(false);
+        final String userId = sessionManager.getUserId();
+        final int version = ++loadRequestVersion;
 
-        txtSuccessNotice.setText(
-                "Đang kiểm tra lịch hẹn đã lưu..."
-        );
+        if (bookingCall != null) {
+            bookingCall.cancel();
+        }
 
-        // Dùng Application Context để đọc dữ liệu
-        final Context appContext =
-                getApplicationContext();
+        currentBooking = null;
+        isLoading = true;
+        showLoading();
 
-        final String bookingCode =
-                currentBookingCode;
+        try {
+            BookingSuccessApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(BookingSuccessApi.class);
 
-        // ========================================
-        // 9.1. ĐỌC TRÊN LUỒNG RIÊNG
-        // ========================================
+            bookingCall = api.getMyBookingById(currentBookingId);
 
-        bookingExecutor.execute(() -> {
+            bookingCall.enqueue(new Callback<ApiResponse<BookingDetailResponse>>() {
+                @Override
+                public void onResponse(
+                        @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                        @NonNull Response<ApiResponse<BookingDetailResponse>> response
+                ) {
+                    if (!isCurrentRequest(version, userId)) {
+                        return;
+                    }
 
-            Booking loadedBooking = null;
+                    ApiResponse<BookingDetailResponse> body = response.body();
 
-            String errorMessage = null;
+                    if (!response.isSuccessful()) {
+                        showLoadError(getHttpError(response.code()));
+                        return;
+                    }
 
-            try {
+                    if (body == null || !body.isSuccess()
+                            || !isValidBooking(body.getData(), userId)) {
+                        showLoadError("Thông tin lịch hẹn trả về từ Backend không hợp lệ.");
+                        return;
+                    }
 
-                loadedBooking = BookingRepository.findByCode(
-                        appContext,
-                        bookingCode
-                );
-
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể đọc dữ liệu lịch hẹn.";
-            }
-
-            final Booking resultBooking =
-                    loadedBooking;
-
-            final String resultError =
-                    errorMessage;
-
-            // ========================================
-            // 9.2. CẬP NHẬT GIAO DIỆN
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
+                    currentBooking = body.getData();
+                    isLoading = false;
+                    displayBookingInfo();
+                    loadNames(version, userId);
                 }
 
-                // Kiểm tra phiên đăng nhập
-                if (!sessionManager.isCustomer()) {
-                    openLogin();
-                    return;
+                @Override
+                public void onFailure(
+                        @NonNull Call<ApiResponse<BookingDetailResponse>> call,
+                        @NonNull Throwable throwable
+                ) {
+                    if (isCurrentRequest(version, userId) && !call.isCanceled()) {
+                        showLoadError("Không thể kết nối để tải lịch hẹn từ Backend.");
+                    }
                 }
-
-                // Xử lý lỗi đọc dữ liệu
-                if (resultError != null) {
-                    showLoadError(resultError);
-                    return;
-                }
-
-                // Không tìm thấy Booking
-                if (resultBooking == null) {
-
-                    showLoadError(
-                            "Không tìm thấy lịch hẹn đã lưu."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 9.3. KIỂM TRA QUYỀN CUSTOMER
-                // ========================================
-
-                String customerId = normalizeValue(
-                        sessionManager.getUserId()
-                );
-
-                if (customerId == null
-                        || !customerId.equals(
-                        resultBooking.getCustomerId()
-                )) {
-
-                    showLoadError(
-                            "Bạn không có quyền xem lịch hẹn này."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 9.4. HIỂN THỊ BOOKING
-                // ========================================
-
-                currentBooking = resultBooking;
-
-                displayBookingInfo();
             });
-        });
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, userId)) {
+                showLoadError("Không thể khởi tạo yêu cầu lấy chi tiết lịch hẹn.");
+            }
+        }
     }
 
-    // ========================================
-    // 10. HIỂN THỊ THÔNG TIN BOOKING
-    // ========================================
+    private boolean isValidBooking(
+            @Nullable BookingDetailResponse booking,
+            @NonNull String userId
+    ) {
+        if (booking == null
+                || !currentBookingId.equalsIgnoreCase(booking.id)
+                || !userId.equalsIgnoreCase(booking.customerId)
+                || !isValidUuid(booking.branchId)
+                || !isValidUuid(booking.serviceId)
+                || !isValidUuid(booking.barberId)
+                || isBlank(booking.status)
+                || booking.finalPrice < 0) {
+            return false;
+        }
+
+        Date start = parseIsoDate(booking.startAt);
+        Date end = parseIsoDate(booking.endAt);
+
+        return start != null && end != null && end.after(start);
+    }
+
+    private void showLoading() {
+        txtSuccessBookingCode.setText("Đang tải...");
+        txtSuccessBookingStatus.setText("Đang xác minh...");
+        txtSuccessBranchName.setText("Đang tải...");
+        txtSuccessServiceName.setText("Đang tải...");
+        txtSuccessBarberName.setText("Đang tải...");
+        txtSuccessBookingDate.setText("--");
+        txtSuccessBookingTime.setText("--:--");
+        txtSuccessDuration.setText("-- phút");
+        txtSuccessTotalPrice.setText("-- đ");
+        txtSuccessNotice.setText("Đang xác minh lịch hẹn trong PostgreSQL...");
+        txtSuccessNotice.setClickable(false);
+        txtSuccessNotice.setOnClickListener(null);
+        btnSuccessCopyCode.setEnabled(false);
+    }
 
     private void displayBookingInfo() {
-
         if (currentBooking == null) {
             return;
         }
 
-        // ========================================
-        // 10.1. MÃ LỊCH HẸN
-        // ========================================
+        Date start = parseIsoDate(currentBooking.startAt);
+        Date end = parseIsoDate(currentBooking.endAt);
 
-        txtSuccessBookingCode.setText(
-                currentBooking.getBookingCode()
-        );
+        txtSuccessBookingCode.setText(currentBooking.id);
+        txtSuccessBookingStatus.setText(getStatusDisplayName(currentBooking.status));
+        txtSuccessBranchName.setText("Đang tải tên chi nhánh...");
+        txtSuccessServiceName.setText("Đang tải tên dịch vụ...");
+        txtSuccessBarberName.setText("Đang tải tên Barber...");
+        txtSuccessBookingDate.setText(formatDate(start, "EEEE, dd/MM/yyyy"));
+        txtSuccessBookingTime.setText(formatDate(start, "HH:mm"));
 
-        // ========================================
-        // 10.2. TRẠNG THÁI
-        // ========================================
-
-        txtSuccessBookingStatus.setText(
-                currentBooking.getStatusDisplayName()
-        );
-
-        // ========================================
-        // 10.3. CHI NHÁNH
-        // ========================================
-
-        txtSuccessBranchName.setText(
-                currentBooking.getBranchName()
-        );
-
-        // ========================================
-        // 10.4. DỊCH VỤ
-        // ========================================
-
-        txtSuccessServiceName.setText(
-                currentBooking.getServiceName()
-        );
-
-        // ========================================
-        // 10.5. BARBER
-        // ========================================
-
-        txtSuccessBarberName.setText(
-                currentBooking.getBarberName()
-        );
-
-        // ========================================
-        // 10.6. NGÀY HẸN
-        // ========================================
-
-        txtSuccessBookingDate.setText(
-                formatBookingDate(
-                        currentBooking.getBookingDate()
-                )
-        );
-
-        // ========================================
-        // 10.7. GIỜ HẸN
-        // ========================================
-
-        txtSuccessBookingTime.setText(
-                currentBooking.getBookingTime()
-        );
-
-        // ========================================
-        // 10.8. THỜI LƯỢNG
-        // ========================================
-
-        txtSuccessDuration.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d phút",
-                        currentBooking.getDurationMinutes()
-                )
-        );
-
-        // ========================================
-        // 10.9. TỔNG TIỀN
-        // ========================================
-
-        NumberFormat formatter =
-                NumberFormat.getNumberInstance(
-                        new Locale("vi", "VN")
-                );
-
-        String priceText = formatter.format(
-                currentBooking.getTotalPrice()
-        ) + " đ";
+        if (start != null && end != null) {
+            long minutes = (end.getTime() - start.getTime()) / 60000L;
+            txtSuccessDuration.setText(minutes > 0 ? minutes + " phút" : "-- phút");
+        }
 
         txtSuccessTotalPrice.setText(
-                priceText
+                NumberFormat.getNumberInstance(VIETNAMESE)
+                        .format(currentBooking.finalPrice) + " đ"
         );
-
-        // ========================================
-        // 10.10. THÔNG BÁO TRẠNG THÁI
-        // ========================================
 
         txtSuccessNotice.setText(
-                "Lịch hẹn đã được lưu trên thiết bị "
-                        + "để phục vụ kiểm thử.\n"
-                        + "Trạng thái hiện tại: "
-                        + currentBooking.getStatusDisplayName()
-                        + ".\n"
-                        + "Chưa đồng bộ với hệ thống Backend."
+                "Lịch hẹn đã được xác minh từ Backend. Trạng thái hiện tại: "
+                        + getStatusDisplayName(currentBooking.status)
+                        + ". Bạn có thể sao chép mã UUID để tra cứu lịch hẹn."
         );
 
-        // Cho phép sao chép mã
         btnSuccessCopyCode.setEnabled(true);
     }
 
-    // ========================================
-    // 11. ĐỊNH DẠNG NGÀY HẸN
-    // ========================================
-
-    private String formatBookingDate(String dateText) {
-
-        if (dateText == null) {
-            return "--";
-        }
-
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
-
-        parser.setLenient(false);
-
-        try {
-
-            Date date = parser.parse(dateText);
-
-            if (date == null) {
-                return dateText;
-            }
-
-            SimpleDateFormat formatter =
-                    new SimpleDateFormat(
-                            "EEEE, dd/MM/yyyy",
-                            new Locale("vi", "VN")
-                    );
-
-            return formatter.format(date);
-
-        } catch (ParseException e) {
-
-            // Nếu dữ liệu cũ có định dạng khác,
-            // hiển thị nguyên giá trị ban đầu.
-            return dateText;
-        }
-    }
-
-    // ========================================
-    // 12. SAO CHÉP MÃ LỊCH HẸN
-    // ========================================
-
-    private void copyBookingCode() {
-
+    private void loadNames(int version, @NonNull String userId) {
         if (currentBooking == null) {
-
-            Toast.makeText(
-                    this,
-                    "Chưa có mã lịch hẹn để sao chép.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
             return;
         }
 
-        // Lấy ClipboardManager
-        ClipboardManager clipboard =
-                (ClipboardManager) getSystemService(
-                        Context.CLIPBOARD_SERVICE
-                );
+        final String branchId = currentBooking.branchId;
+        final String serviceId = currentBooking.serviceId;
+        final String barberId = currentBooking.barberId;
 
-        if (clipboard == null) {
+        BranchRepository.getPublicBranchById(
+                branchId,
+                new BranchRepository.PublicBranchCallback() {
+                    @Override
+                    public void onSuccess(@NonNull BranchResponse branch) {
+                        if (isCurrentRequest(version, userId)
+                                && branchId.equalsIgnoreCase(branch.getId())) {
+                            txtSuccessBranchName.setText(
+                                    isBlank(branch.getName())
+                                            ? "Chi nhánh (" + branchId + ")"
+                                            : branch.getName()
+                            );
+                        }
+                    }
 
-            Toast.makeText(
-                    this,
-                    "Không thể truy cập bộ nhớ tạm.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // Tạo dữ liệu sao chép
-        ClipData clip = ClipData.newPlainText(
-                "Mã lịch hẹn",
-                currentBooking.getBookingCode()
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            txtSuccessBranchName.setText("Chi nhánh (" + branchId + ")");
+                        }
+                    }
+                }
         );
 
-        // Sao chép vào Clipboard
-        clipboard.setPrimaryClip(clip);
+        ServiceRepository.getPublicServiceById(
+                serviceId,
+                new ServiceRepository.PublicServiceCallback() {
+                    @Override
+                    public void onSuccess(@NonNull ServiceResponse service) {
+                        if (isCurrentRequest(version, userId)
+                                && serviceId.equalsIgnoreCase(service.getId())) {
+                            txtSuccessServiceName.setText(
+                                    isBlank(service.getName())
+                                            ? "Dịch vụ (" + serviceId + ")"
+                                            : service.getName()
+                            );
+                        }
+                    }
 
-        Toast.makeText(
-                this,
-                "Đã sao chép mã lịch hẹn.",
-                Toast.LENGTH_SHORT
-        ).show();
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            txtSuccessServiceName.setText("Dịch vụ (" + serviceId + ")");
+                        }
+                    }
+                }
+        );
+
+        BarberRepository.getPublicBarberById(
+                barberId,
+                new BarberRepository.PublicBarberCallback() {
+                    @Override
+                    public void onSuccess(@NonNull BarberResponse barber) {
+                        if (isCurrentRequest(version, userId)
+                                && barberId.equalsIgnoreCase(barber.getId())) {
+                            txtSuccessBarberName.setText(
+                                    isBlank(barber.getName())
+                                            ? "Barber (" + barberId + ")"
+                                            : barber.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isCurrentRequest(version, userId)) {
+                            txtSuccessBarberName.setText("Barber (" + barberId + ")");
+                        }
+                    }
+                }
+        );
     }
 
-    // ========================================
-    // 13. ĐIỀU HƯỚNG VỀ TRANG CHỦ
-    // ========================================
+    private void showLoadError(@NonNull String message) {
+        isLoading = false;
+        currentBooking = null;
+        txtSuccessBookingCode.setText("--");
+        txtSuccessBookingStatus.setText("Chưa thể xác minh lịch hẹn");
+        txtSuccessBranchName.setText("--");
+        txtSuccessServiceName.setText("--");
+        txtSuccessBarberName.setText("--");
+        txtSuccessBookingDate.setText("--");
+        txtSuccessBookingTime.setText("--:--");
+        txtSuccessDuration.setText("-- phút");
+        txtSuccessTotalPrice.setText("-- đ");
+        btnSuccessCopyCode.setEnabled(false);
+        txtSuccessNotice.setText(message + "\nChạm để thử tải lại.");
+        txtSuccessNotice.setClickable(true);
+        txtSuccessNotice.setOnClickListener(
+                v -> {
+                    if (!isLoading && isValidUuid(currentBookingId)) {
+                        loadBookingDetail();
+                    }
+                }
+        );
+    }
+
+    private void copyBookingCode() {
+        if (currentBooking == null || !ensureCustomerSession()) {
+            Toast.makeText(this, "Chưa có mã lịch hẹn để sao chép.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(
+                Context.CLIPBOARD_SERVICE
+        );
+
+        if (clipboard == null) {
+            Toast.makeText(this, "Không thể truy cập bộ nhớ tạm.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        clipboard.setPrimaryClip(
+                ClipData.newPlainText("Mã lịch hẹn", currentBooking.id)
+        );
+
+        Toast.makeText(this, "Đã sao chép mã lịch hẹn.", Toast.LENGTH_SHORT).show();
+    }
 
     private void openCustomerHome() {
-
-        // Mở lại Activity khởi chạy ứng dụng.
-        // Màn hình khởi chạy sẽ điều hướng Customer
-        // theo Session hiện tại.
-        //
-        // Cách này không phụ thuộc vào tên cụ thể
-        // của CustomerHomeActivity.
-
-        Intent launchIntent =
-                getPackageManager().getLaunchIntentForPackage(
-                        getPackageName()
-                );
+        Intent launchIntent = getPackageManager().getLaunchIntentForPackage(
+                getPackageName()
+        );
 
         if (launchIntent != null) {
-
-            // Xóa luồng Booking cũ khỏi Back Stack
             launchIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
             );
-
             startActivity(launchIntent);
             finish();
-
         } else {
-
-            // Trường hợp ứng dụng không tìm thấy
-            // Activity khởi chạy.
             finishAffinity();
         }
     }
 
-    // ========================================
-    // 14. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
-
     private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
 
-        Intent intent = new Intent(
-                CustomerBookingSuccessActivity.this,
-                LoginActivity.class
-        );
-
+        isRedirectingToLogin = true;
+        Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
-
         startActivity(intent);
         finish();
     }
 
-    // ========================================
-    // 15. CHUẨN HÓA CHUỖI
-    // ========================================
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
+        openLogin();
+        return false;
+    }
 
-    private String normalizeValue(String value) {
+    private boolean isCurrentRequest(int version, @NonNull String userId) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && version == loadRequestVersion
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && userId.equals(sessionManager.getUserId());
+    }
 
-        if (value == null) {
+    @NonNull
+    private String getStatusDisplayName(@Nullable String status) {
+        if (status == null) {
+            return "Chưa xác định";
+        }
+
+        switch (status.toUpperCase(Locale.ROOT)) {
+            case "PENDING":
+                return "Chờ xác nhận";
+            case "CONFIRMED":
+                return "Đã xác nhận";
+            case "IN_PROGRESS":
+                return "Đang thực hiện";
+            case "COMPLETED":
+                return "Hoàn thành";
+            case "CANCELLED":
+                return "Đã hủy";
+            default:
+                return status;
+        }
+    }
+
+    @Nullable
+    private Date parseIsoDate(@Nullable String value) {
+        if (isBlank(value)) {
             return null;
         }
 
-        String normalized = value.trim();
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX"
+        };
 
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+        for (String pattern : patterns) {
+            SimpleDateFormat parser = new SimpleDateFormat(pattern, Locale.US);
+            parser.setTimeZone(TimeZone.getTimeZone("UTC"));
+            parser.setLenient(false);
+            ParsePosition position = new ParsePosition(0);
+            Date parsed = parser.parse(value, position);
+
+            if (parsed != null && position.getIndex() == value.length()) {
+                return parsed;
+            }
+        }
+
+        return null;
     }
 
-    // ========================================
-    // 16. HIỂN THỊ LỖI ĐỌC BOOKING
-    // ========================================
+    @NonNull
+    private String formatDate(@Nullable Date date, @NonNull String pattern) {
+        if (date == null) {
+            return "--";
+        }
 
-    private void showLoadError(String message) {
-
-        txtSuccessBookingCode.setText("--");
-
-        txtSuccessBookingStatus.setText(
-                "Không thể xác minh lịch hẹn"
-        );
-
-        txtSuccessNotice.setText(message);
-
-        btnSuccessCopyCode.setEnabled(false);
-
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_LONG
-        ).show();
+        SimpleDateFormat formatter = new SimpleDateFormat(pattern, VIETNAMESE);
+        formatter.setTimeZone(VIETNAM_TIMEZONE);
+        return formatter.format(date);
     }
 
-    // ========================================
-    // 17. GIẢI PHÓNG EXECUTOR
-    // ========================================
+    @NonNull
+    private String getHttpError(int code) {
+        if (code == 400) {
+            return "Mã lịch hẹn không hợp lệ.";
+        }
+        if (code == 401) {
+            return "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.";
+        }
+        if (code == 403) {
+            return "Bạn không có quyền xem lịch hẹn này.";
+        }
+        if (code == 404) {
+            return "Không tìm thấy lịch hẹn thuộc tài khoản của bạn.";
+        }
+        if (code >= 500) {
+            return "Máy chủ gặp sự cố khi tải lịch hẹn.";
+        }
+        return "Không thể tải lịch hẹn (HTTP " + code + ").";
+    }
 
-    @Override
-    protected void onDestroy() {
+    private boolean isValidUuid(@Nullable String value) {
+        return value != null && UUID_PATTERN.matcher(value.trim()).matches();
+    }
 
-        bookingExecutor.shutdown();
+    private boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
+    }
 
-        super.onDestroy();
+    @Nullable
+    private String normalizeValue(@Nullable String value) {
+        return isBlank(value) ? null : value.trim();
     }
 }

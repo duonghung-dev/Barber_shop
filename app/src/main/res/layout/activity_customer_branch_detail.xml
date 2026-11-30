@@ -172,17 +172,6 @@
                 app:strokeColor="@color/primary"
                 app:cornerRadius="12dp" />
 
-            <!-- Ghi chú dữ liệu mẫu -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="16dp"
-                android:gravity="center"
-                android:text="Thông tin hiện tại là dữ liệu minh họa."
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-
         </LinearLayout>
 
     </ScrollView>

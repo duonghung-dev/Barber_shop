@@ -1,12 +1,10 @@
 
 package com.example.barber_shop.ui.customer.booking;
 
-import android.app.DatePickerDialog;
-import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -15,293 +13,357 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.repository.BookingRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
+import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
-
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.annotations.SerializedName;
 
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-public class CustomerRescheduleBookingActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.Body;
+import retrofit2.http.GET;
+import retrofit2.http.PATCH;
+import retrofit2.http.Path;
 
-    // ========================================
-    // 1. KEY NHẬN DỮ LIỆU TỪ INTENT
-    // ========================================
+public class CustomerRescheduleBookingActivity extends AppCompatActivity {
 
-    public static final String EXTRA_BOOKING_CODE =
-            "extra_booking_code";
+    public static final String EXTRA_BOOKING_CODE = "extra_booking_code";
+    public static final String EXTRA_RESCHEDULE_REQUEST_ID = "extra_reschedule_request_id";
 
-    // ========================================
-    // 2. KEY LƯU LỰA CHỌN KHI XOAY MÀN HÌNH
-    // ========================================
+    private static final String STATE_UNCERTAIN = "reschedule_uncertain";
+    private static final String STATE_DECISION = "reschedule_pending_decision";
+    private static final String STATE_REQUEST_ID = "reschedule_pending_request_id";
 
-    private static final String STATE_NEW_DATE =
-            "state_reschedule_new_date";
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
 
-    private static final String STATE_NEW_TIME =
-            "state_reschedule_new_time";
+    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+    private static final TimeZone VIETNAM_TIMEZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
-    // ========================================
-    // 3. KHAI BÁO CÁC VIEW
-    // ========================================
-
-    // Toolbar
     private MaterialToolbar toolbarCustomerRescheduleBooking;
-
-    // Nội dung
     private ScrollView scrollCustomerRescheduleBooking;
-
-    // Thông tin Booking
     private TextView txtRescheduleBookingCode;
     private TextView txtRescheduleBookingStatus;
     private TextView txtRescheduleBranchName;
     private TextView txtRescheduleServiceName;
     private TextView txtRescheduleBarberName;
     private TextView txtRescheduleDuration;
-
-    // Thời gian đã đặt
     private TextView txtRescheduleCurrentDate;
     private TextView txtRescheduleCurrentTime;
-
-    // Chọn ngày mới
     private TextView txtRescheduleSelectedDate;
-    private MaterialButton btnRescheduleSelectDate;
-
-    // Chọn giờ mới
     private TextView txtRescheduleTimeHint;
-    private ChipGroup chipGroupRescheduleTimeSlots;
     private TextView txtRescheduleSelectedTime;
-
-    // Thông báo
     private TextView txtRescheduleNotice;
     private TextView txtRescheduleConfirmationStatus;
-
-    // Loading
-    private ProgressBar progressCustomerRescheduleBooking;
-
-    // Lỗi
-    private LinearLayout layoutCustomerRescheduleError;
     private TextView txtCustomerRescheduleError;
-
-    // Xác nhận
+    private MaterialButton btnRescheduleSelectDate;
     private MaterialButton btnConfirmReschedule;
-
-    // ========================================
-    // 4. KHAI BÁO DỮ LIỆU
-    // ========================================
+    private MaterialButton btnRejectReschedule;
+    private ChipGroup chipGroupRescheduleTimeSlots;
+    private ProgressBar progressCustomerRescheduleBooking;
+    private LinearLayout layoutCustomerRescheduleError;
 
     private SessionManager sessionManager;
+    private String bookingIdFromIntent;
+    private String requestIdFromIntent;
+    private RescheduleRequest currentRequest;
+    private BookingResponse currentBooking;
 
-    // Mã Booking được truyền từ màn hình chi tiết
-    private String currentBookingCode;
+    private Call<ApiResponse<List<RescheduleRequest>>> requestListCall;
+    private Call<ApiResponse<BookingResponse>> bookingCall;
+    private Call<ApiResponse<DecisionResponse>> decisionCall;
 
-    // Booking hiện tại
-    private Booking currentBooking;
+    private int loadVersion;
+    private int decisionVersion;
 
-    // Ngày mới: yyyy-MM-dd
-    private String selectedNewDate;
+    private boolean isLoading;
+    private boolean isSubmitting;
+    private boolean isRedirectingToLogin;
+    private boolean resultUncertain;
 
-    // Giờ mới: HH:mm
-    private String selectedNewTime;
+    private String uncertainDecision;
+    private String uncertainRequestId;
 
-    // Kiểm tra trạng thái lưu
-    private boolean isSubmitting = false;
+    private interface RescheduleApi {
 
-    // Đánh dấu khi đang tạo lại các Chip
-    private boolean isBuildingTimeSlots = false;
+        @GET("reschedules/me")
+        Call<ApiResponse<List<RescheduleRequest>>> getMyRequests();
 
-    // Mỗi Chip ID tương ứng một giá trị giờ
-    private final Map<Integer, String> timeSlotMap =
-            new HashMap<>();
+        @GET("bookings/me/{id}")
+        Call<ApiResponse<BookingResponse>> getMyBooking(
+                @Path("id") String id
+        );
 
-    // Luồng xử lý Repository
-    private final ExecutorService bookingExecutor =
-            Executors.newSingleThreadExecutor();
+        @PATCH("reschedules/me/{requestId}/decision")
+        Call<ApiResponse<DecisionResponse>> decide(
+                @Path("requestId") String requestId,
+                @Body DecisionPayload body
+        );
+    }
 
-    // Phân biệt các lần tải Booking
-    private int loadRequestVersion = 0;
+    private static final class RescheduleRequest {
 
-    // ========================================
-    // 5. KHỞI TẠO ACTIVITY
-    // ========================================
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("bookingId")
+        private String bookingId;
+
+        @SerializedName("customerId")
+        private String customerId;
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("originalStartAt")
+        private String originalStartAt;
+
+        @SerializedName("originalEndAt")
+        private String originalEndAt;
+
+        @SerializedName("proposedStartAt")
+        private String proposedStartAt;
+
+        @SerializedName("proposedEndAt")
+        private String proposedEndAt;
+
+        @SerializedName("reason")
+        private String reason;
+
+        @SerializedName("status")
+        private String status;
+
+        @SerializedName("createdAt")
+        private String createdAt;
+    }
+
+    private static final class BookingResponse {
+
+        @SerializedName("id")
+        private String id;
+
+        @SerializedName("customerId")
+        private String customerId;
+
+        @SerializedName("branchId")
+        private String branchId;
+
+        @SerializedName("serviceId")
+        private String serviceId;
+
+        @SerializedName("barberId")
+        private String barberId;
+
+        @SerializedName("status")
+        private String status;
+
+        @SerializedName("startAt")
+        private String startAt;
+
+        @SerializedName("endAt")
+        private String endAt;
+    }
+
+    private static final class DecisionPayload {
+
+        private final String decision;
+
+        private DecisionPayload(String decision) {
+            this.decision = decision;
+        }
+    }
+
+    private static final class DecisionResponse {
+
+        @SerializedName("request")
+        private RescheduleRequest request;
+
+        @SerializedName("booking")
+        private BookingResponse booking;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // 5.1. Khởi tạo Session
         sessionManager = new SessionManager(this);
 
-        if (!sessionManager.isCustomer()) {
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // 5.2. Edge-to-Edge
         EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_customer_reschedule_booking);
 
-        // 5.3. Giao diện
-        setContentView(
-                R.layout.activity_customer_reschedule_booking
-        );
-
-        // 5.4. Thiết lập View
         setupWindowInsets();
         initViews();
+        prepareDecisionLayout();
         setupListeners();
-        setupBackNavigation();
 
-        // 5.5. Nhận mã Booking
-        currentBookingCode = normalizeValue(
-                getIntent().getStringExtra(
-                        EXTRA_BOOKING_CODE
-                )
+        bookingIdFromIntent = normalize(
+                getIntent().getStringExtra(EXTRA_BOOKING_CODE)
         );
 
-        // 5.6. Khôi phục lựa chọn ngày giờ
+        requestIdFromIntent = normalize(
+                getIntent().getStringExtra(EXTRA_RESCHEDULE_REQUEST_ID)
+        );
+
         if (savedInstanceState != null) {
-
-            selectedNewDate = normalizeValue(
-                    savedInstanceState.getString(
-                            STATE_NEW_DATE
-                    )
+            resultUncertain = savedInstanceState.getBoolean(
+                    STATE_UNCERTAIN,
+                    false
             );
 
-            selectedNewTime = normalizeValue(
-                    savedInstanceState.getString(
-                            STATE_NEW_TIME
-                    )
+            uncertainDecision = savedInstanceState.getString(
+                    STATE_DECISION
             );
-        }
 
-        // 5.7. Kiểm tra mã Booking
-        if (currentBookingCode == null) {
-
-            showLoadError(
-                    "Không tìm thấy mã lịch hẹn."
+            uncertainRequestId = savedInstanceState.getString(
+                    STATE_REQUEST_ID
             );
         }
 
-        // Booking sẽ được tải trong onResume()
+        if ((!isValidUuid(bookingIdFromIntent)
+                && !isValidUuid(requestIdFromIntent))
+                || (bookingIdFromIntent != null
+                && !isValidUuid(bookingIdFromIntent))
+                || (requestIdFromIntent != null
+                && !isValidUuid(requestIdFromIntent))) {
+
+            showError(
+                    "Không có mã Booking hoặc mã đề xuất đổi lịch hợp lệ."
+            );
+        }
     }
-
-    // ========================================
-    // 6. TẢI LẠI BOOKING KHI QUAY VỀ
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()) {
+        if (isFinishing()
+                || isRedirectingToLogin
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // 6.1. Kiểm tra Session
-        if (!sessionManager.isCustomer()) {
-            openLogin();
-            return;
-        }
+        if (!isSubmitting
+                && (isValidUuid(bookingIdFromIntent)
+                || isValidUuid(requestIdFromIntent))) {
 
-        // 6.2. Không tải lại khi đang lưu
-        if (isSubmitting) {
-            return;
-        }
-
-        // 6.3. Đọc lại Booking
-        if (currentBookingCode != null) {
-            loadBookingDetail();
+            loadReschedule();
         }
     }
-
-    // ========================================
-    // 7. LƯU LỰA CHỌN KHI XOAY MÀN HÌNH
-    // ========================================
 
     @Override
-    protected void onSaveInstanceState(Bundle outState) {
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
 
-        outState.putString(
-                STATE_NEW_DATE,
-                selectedNewDate
+        outState.putBoolean(
+                STATE_UNCERTAIN,
+                resultUncertain || isSubmitting
         );
 
         outState.putString(
-                STATE_NEW_TIME,
-                selectedNewTime
+                STATE_DECISION,
+                uncertainDecision
+        );
+
+        outState.putString(
+                STATE_REQUEST_ID,
+                uncertainRequestId
         );
     }
 
-    // ========================================
-    // 8. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadVersion++;
+        decisionVersion++;
+
+        if (requestListCall != null) {
+            requestListCall.cancel();
+        }
+
+        if (bookingCall != null) {
+            bookingCall.cancel();
+        }
+
+        if (decisionCall != null) {
+            decisionCall.cancel();
+        }
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
-
         View root = findViewById(
                 R.id.customerRescheduleBookingRoot
         );
 
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
-                (view, windowInsets) -> {
-
-                    Insets insets = windowInsets.getInsets(
+                (view, insets) -> {
+                    Insets bars = insets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
 
                     view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
+                            left + bars.left,
+                            top + bars.top,
+                            right + bars.right,
+                            bottom + bars.bottom
                     );
 
-                    return windowInsets;
+                    return insets;
                 }
         );
+
+        ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 9. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
-        // Toolbar
         toolbarCustomerRescheduleBooking = findViewById(
                 R.id.toolbarCustomerRescheduleBooking
         );
 
-        // ScrollView
         scrollCustomerRescheduleBooking = findViewById(
                 R.id.scrollCustomerRescheduleBooking
         );
 
-        // Thông tin Booking
         txtRescheduleBookingCode = findViewById(
                 R.id.txtRescheduleBookingCode
         );
@@ -326,7 +388,6 @@ public class CustomerRescheduleBookingActivity
                 R.id.txtRescheduleDuration
         );
 
-        // Ngày giờ hiện tại
         txtRescheduleCurrentDate = findViewById(
                 R.id.txtRescheduleCurrentDate
         );
@@ -335,29 +396,18 @@ public class CustomerRescheduleBookingActivity
                 R.id.txtRescheduleCurrentTime
         );
 
-        // Chọn ngày mới
         txtRescheduleSelectedDate = findViewById(
                 R.id.txtRescheduleSelectedDate
         );
 
-        btnRescheduleSelectDate = findViewById(
-                R.id.btnRescheduleSelectDate
-        );
-
-        // Chọn giờ mới
         txtRescheduleTimeHint = findViewById(
                 R.id.txtRescheduleTimeHint
-        );
-
-        chipGroupRescheduleTimeSlots = findViewById(
-                R.id.chipGroupRescheduleTimeSlots
         );
 
         txtRescheduleSelectedTime = findViewById(
                 R.id.txtRescheduleSelectedTime
         );
 
-        // Thông báo
         txtRescheduleNotice = findViewById(
                 R.id.txtRescheduleNotice
         );
@@ -366,1345 +416,1381 @@ public class CustomerRescheduleBookingActivity
                 R.id.txtRescheduleConfirmationStatus
         );
 
-        // Loading
-        progressCustomerRescheduleBooking = findViewById(
-                R.id.progressCustomerRescheduleBooking
-        );
-
-        // Trạng thái lỗi
-        layoutCustomerRescheduleError = findViewById(
-                R.id.layoutCustomerRescheduleError
-        );
-
         txtCustomerRescheduleError = findViewById(
                 R.id.txtCustomerRescheduleError
         );
 
-        // Nút xác nhận
+        btnRescheduleSelectDate = findViewById(
+                R.id.btnRescheduleSelectDate
+        );
+
         btnConfirmReschedule = findViewById(
                 R.id.btnConfirmReschedule
         );
+
+        chipGroupRescheduleTimeSlots = findViewById(
+                R.id.chipGroupRescheduleTimeSlots
+        );
+
+        progressCustomerRescheduleBooking = findViewById(
+                R.id.progressCustomerRescheduleBooking
+        );
+
+        layoutCustomerRescheduleError = findViewById(
+                R.id.layoutCustomerRescheduleError
+        );
     }
 
-    // ========================================
-    // 10. THIẾT LẬP SỰ KIỆN
-    // ========================================
+    private void prepareDecisionLayout() {
+        toolbarCustomerRescheduleBooking.setTitle(
+                "Đề xuất đổi lịch từ Barber"
+        );
+
+        btnRescheduleSelectDate.setVisibility(View.GONE);
+        chipGroupRescheduleTimeSlots.setVisibility(View.GONE);
+
+        replaceStaticText(scrollCustomerRescheduleBooking);
+
+        btnConfirmReschedule.setText(
+                "Chấp nhận đề xuất"
+        );
+
+        btnRejectReschedule = new MaterialButton(
+                this,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+        );
+
+        btnRejectReschedule.setText(
+                "Từ chối đề xuất"
+        );
+
+        btnRejectReschedule.setAllCaps(false);
+        btnRejectReschedule.setEnabled(false);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(52)
+                );
+
+        params.topMargin = dp(8);
+
+        LinearLayout parent =
+                (LinearLayout) btnConfirmReschedule.getParent();
+
+        parent.addView(
+                btnRejectReschedule,
+                parent.indexOfChild(btnConfirmReschedule) + 1,
+                params
+        );
+
+        updateActions();
+    }
+
+    private void replaceStaticText(View view) {
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+
+            String text = textView
+                    .getText()
+                    .toString()
+                    .trim();
+
+            if (text.equals("Thay đổi thời gian hẹn")) {
+                textView.setText(
+                        "Phản hồi đề xuất đổi lịch"
+                );
+
+            } else if (text.startsWith(
+                    "Vui lòng chọn ngày và giờ mới"
+            )) {
+                textView.setText(
+                        "Barber đã đề xuất thời gian mới. "
+                                + "Bạn có quyền chấp nhận hoặc từ chối."
+                );
+
+            } else if (text.equals("CHỌN NGÀY HẸN MỚI")) {
+                textView.setText(
+                        "NGÀY BARBER ĐỀ XUẤT"
+                );
+
+            } else if (text.equals("CHỌN GIỜ HẸN MỚI")) {
+                textView.setText(
+                        "GIỜ BARBER ĐỀ XUẤT"
+                );
+
+            } else if (text.startsWith(
+                    "Chỉ được chọn ngày hôm nay"
+            )) {
+                textView.setText(
+                        "Thời gian đề xuất do Barber gửi "
+                                + "và không thể sửa tại đây."
+                );
+
+            } else if (text.startsWith(
+                    "Buổi sáng: 08:00"
+            )) {
+                textView.setVisibility(View.GONE);
+
+            } else if (text.equals("THỜI GIAN HIỆN TẠI")) {
+                textView.setText(
+                        "THỜI GIAN BOOKING TRÊN HỆ THỐNG"
+                );
+            }
+        }
+
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+
+            for (int i = 0; i < group.getChildCount(); i++) {
+                replaceStaticText(
+                        group.getChildAt(i)
+                );
+            }
+        }
+    }
+
+    private int dp(int value) {
+        return (int) (
+                value * getResources()
+                        .getDisplayMetrics()
+                        .density + 0.5f
+        );
+    }
 
     private void setupListeners() {
-
-        // 10.1. Nút quay lại trên Toolbar
         toolbarCustomerRescheduleBooking
                 .setNavigationOnClickListener(
-                        v -> handleBackNavigation()
+                        v -> handleBack()
                 );
 
-        // 10.2. Mở lịch chọn ngày
-        btnRescheduleSelectDate.setOnClickListener(
-                v -> openDatePicker()
-        );
-
-        // 10.3. Chọn khung giờ mới
-        chipGroupRescheduleTimeSlots
-                .setOnCheckedStateChangeListener(
-                        (group, checkedIds) -> {
-
-                            if (isBuildingTimeSlots) {
-                                return;
-                            }
-
-                            selectedNewTime = null;
-
-                            if (!checkedIds.isEmpty()) {
-
-                                int selectedChipId =
-                                        checkedIds.get(0);
-
-                                selectedNewTime =
-                                        timeSlotMap.get(
-                                                selectedChipId
-                                        );
-                            }
-
-                            updateSelectedTimeText();
-                            updateConfirmationState();
-                        }
-                );
-
-        // 10.4. Xác nhận đổi lịch
         btnConfirmReschedule.setOnClickListener(
-                v -> confirmReschedule()
+                v -> {
+                    if (resultUncertain) {
+                        loadReschedule();
+                    } else {
+                        confirmDecision("ACCEPTED");
+                    }
+                }
         );
-    }
 
-    // ========================================
-    // 11. XỬ LÝ NÚT BACK
-    // ========================================
+        btnRejectReschedule.setOnClickListener(
+                v -> confirmDecision("REJECTED")
+        );
 
-    private void setupBackNavigation() {
+        layoutCustomerRescheduleError.setOnClickListener(
+                v -> {
+                    if (!isLoading && !isSubmitting) {
+                        loadReschedule();
+                    }
+                }
+        );
 
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
-
                     @Override
                     public void handleOnBackPressed() {
-                        handleBackNavigation();
+                        handleBack();
                     }
                 }
         );
     }
 
-    private void handleBackNavigation() {
-
-        // Không quay lại khi Repository đang lưu
+    private void handleBack() {
         if (isSubmitting) {
+            showToast(
+                    "Đang gửi phản hồi. Vui lòng kiểm tra "
+                            + "kết quả trước khi rời màn hình."
+            );
+            return;
+        }
 
-            Toast.makeText(
-                    this,
-                    "Đang cập nhật lịch hẹn.",
-                    Toast.LENGTH_SHORT
-            ).show();
+        if (resultUncertain) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Chưa xác định kết quả")
+                    .setMessage(
+                            "Phản hồi có thể đã được Backend xử lý. "
+                                    + "Hãy kiểm tra lại trước khi thao tác "
+                                    + "trên đề xuất này."
+                    )
+                    .setNegativeButton(
+                            "Ở lại",
+                            (dialog, which) -> dialog.dismiss()
+                    )
+                    .setPositiveButton(
+                            "Rời màn hình",
+                            (dialog, which) -> finish()
+                    )
+                    .show();
 
             return;
         }
 
-        // Quay về màn hình Chi tiết lịch hẹn
         finish();
     }
 
-    // ========================================
-    // 12. ĐỌC BOOKING TỪ REPOSITORY
-    // ========================================
+    private void loadReschedule() {
+        if (!ensureCustomerSession() || isSubmitting) {
+            return;
+        }
 
-    private void loadBookingDetail() {
+        if ((!isValidUuid(bookingIdFromIntent)
+                && !isValidUuid(requestIdFromIntent))
+                || (bookingIdFromIntent != null
+                && !isValidUuid(bookingIdFromIntent))
+                || (requestIdFromIntent != null
+                && !isValidUuid(requestIdFromIntent))) {
 
-        // 12.1. Kiểm tra Customer ID
-        String customerId = normalizeValue(
+            showError(
+                    "Mã Booking hoặc mã đề xuất đổi lịch không hợp lệ."
+            );
+            return;
+        }
+
+        final String customerId = normalize(
                 sessionManager.getUserId()
         );
 
-        if (customerId == null) {
-
-            showLoadError(
-                    "Không tìm thấy thông tin Customer."
+        if (!isValidUuid(customerId)) {
+            showError(
+                    "Không xác định được tài khoản Customer."
             );
-
             return;
         }
 
-        // 12.2. Hiển thị Loading
+        final int version = ++loadVersion;
+
+        if (requestListCall != null) {
+            requestListCall.cancel();
+        }
+
+        if (bookingCall != null) {
+            bookingCall.cancel();
+        }
+
+        currentRequest = null;
+        currentBooking = null;
+        isLoading = true;
+
         showLoading();
 
-        final int requestVersion =
-                ++loadRequestVersion;
-
-        final Context appContext =
-                getApplicationContext();
-
-        final String bookingCode =
-                currentBookingCode;
-
-        // 12.3. Đọc trên luồng riêng
-        bookingExecutor.execute(() -> {
-
-            Booking loadedBooking = null;
-            String errorMessage = null;
-
-            try {
-
-                loadedBooking =
-                        BookingRepository.findByCode(
-                                appContext,
-                                bookingCode
-                        );
-
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể đọc thông tin lịch hẹn.";
-            }
-
-            final Booking resultBooking =
-                    loadedBooking;
-
-            final String resultError =
-                    errorMessage;
-
-            // 12.4. Cập nhật giao diện
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                if (requestVersion != loadRequestVersion) {
-                    return;
-                }
-
-                // Kiểm tra Session một lần nữa
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // Lỗi đọc dữ liệu
-                if (resultError != null) {
-
-                    showLoadError(resultError);
-                    return;
-                }
-
-                // Không tìm thấy Booking
-                if (resultBooking == null) {
-
-                    showLoadError(
-                            "Không tìm thấy lịch hẹn."
-                    );
-
-                    return;
-                }
-
-                // 12.5. Kiểm tra quyền sở hữu
-                if (!customerId.equals(
-                        resultBooking.getCustomerId()
-                )) {
-
-                    showLoadError(
-                            "Bạn không có quyền đổi lịch hẹn này."
-                    );
-
-                    return;
-                }
-
-                // 12.6. Kiểm tra trạng thái
-                if (!resultBooking.isActive()) {
-
-                    showLoadError(
-                            "Chỉ có thể đổi lịch đang chờ xác nhận "
-                                    + "hoặc đã xác nhận."
-                    );
-
-                    return;
-                }
-
-                // 12.7. Không đổi lịch đã qua giờ
-                if (!isFutureDateTime(
-                        resultBooking.getBookingDate(),
-                        resultBooking.getBookingTime()
-                )) {
-
-                    showLoadError(
-                            "Lịch hẹn đã qua giờ bắt đầu, "
-                                    + "không thể đổi lịch."
-                    );
-
-                    return;
-                }
-
-                // 12.8. Lưu Booking đang xử lý
-                currentBooking = resultBooking;
-
-                // Hiển thị thông tin
-                displayBookingInfo();
-            });
-        });
-    }
-
-    // ========================================
-    // 13. HIỂN THỊ LOADING
-    // ========================================
-
-    private void showLoading() {
-
-        scrollCustomerRescheduleBooking.setVisibility(
-                View.GONE
-        );
-
-        layoutCustomerRescheduleError.setVisibility(
-                View.GONE
-        );
-
-        progressCustomerRescheduleBooking.setVisibility(
-                View.VISIBLE
-        );
-
-        btnConfirmReschedule.setEnabled(false);
-        btnRescheduleSelectDate.setEnabled(false);
-    }
-
-    // ========================================
-    // 14. HIỂN THỊ THÔNG TIN BOOKING
-    // ========================================
-
-    private void displayBookingInfo() {
-
-        if (currentBooking == null) {
-            return;
-        }
-
-        // 14.1. Mã Booking
-        txtRescheduleBookingCode.setText(
-                currentBooking.getBookingCode()
-        );
-
-        // 14.2. Trạng thái
-        txtRescheduleBookingStatus.setText(
-                currentBooking.getStatusDisplayName()
-        );
-
-        // 14.3. Chi nhánh
-        txtRescheduleBranchName.setText(
-                currentBooking.getBranchName()
-        );
-
-        // 14.4. Dịch vụ
-        txtRescheduleServiceName.setText(
-                currentBooking.getServiceName()
-        );
-
-        // 14.5. Barber
-        txtRescheduleBarberName.setText(
-                currentBooking.getBarberName()
-        );
-
-        // 14.6. Thời lượng
-        txtRescheduleDuration.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d phút",
-                        currentBooking.getDurationMinutes()
-                )
-        );
-
-        // 14.7. Ngày đang đặt
-        txtRescheduleCurrentDate.setText(
-                formatDisplayDate(
-                        currentBooking.getBookingDate()
-                )
-        );
-
-        // 14.8. Giờ đang đặt
-        txtRescheduleCurrentTime.setText(
-                currentBooking.getBookingTime()
-        );
-
-        // 14.9. Hiển thị ngày được chọn
-        updateSelectedDateText();
-
-        // 14.10. Hiển thị các khung giờ
-        renderTimeSlots();
-
-        // 14.11. Hoàn tất Loading
-        progressCustomerRescheduleBooking.setVisibility(
-                View.GONE
-        );
-
-        layoutCustomerRescheduleError.setVisibility(
-                View.GONE
-        );
-
-        scrollCustomerRescheduleBooking.setVisibility(
-                View.VISIBLE
-        );
-
-        btnRescheduleSelectDate.setEnabled(true);
-
-        updateConfirmationState();
-    }
-
-    // ========================================
-    // 15. CHỌN NGÀY HẸN MỚI
-    // ========================================
-
-    private void openDatePicker() {
-
-        if (currentBooking == null || isSubmitting) {
-            return;
-        }
-
-        // 15.1. Ngày mặc định là hôm nay
-        Calendar initialDate = Calendar.getInstance();
-
-        // Nếu đã chọn ngày, sử dụng ngày đó
-        Date previouslySelected =
-                parseStrictDate(selectedNewDate);
-
-        if (previouslySelected != null
-                && !isDateBeforeToday(previouslySelected)) {
-
-            initialDate.setTime(previouslySelected);
-        }
-
-        // 15.2. Tạo Date Picker
-        DatePickerDialog datePickerDialog =
-                new DatePickerDialog(
-                        this,
-                        (view, year, month, dayOfMonth) -> {
-
-                            // Chuyển ngày sang yyyy-MM-dd
-                            String newDate = String.format(
-                                    Locale.US,
-                                    "%04d-%02d-%02d",
-                                    year,
-                                    month + 1,
-                                    dayOfMonth
-                            );
-
-                            // Kiểm tra ngày hợp lệ
-                            if (isDateBeforeToday(
-                                    parseStrictDate(newDate)
+        try {
+            RescheduleApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(RescheduleApi.class);
+
+            requestListCall = api.getMyRequests();
+
+            requestListCall.enqueue(
+                    new Callback<ApiResponse<List<RescheduleRequest>>>() {
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<List<RescheduleRequest>>> call,
+                                @NonNull Response<ApiResponse<List<RescheduleRequest>>> response
+                        ) {
+                            if (!isCurrentLoad(
+                                    version,
+                                    customerId
                             )) {
-
-                                Toast.makeText(
-                                        this,
-                                        "Không thể chọn ngày đã qua.",
-                                        Toast.LENGTH_SHORT
-                                ).show();
-
                                 return;
                             }
 
-                            // 15.3. Nếu đổi ngày, xóa giờ cũ
-                            if (!newDate.equals(selectedNewDate)) {
-                                selectedNewTime = null;
+                            ApiResponse<List<RescheduleRequest>> body =
+                                    response.body();
+
+                            if (!response.isSuccessful()) {
+                                showError(
+                                        getHttpError(response.code())
+                                );
+                                return;
                             }
 
-                            selectedNewDate = newDate;
+                            if (body == null
+                                    || !body.isSuccess()
+                                    || body.getData() == null) {
+                                showError(
+                                        "Backend trả về danh sách đề xuất không hợp lệ."
+                                );
+                                return;
+                            }
 
-                            // Cập nhật ngày
-                            updateSelectedDateText();
+                            RescheduleRequest selected = selectRequest(
+                                    body.getData(),
+                                    customerId
+                            );
 
-                            // Tạo lại các Chip giờ
-                            renderTimeSlots();
+                            if (selected == null) {
+                                showError(
+                                        "Chưa có đề xuất đổi lịch của Barber "
+                                                + "cho lịch hẹn này. Chạm để tải lại."
+                                );
+                                return;
+                            }
 
-                            // Cập nhật trạng thái xác nhận
-                            updateConfirmationState();
-                        },
-                        initialDate.get(Calendar.YEAR),
-                        initialDate.get(Calendar.MONTH),
-                        initialDate.get(Calendar.DAY_OF_MONTH)
+                            currentRequest = selected;
+
+                            loadBooking(
+                                    version,
+                                    customerId,
+                                    selected.bookingId
+                            );
+                        }
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<List<RescheduleRequest>>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentLoad(version, customerId)
+                                    && !call.isCanceled()) {
+                                showError(
+                                        "Không thể kết nối để lấy đề xuất "
+                                                + "đổi lịch. Chạm để thử lại."
+                                );
+                            }
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            if (isCurrentLoad(version, customerId)) {
+                showError(
+                        "Không thể khởi tạo yêu cầu tải đề xuất đổi lịch."
                 );
-
-        // 15.4. Chỉ cho phép chọn từ hôm nay
-        Calendar today = Calendar.getInstance();
-
-        today.set(Calendar.HOUR_OF_DAY, 0);
-        today.set(Calendar.MINUTE, 0);
-        today.set(Calendar.SECOND, 0);
-        today.set(Calendar.MILLISECOND, 0);
-
-        datePickerDialog.getDatePicker().setMinDate(
-                today.getTimeInMillis()
-        );
-
-        datePickerDialog.show();
+            }
+        }
     }
 
-    // ========================================
-    // 16. TẠO DANH SÁCH KHUNG GIỜ
-    // ========================================
-
-    private void renderTimeSlots() {
-
-        // Đánh dấu bắt đầu tạo lại Chip
-        isBuildingTimeSlots = true;
-
-        // Giữ lại giờ đã chọn (nếu còn hợp lệ)
-        String previousTime = selectedNewTime;
-
-        selectedNewTime = null;
-
-        // Xóa các Chip cũ
-        chipGroupRescheduleTimeSlots.removeAllViews();
-        timeSlotMap.clear();
-
-        // 16.1. Chưa có Booking hoặc ngày mới
-        if (currentBooking == null
-                || selectedNewDate == null) {
-
-            txtRescheduleTimeHint.setText(
-                    "Vui lòng chọn ngày mới "
-                            + "để xem các khung giờ."
-            );
-
-            isBuildingTimeSlots = false;
-
-            updateSelectedTimeText();
-            return;
-        }
-
-        // 16.2. Kiểm tra ngày hợp lệ
-        Date date = parseStrictDate(selectedNewDate);
-
-        if (date == null || isDateBeforeToday(date)) {
-
-            txtRescheduleTimeHint.setText(
-                    "Ngày đã chọn không hợp lệ. "
-                            + "Vui lòng chọn lại."
-            );
-
-            isBuildingTimeSlots = false;
-
-            updateSelectedTimeText();
-            return;
-        }
-
-        // 16.3. Kiểm tra thời lượng dịch vụ
-        int durationMinutes =
-                currentBooking.getDurationMinutes();
-
-        if (durationMinutes <= 0) {
-
-            txtRescheduleTimeHint.setText(
-                    "Thời lượng dịch vụ không hợp lệ."
-            );
-
-            isBuildingTimeSlots = false;
-
-            updateSelectedTimeText();
-            return;
-        }
-
-        // ========================================
-        // 16.4. KHUNG GIỜ BUỔI SÁNG
-        // ========================================
-
-        int morningCount = addTimeSlots(
-                8 * 60,
-                12 * 60,
-                durationMinutes,
-                previousTime
-        );
-
-        // ========================================
-        // 16.5. KHUNG GIỜ BUỔI CHIỀU
-        // ========================================
-
-        int afternoonCount = addTimeSlots(
-                13 * 60,
-                18 * 60,
-                durationMinutes,
-                previousTime
-        );
-
-        // ========================================
-        // 16.6. THÔNG BÁO KẾT QUẢ
-        // ========================================
-
-        int totalSlots = morningCount + afternoonCount;
-
-        if (totalSlots == 0) {
-
-            txtRescheduleTimeHint.setText(
-                    "Không có khung giờ phù hợp "
-                            + "với ngày và thời lượng dịch vụ."
-            );
-
-        } else {
-
-            txtRescheduleTimeHint.setText(
-                    "Có " + totalSlots
-                            + " khung giờ phù hợp với giờ hoạt động. "
-                            + "Khả năng trùng lịch Barber "
-                            + "sẽ được kiểm tra khi xác nhận."
-            );
-        }
-
-        isBuildingTimeSlots = false;
-
-        updateSelectedTimeText();
-    }
-
-    // ========================================
-    // 17. THÊM CHIP KHUNG GIỜ VÀO CHIPGROUP
-    // ========================================
-
-    private int addTimeSlots(
-            int startMinutes,
-            int endMinutes,
-            int durationMinutes,
-            String previousTime
+    @Nullable
+    private RescheduleRequest selectRequest(
+            @NonNull List<RescheduleRequest> requests,
+            @NonNull String customerId
     ) {
+        RescheduleRequest latest = null;
 
-        int addedCount = 0;
+        for (RescheduleRequest request : requests) {
+            if (!isValidRequest(request, customerId)) {
+                continue;
+            }
 
-        // Mỗi khung giờ cách nhau 30 phút
-        for (int minutes = startMinutes;
-             minutes + durationMinutes <= endMinutes;
-             minutes += 30) {
-
-            // 17.1. Chuyển số phút thành HH:mm
-            int hour = minutes / 60;
-            int minute = minutes % 60;
-
-            String timeText = String.format(
-                    Locale.US,
-                    "%02d:%02d",
-                    hour,
-                    minute
-            );
-
-            // 17.2. Loại bỏ thời gian đã qua
-            if (!isFutureDateTime(
-                    selectedNewDate,
-                    timeText
+            if (isValidUuid(requestIdFromIntent)
+                    && !requestIdFromIntent.equalsIgnoreCase(
+                    request.id
             )) {
                 continue;
             }
 
-            // 17.3. Tạo Chip
-            Chip chip = createTimeSlotChip(timeText);
-
-            // 17.4. Lưu ID và giá trị giờ
-            timeSlotMap.put(
-                    chip.getId(),
-                    timeText
-            );
-
-            // 17.5. Thêm vào ChipGroup
-            chipGroupRescheduleTimeSlots.addView(chip);
-
-            // 17.6. Khôi phục lựa chọn cũ nếu hợp lệ
-            if (timeText.equals(previousTime)) {
-
-                chip.setChecked(true);
-
-                selectedNewTime = timeText;
+            if (isValidUuid(bookingIdFromIntent)
+                    && !bookingIdFromIntent.equalsIgnoreCase(
+                    request.bookingId
+            )) {
+                continue;
             }
 
-            addedCount++;
+            if (latest == null) {
+                latest = request;
+            }
+
+            if ("PENDING".equals(request.status)) {
+                return request;
+            }
         }
 
-        return addedCount;
+        return latest;
     }
 
-    // ========================================
-    // 18. TẠO CHIP KHUNG GIỜ
-    // ========================================
+    private boolean isValidRequest(
+            @Nullable RescheduleRequest request,
+            @NonNull String customerId
+    ) {
+        return request != null
+                && isValidUuid(request.id)
+                && isValidUuid(request.bookingId)
+                && isValidUuid(request.customerId)
+                && isValidUuid(request.barberId)
+                && customerId.equalsIgnoreCase(
+                request.customerId
+        )
+                && parseIsoDate(request.originalStartAt) != null
+                && parseIsoDate(request.originalEndAt) != null
+                && parseIsoDate(request.proposedStartAt) != null
+                && parseIsoDate(request.proposedEndAt) != null
+                && parseIsoDate(request.originalEndAt).after(
+                parseIsoDate(request.originalStartAt)
+        )
+                && parseIsoDate(request.proposedEndAt).after(
+                parseIsoDate(request.proposedStartAt)
+        )
+                && isKnownRequestStatus(request.status);
+    }
 
-    private Chip createTimeSlotChip(String timeText) {
+    private void loadBooking(
+            int version,
+            @NonNull String customerId,
+            @NonNull String bookingId
+    ) {
+        try {
+            RescheduleApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(RescheduleApi.class);
 
-        Chip chip = new Chip(this);
+            bookingCall = api.getMyBooking(bookingId);
 
-        // ID duy nhất cho từng Chip
-        chip.setId(View.generateViewId());
+            bookingCall.enqueue(
+                    new Callback<ApiResponse<BookingResponse>>() {
 
-        // Nội dung giờ
-        chip.setText(timeText);
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<BookingResponse>> call,
+                                @NonNull Response<ApiResponse<BookingResponse>> response
+                        ) {
+                            if (!isCurrentLoad(version, customerId)) {
+                                return;
+                            }
 
-        // Cho phép chọn Chip
-        chip.setCheckable(true);
-        chip.setClickable(true);
+                            ApiResponse<BookingResponse> body =
+                                    response.body();
 
-        // Không sử dụng biểu tượng đóng
-        chip.setCloseIconVisible(false);
+                            if (!response.isSuccessful()) {
+                                showError(
+                                        getHttpError(response.code())
+                                );
+                                return;
+                            }
 
-        // Không hiển thị dấu tích khi chọn
-        chip.setCheckedIconVisible(false);
+                            if (body == null
+                                    || !body.isSuccess()
+                                    || !isValidBooking(
+                                    body.getData(),
+                                    customerId,
+                                    bookingId
+                            )) {
+                                showError(
+                                        "Thông tin Booking của đề xuất không hợp lệ."
+                                );
+                                return;
+                            }
 
-        // ========================================
-        // 18.1. MÀU NỀN THEO TRẠNG THÁI
-        // ========================================
+                            currentBooking = body.getData();
+                            isLoading = false;
 
-        int selectedBackground = ContextCompat.getColor(
-                this,
-                R.color.primary_light
-        );
-
-        int normalBackground = ContextCompat.getColor(
-                this,
-                R.color.surface
-        );
-
-        int[][] states = new int[][]{
-                new int[]{android.R.attr.state_checked},
-                new int[]{}
-        };
-
-        int[] backgroundColors = new int[]{
-                selectedBackground,
-                normalBackground
-        };
-
-        chip.setChipBackgroundColor(
-                new ColorStateList(
-                        states,
-                        backgroundColors
-                )
-        );
-
-        // ========================================
-        // 18.2. MÀU CHỮ THEO TRẠNG THÁI
-        // ========================================
-
-        int selectedTextColor = ContextCompat.getColor(
-                this,
-                R.color.primary_dark
-        );
-
-        int normalTextColor = ContextCompat.getColor(
-                this,
-                R.color.text_primary
-        );
-
-        chip.setTextColor(
-                new ColorStateList(
-                        states,
-                        new int[]{
-                                selectedTextColor,
-                                normalTextColor
+                            displayData();
+                            loadNames(version, customerId);
                         }
-                )
-        );
 
-        // ========================================
-        // 18.3. VIỀN CHIP
-        // ========================================
-
-        int borderColor = ContextCompat.getColor(
-                this,
-                R.color.border_default
-        );
-
-        chip.setChipStrokeColor(
-                ColorStateList.valueOf(borderColor)
-        );
-
-        chip.setChipStrokeWidth(
-                getResources().getDisplayMetrics().density
-        );
-
-        return chip;
-    }
-
-    // ========================================
-    // 19. HIỂN THỊ NGÀY MỚI ĐÃ CHỌN
-    // ========================================
-
-    private void updateSelectedDateText() {
-
-        if (selectedNewDate == null) {
-
-            txtRescheduleSelectedDate.setText(
-                    "Chưa chọn ngày mới"
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<BookingResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (isCurrentLoad(version, customerId)
+                                    && !call.isCanceled()) {
+                                showError(
+                                        "Không thể tải Booking để đối chiếu "
+                                                + "đề xuất. Chạm để thử lại."
+                                );
+                            }
+                        }
+                    }
             );
 
+        } catch (RuntimeException exception) {
+            if (isCurrentLoad(version, customerId)) {
+                showError(
+                        "Không thể khởi tạo yêu cầu xem Booking."
+                );
+            }
+        }
+    }
+
+    private boolean isValidBooking(
+            @Nullable BookingResponse booking,
+            @NonNull String customerId,
+            @NonNull String bookingId
+    ) {
+        if (booking == null
+                || !bookingId.equalsIgnoreCase(booking.id)
+                || !customerId.equalsIgnoreCase(
+                booking.customerId
+        )
+                || !isValidUuid(booking.branchId)
+                || !isValidUuid(booking.serviceId)
+                || !isValidUuid(booking.barberId)
+                || !booking.barberId.equalsIgnoreCase(
+                currentRequest.barberId
+        )
+                || !isKnownBookingStatus(booking.status)) {
+            return false;
+        }
+
+        Date start = parseIsoDate(booking.startAt);
+        Date end = parseIsoDate(booking.endAt);
+
+        return start != null
+                && end != null
+                && end.after(start);
+    }
+
+    private void displayData() {
+        RescheduleRequest request = currentRequest;
+        BookingResponse booking = currentBooking;
+
+        if (request == null || booking == null) {
             return;
         }
+
+        txtRescheduleBookingCode.setText(
+                booking.id
+        );
+
+        txtRescheduleBookingStatus.setText(
+                getBookingStatusLabel(booking.status)
+        );
+
+        txtRescheduleBranchName.setText(
+                "Chi nhánh (" + booking.branchId + ")"
+        );
+
+        txtRescheduleServiceName.setText(
+                "Dịch vụ (" + booking.serviceId + ")"
+        );
+
+        txtRescheduleBarberName.setText(
+                "Barber (" + booking.barberId + ")"
+        );
+
+        Date start = parseIsoDate(booking.startAt);
+        Date end = parseIsoDate(booking.endAt);
+
+        long duration = start != null && end != null
+                ? (end.getTime() - start.getTime()) / 60000L
+                : 0;
+
+        txtRescheduleDuration.setText(
+                duration > 0
+                        ? duration + " phút"
+                        : "-- phút"
+        );
+
+        txtRescheduleCurrentDate.setText(
+                formatDate(
+                        start,
+                        "EEEE, dd/MM/yyyy"
+                )
+        );
+
+        txtRescheduleCurrentTime.setText(
+                formatDate(
+                        start,
+                        "HH:mm"
+                )
+        );
 
         txtRescheduleSelectedDate.setText(
-                formatDisplayDate(selectedNewDate)
+                formatDate(
+                        parseIsoDate(request.proposedStartAt),
+                        "EEEE, dd/MM/yyyy"
+                )
         );
-    }
-
-    // ========================================
-    // 20. HIỂN THỊ GIỜ MỚI ĐÃ CHỌN
-    // ========================================
-
-    private void updateSelectedTimeText() {
-
-        if (selectedNewTime == null) {
-
-            txtRescheduleSelectedTime.setText(
-                    "Giờ mới: Chưa chọn"
-            );
-
-            return;
-        }
 
         txtRescheduleSelectedTime.setText(
-                "Giờ mới: " + selectedNewTime
+                "Giờ Barber đề xuất: "
+                        + formatDate(
+                        parseIsoDate(request.proposedStartAt),
+                        "HH:mm"
+                )
+                        + " – "
+                        + formatDate(
+                        parseIsoDate(request.proposedEndAt),
+                        "HH:mm"
+                )
+        );
+
+        txtRescheduleTimeHint.setText(
+                "Trạng thái đề xuất: "
+                        + getRequestStatusLabel(request.status)
+        );
+
+        txtRescheduleNotice.setText(
+                (isBlank(request.reason)
+                        ? "Barber chưa cung cấp lý do đổi lịch."
+                        : "Lý do từ Barber: "
+                          + request.reason.trim())
+                        + "\nChi nhánh, Barber và dịch vụ không đổi. "
+                        + "Chỉ Backend được cập nhật thời gian "
+                        + "Booking sau khi bạn chấp nhận."
+        );
+
+        progressCustomerRescheduleBooking.setVisibility(
+                View.GONE
+        );
+
+        layoutCustomerRescheduleError.setVisibility(
+                View.GONE
+        );
+
+        scrollCustomerRescheduleBooking.setVisibility(
+                View.VISIBLE
+        );
+
+        if (resultUncertain
+                && request.id.equalsIgnoreCase(
+                uncertainRequestId
+        )) {
+
+            if (uncertainDecision != null
+                    && uncertainDecision.equals(
+                    request.status
+            )) {
+
+                resultUncertain = false;
+
+                showToast(
+                        "Backend đã ghi nhận quyết định: "
+                                + getRequestStatusLabel(
+                                request.status
+                        )
+                );
+
+            } else if (!"PENDING".equals(request.status)) {
+                resultUncertain = false;
+            }
+        }
+
+        updateActions();
+    }
+
+    private void loadNames(
+            int version,
+            @NonNull String customerId
+    ) {
+        if (currentBooking == null) {
+            return;
+        }
+
+        final String branchId = currentBooking.branchId;
+        final String serviceId = currentBooking.serviceId;
+        final String barberId = currentBooking.barberId;
+
+        BranchRepository.getPublicBranchById(
+                branchId,
+                new BranchRepository.PublicBranchCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (isCurrentLoad(version, customerId)
+                                && branchId.equalsIgnoreCase(
+                                branch.getId()
+                        )
+                                && !isBlank(branch.getName())) {
+
+                            txtRescheduleBranchName.setText(
+                                    branch.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                    }
+                }
+        );
+
+        ServiceRepository.getPublicServiceById(
+                serviceId,
+                new ServiceRepository.PublicServiceCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (isCurrentLoad(version, customerId)
+                                && serviceId.equalsIgnoreCase(
+                                service.getId()
+                        )
+                                && !isBlank(service.getName())) {
+
+                            txtRescheduleServiceName.setText(
+                                    service.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                    }
+                }
+        );
+
+        BarberRepository.getPublicBarberById(
+                barberId,
+                new BarberRepository.PublicBarberCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse barber
+                    ) {
+                        if (isCurrentLoad(version, customerId)
+                                && barberId.equalsIgnoreCase(
+                                barber.getId()
+                        )
+                                && !isBlank(barber.getName())) {
+
+                            txtRescheduleBarberName.setText(
+                                    barber.getName()
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                    }
+                }
         );
     }
 
-    // ========================================
-    // 21. KIỂM TRA ĐIỀU KIỆN ĐỔI LỊCH
-    // ========================================
-
-    private String getRescheduleValidationError() {
-
-        // 21.1. Chưa tải Booking
-        if (currentBooking == null) {
-
-            return "Chưa có thông tin lịch hẹn.";
-        }
-
-        // 21.2. Trạng thái Booking
-        if (!currentBooking.isActive()) {
-
-            return "Lịch hẹn không còn được phép đổi.";
-        }
-
-        // 21.3. Lịch hiện tại đã qua giờ
-        if (!isFutureDateTime(
-                currentBooking.getBookingDate(),
-                currentBooking.getBookingTime()
-        )) {
-
-            return "Lịch hẹn hiện tại đã qua giờ.";
-        }
-
-        // 21.4. Chưa chọn ngày mới
-        if (selectedNewDate == null) {
-
-            return "Vui lòng chọn ngày hẹn mới.";
-        }
-
-        // 21.5. Ngày mới không hợp lệ
-        Date newDate = parseStrictDate(selectedNewDate);
-
-        if (newDate == null || isDateBeforeToday(newDate)) {
-
-            return "Ngày hẹn mới không hợp lệ.";
-        }
-
-        // 21.6. Chưa chọn giờ
-        if (selectedNewTime == null) {
-
-            return "Vui lòng chọn giờ hẹn mới.";
-        }
-
-        // 21.7. Giờ mới phải thuộc Chip hợp lệ
-        if (!timeSlotMap.containsValue(selectedNewTime)) {
-
-            return "Khung giờ mới không hợp lệ.";
-        }
-
-        // 21.8. Không chọn thời gian đã qua
-        if (!isFutureDateTime(
-                selectedNewDate,
-                selectedNewTime
-        )) {
-
-            return "Thời gian mới phải ở tương lai.";
-        }
-
-        // 21.9. Phải khác thời gian hiện tại
-        if (selectedNewDate.equals(
-                currentBooking.getBookingDate()
-        ) && selectedNewTime.equals(
-                currentBooking.getBookingTime()
-        )) {
-
-            return "Vui lòng chọn thời gian khác lịch hiện tại.";
-        }
-
-        // Các điều kiện cục bộ đã hợp lệ.
-        // Repository sẽ kiểm tra trùng lịch khi lưu.
-        return null;
+    private boolean canReject() {
+        return currentRequest != null
+                && currentBooking != null
+                && !isLoading
+                && !isSubmitting
+                && !resultUncertain
+                && "PENDING".equals(currentRequest.status)
+                && "CONFIRMED".equals(currentBooking.status);
     }
 
-    // ========================================
-    // 22. CẬP NHẬT NÚT XÁC NHẬN
-    // ========================================
+    private boolean canAccept() {
+        if (!canReject()) {
+            return false;
+        }
 
-    private void updateConfirmationState() {
+        Date currentStart = parseIsoDate(
+                currentBooking.startAt
+        );
 
-        // 22.1. Đang lưu
+        Date originalStart = parseIsoDate(
+                currentRequest.originalStartAt
+        );
+
+        Date originalEnd = parseIsoDate(
+                currentRequest.originalEndAt
+        );
+
+        Date currentEnd = parseIsoDate(
+                currentBooking.endAt
+        );
+
+        Date proposedStart = parseIsoDate(
+                currentRequest.proposedStartAt
+        );
+
+        return currentStart != null
+                && originalStart != null
+                && originalEnd != null
+                && currentEnd != null
+                && proposedStart != null
+                && currentStart.getTime()
+                == originalStart.getTime()
+                && currentEnd.getTime()
+                == originalEnd.getTime()
+                && currentStart.after(new Date())
+                && proposedStart.after(new Date());
+    }
+
+    private void updateActions() {
+        if (btnConfirmReschedule == null
+                || btnRejectReschedule == null) {
+            return;
+        }
+
+        btnConfirmReschedule.setEnabled(false);
+        btnRejectReschedule.setEnabled(false);
+        btnRejectReschedule.setVisibility(View.GONE);
+
+        if (isLoading) {
+            btnConfirmReschedule.setText(
+                    "Đang tải đề xuất..."
+            );
+
+            txtRescheduleConfirmationStatus.setText(
+                    "Đang lấy thông tin từ Backend."
+            );
+            return;
+        }
+
         if (isSubmitting) {
+            btnConfirmReschedule.setText(
+                    "Đang gửi quyết định..."
+            );
 
-            btnConfirmReschedule.setEnabled(false);
+            txtRescheduleConfirmationStatus.setText(
+                    "Backend đang xử lý. Không gửi yêu cầu thứ hai."
+            );
+            return;
+        }
+
+        if (resultUncertain) {
+            btnConfirmReschedule.setText(
+                    "Kiểm tra lại kết quả"
+            );
+
+            btnConfirmReschedule.setEnabled(true);
+
+            txtRescheduleConfirmationStatus.setText(
+                    "Kết quả gửi quyết định chưa rõ. "
+                            + "Chỉ kiểm tra lại, không gửi trùng."
+            );
+            return;
+        }
+
+        if (currentRequest == null
+                || currentBooking == null) {
 
             btnConfirmReschedule.setText(
-                    "Đang cập nhật..."
+                    "Chưa có đề xuất"
             );
-
-            btnRescheduleSelectDate.setEnabled(false);
 
             txtRescheduleConfirmationStatus.setText(
-                    "Hệ thống đang xử lý thay đổi."
+                    "Không có đề xuất hợp lệ để phản hồi."
             );
-
             return;
         }
 
-        btnRescheduleSelectDate.setEnabled(
-                currentBooking != null
-        );
+        if (!"PENDING".equals(currentRequest.status)) {
+            btnConfirmReschedule.setText(
+                    "Đã xử lý đề xuất"
+            );
+
+            txtRescheduleConfirmationStatus.setText(
+                    "Đề xuất đã ở trạng thái: "
+                            + getRequestStatusLabel(
+                            currentRequest.status
+                    )
+            );
+            return;
+        }
 
         btnConfirmReschedule.setText(
-                "Xác nhận đổi lịch"
+                "Chấp nhận đề xuất"
         );
 
-        // 22.2. Kiểm tra dữ liệu
-        String validationError =
-                getRescheduleValidationError();
+        btnConfirmReschedule.setEnabled(
+                canAccept()
+        );
 
-        if (validationError != null) {
+        btnRejectReschedule.setVisibility(
+                View.VISIBLE
+        );
 
-            btnConfirmReschedule.setEnabled(false);
+        btnRejectReschedule.setEnabled(
+                canReject()
+        );
 
+        if (canAccept()) {
             txtRescheduleConfirmationStatus.setText(
-                    validationError
+                    "Bạn có thể chấp nhận hoặc từ chối "
+                            + "thời gian Barber đề xuất."
             );
 
-            return;
+        } else if (canReject()) {
+            txtRescheduleConfirmationStatus.setText(
+                    "Thời gian đề xuất không còn phù hợp "
+                            + "hoặc Booking đã thay đổi. "
+                            + "Bạn vẫn có thể từ chối."
+            );
+
+        } else {
+            txtRescheduleConfirmationStatus.setText(
+                    "Booking không còn ở trạng thái "
+                            + "cho phép xử lý đề xuất."
+            );
         }
-
-        // 22.3. Cho phép xác nhận
-        btnConfirmReschedule.setEnabled(true);
-
-        txtRescheduleConfirmationStatus.setText(
-                "Thời gian đã chọn hợp lệ để gửi yêu cầu. "
-                        + "Khung giờ sẽ được kiểm tra trùng khi lưu."
-        );
     }
 
-    // ========================================
-    // 23. XÁC NHẬN ĐỔI LỊCH
-    // ========================================
+    private void confirmDecision(
+            @NonNull String decision
+    ) {
+        boolean permitted = "ACCEPTED".equals(decision)
+                ? canAccept()
+                : canReject();
 
-    private void confirmReschedule() {
-
-        // 23.1. Ngăn nhấn nhiều lần
-        if (isSubmitting) {
+        if (!permitted || !ensureCustomerSession()) {
+            showToast(
+                    "Đề xuất hiện không còn đủ điều kiện "
+                            + "cho thao tác này."
+            );
             return;
         }
 
-        // 23.2. Kiểm tra Session
-        if (!sessionManager.isCustomer()) {
+        boolean accept = "ACCEPTED".equals(
+                decision
+        );
 
-            openLogin();
-            return;
-        }
-
-        // 23.3. Kiểm tra lựa chọn mới
-        String validationError =
-                getRescheduleValidationError();
-
-        if (validationError != null) {
-
-            Toast.makeText(
-                    this,
-                    validationError,
-                    Toast.LENGTH_LONG
-            ).show();
-
-            updateConfirmationState();
-            return;
-        }
-
-        // 23.4. Xác nhận với Customer
         String message =
-                "Mã lịch hẹn: "
-                        + currentBooking.getBookingCode()
-                        + "\n\n"
-                        + "Thời gian cũ:\n"
-                        + formatDisplayDate(
-                        currentBooking.getBookingDate()
+                (accept
+                        ? "Bạn đồng ý chuyển Booking sang:\n"
+                        : "Bạn muốn giữ nguyên giờ Booking và từ chối:\n")
+                        + formatDate(
+                        parseIsoDate(
+                                currentRequest.proposedStartAt
+                        ),
+                        "dd/MM/yyyy HH:mm"
                 )
-                        + " · "
-                        + currentBooking.getBookingTime()
-                        + "\n\n"
-                        + "Thời gian mới:\n"
-                        + formatDisplayDate(selectedNewDate)
-                        + " · "
-                        + selectedNewTime
-                        + "\n\n"
-                        + "Bạn có chắc chắn muốn đổi lịch hẹn?";
+                        + "?\n\n"
+                        + (accept
+                        ? "Backend sẽ kiểm tra giờ trống "
+                          + "một lần nữa trước khi cập nhật."
+                        : "Barber sẽ được thông báo "
+                          + "về quyết định từ chối.");
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Xác nhận đổi lịch")
+                .setTitle(
+                        accept
+                                ? "Chấp nhận đổi lịch"
+                                : "Từ chối đổi lịch"
+                )
                 .setMessage(message)
                 .setNegativeButton(
                         "Quay lại",
                         (dialog, which) -> dialog.dismiss()
                 )
                 .setPositiveButton(
-                        "Xác nhận",
-                        (dialog, which) -> {
+                        accept
+                                ? "Chấp nhận"
+                                : "Từ chối",
+                        (dialog, which) ->
+                                sendDecision(decision)
+                )
+                .show();
+    }
 
-                            // Kiểm tra lại ngay trước khi lưu
-                            String latestError =
-                                    getRescheduleValidationError();
+    private void sendDecision(
+            @NonNull String decision
+    ) {
+        if (isSubmitting
+                || resultUncertain
+                || currentRequest == null) {
+            return;
+        }
 
-                            if (latestError != null) {
+        if ("ACCEPTED".equals(decision)
+                ? !canAccept()
+                : !canReject()) {
+            return;
+        }
 
-                                Toast.makeText(
-                                        this,
-                                        latestError,
-                                        Toast.LENGTH_LONG
-                                ).show();
+        final String customerId =
+                sessionManager.getUserId();
 
-                                updateConfirmationState();
+        final String requestId =
+                currentRequest.id;
+
+        final int version =
+                ++decisionVersion;
+
+        isSubmitting = true;
+        uncertainDecision = decision;
+        uncertainRequestId = requestId;
+
+        updateActions();
+
+        try {
+            RescheduleApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(RescheduleApi.class);
+
+            decisionCall = api.decide(
+                    requestId,
+                    new DecisionPayload(decision)
+            );
+
+            decisionCall.enqueue(
+                    new Callback<ApiResponse<DecisionResponse>>() {
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call<ApiResponse<DecisionResponse>> call,
+                                @NonNull Response<ApiResponse<DecisionResponse>> response
+                        ) {
+                            if (!isCurrentDecision(
+                                    version,
+                                    customerId
+                            )) {
                                 return;
                             }
 
-                            performReschedule();
+                            isSubmitting = false;
+
+                            ApiResponse<DecisionResponse> body =
+                                    response.body();
+
+                            boolean confirmed =
+                                    response.isSuccessful()
+                                            && body != null
+                                            && body.isSuccess()
+                                            && body.getData() != null
+                                            && body.getData().request != null
+                                            && requestId.equalsIgnoreCase(
+                                            body.getData().request.id
+                                    )
+                                            && decision.equals(
+                                            body.getData().request.status
+                                    );
+
+                            resultUncertain = !confirmed;
+
+                            if (confirmed) {
+                                showToast(
+                                        "Đã "
+                                                + ("ACCEPTED".equals(decision)
+                                                ? "chấp nhận"
+                                                : "từ chối")
+                                                + " đề xuất đổi lịch."
+                                );
+                            } else {
+                                showToast(
+                                        "Chưa xác minh được quyết định. "
+                                                + "Đang đọc lại Backend."
+                                );
+                            }
+
+                            loadReschedule();
                         }
-                )
-                .show();
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call<ApiResponse<DecisionResponse>> call,
+                                @NonNull Throwable throwable
+                        ) {
+                            if (!isCurrentDecision(
+                                    version,
+                                    customerId
+                            )) {
+                                return;
+                            }
+
+                            isSubmitting = false;
+                            resultUncertain = true;
+
+                            showToast(
+                                    "Kết nối gián đoạn. Đang kiểm tra "
+                                            + "trạng thái đề xuất."
+                            );
+
+                            loadReschedule();
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+            if (isCurrentDecision(
+                    version,
+                    customerId
+            )) {
+                isSubmitting = false;
+                resultUncertain = true;
+
+                loadReschedule();
+            }
+        }
     }
 
-    // ========================================
-    // 24. GỌI REPOSITORY ĐỂ ĐỔI LỊCH
-    // ========================================
-
-    private void performReschedule() {
-
-        if (isSubmitting || currentBooking == null) {
-            return;
-        }
-
-        // 24.1. Lấy Customer ID
-        String customerId = normalizeValue(
+    private boolean isCurrentLoad(
+            int version,
+            @NonNull String customerId
+    ) {
+        return version == loadVersion
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(
                 sessionManager.getUserId()
         );
-
-        if (customerId == null) {
-
-            showLoadError(
-                    "Không tìm thấy thông tin Customer."
-            );
-
-            return;
-        }
-
-        // 24.2. Lưu dữ liệu sẽ gửi
-        final String bookingCode =
-                currentBooking.getBookingCode();
-
-        final String newDate =
-                selectedNewDate;
-
-        final String newTime =
-                selectedNewTime;
-
-        final Context appContext =
-                getApplicationContext();
-
-        // 24.3. Chuyển sang trạng thái đang lưu
-        isSubmitting = true;
-        updateConfirmationState();
-
-        // 24.4. Gọi Repository trên luồng riêng
-        bookingExecutor.execute(() -> {
-
-            BookingRepository.BookingResult result;
-
-            try {
-
-                result =
-                        BookingRepository.rescheduleBooking(
-                                appContext,
-                                customerId,
-                                bookingCode,
-                                newDate,
-                                newTime
-                        );
-
-            } catch (RuntimeException e) {
-
-                result = null;
-            }
-
-            final BookingRepository.BookingResult finalResult =
-                    result;
-
-            // 24.5. Trả kết quả về Main Thread
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                isSubmitting = false;
-
-                // Session đã thay đổi
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 24.6. ĐỔI LỊCH THÀNH CÔNG
-                // ========================================
-
-                if (finalResult != null
-                        && finalResult.isSuccess()) {
-
-                    showRescheduleSuccessDialog(
-                            newDate,
-                            newTime
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 24.7. ĐỔI LỊCH THẤT BẠI
-                // ========================================
-
-                String errorMessage =
-                        finalResult != null
-                                ? normalizeValue(
-                                finalResult.getMessage()
-                        )
-                                : null;
-
-                if (errorMessage == null) {
-
-                    errorMessage =
-                            "Không thể đổi lịch hẹn. "
-                                    + "Vui lòng thử lại.";
-                }
-
-                updateConfirmationState();
-
-                txtRescheduleConfirmationStatus.setText(
-                        errorMessage
-                );
-
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle("Đổi lịch chưa thành công")
-                        .setMessage(errorMessage)
-                        .setPositiveButton(
-                                "Đã hiểu",
-                                (dialog, which) -> dialog.dismiss()
-                        )
-                        .show();
-            });
-        });
     }
 
-    // ========================================
-    // 25. HIỂN THỊ ĐỔI LỊCH THÀNH CÔNG
-    // ========================================
-
-    private void showRescheduleSuccessDialog(
-            String newDate,
-            String newTime
+    private boolean isCurrentDecision(
+            int version,
+            @NonNull String customerId
     ) {
-
-        // Ngăn đổi lại ngay trong khi Dialog hiển thị
-        isSubmitting = true;
-        updateConfirmationState();
-
-        String message =
-                "Lịch hẹn đã được cập nhật trên thiết bị."
-                        + "\n\n"
-                        + "Ngày mới: "
-                        + formatDisplayDate(newDate)
-                        + "\n"
-                        + "Giờ mới: "
-                        + newTime
-                        + "\n\n"
-                        + "Chưa đồng bộ với Backend.";
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Đổi lịch thành công")
-                .setMessage(message)
-                .setCancelable(false)
-                .setPositiveButton(
-                        "Xem lịch hẹn",
-                        (dialog, which) -> {
-
-                            // Quay về màn hình Booking Detail.
-                            // Detail sẽ tải lại Booking trong onResume().
-                            isSubmitting = false;
-                            finish();
-                        }
-                )
-                .show();
-    }
-
-    // ========================================
-    // 26. ĐỊNH DẠNG NGÀY HIỂN THỊ
-    // ========================================
-
-    private String formatDisplayDate(String dateText) {
-
-        Date date = parseStrictDate(dateText);
-
-        if (date == null) {
-            return dateText == null ? "--" : dateText;
-        }
-
-        SimpleDateFormat formatter =
-                new SimpleDateFormat(
-                        "EEEE, dd/MM/yyyy",
-                        new Locale("vi", "VN")
-                );
-
-        return formatter.format(date);
-    }
-
-    // ========================================
-    // 27. PHÂN TÍCH NGÀY YYYY-MM-DD
-    // ========================================
-
-    private Date parseStrictDate(String dateText) {
-
-        if (dateText == null
-                || !dateText.matches(
-                "[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        )) {
-
-            return null;
-        }
-
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
-
-        parser.setLenient(false);
-
-        try {
-
-            return parser.parse(dateText);
-
-        } catch (ParseException e) {
-
-            return null;
-        }
-    }
-
-    // ========================================
-    // 28. KIỂM TRA NGÀY ĐÃ QUA
-    // ========================================
-
-    private boolean isDateBeforeToday(Date date) {
-
-        if (date == null) {
-            return true;
-        }
-
-        Calendar selected = Calendar.getInstance();
-        selected.setTime(date);
-
-        Calendar today = Calendar.getInstance();
-
-        // Chỉ so sánh ngày, không so sánh giờ
-        selected.set(Calendar.HOUR_OF_DAY, 0);
-        selected.set(Calendar.MINUTE, 0);
-        selected.set(Calendar.SECOND, 0);
-        selected.set(Calendar.MILLISECOND, 0);
-
-        today.set(Calendar.HOUR_OF_DAY, 0);
-        today.set(Calendar.MINUTE, 0);
-        today.set(Calendar.SECOND, 0);
-        today.set(Calendar.MILLISECOND, 0);
-
-        return selected.before(today);
-    }
-
-    // ========================================
-    // 29. KIỂM TRA NGÀY GIỜ Ở TƯƠNG LAI
-    // ========================================
-
-    private boolean isFutureDateTime(
-            String dateText,
-            String timeText
-    ) {
-
-        if (dateText == null || timeText == null) {
-            return false;
-        }
-
-        if (!timeText.matches(
-                "([01][0-9]|2[0-3]):[0-5][0-9]"
-        )) {
-
-            return false;
-        }
-
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm",
-                        Locale.US
-                );
-
-        parser.setLenient(false);
-
-        try {
-
-            Date date = parser.parse(
-                    dateText + " " + timeText
-            );
-
-            return date != null
-                    && date.getTime()
-                    > System.currentTimeMillis();
-
-        } catch (ParseException e) {
-
-            return false;
-        }
-    }
-
-    // ========================================
-    // 30. CHUẨN HÓA CHUỖI
-    // ========================================
-
-    private String normalizeValue(String value) {
-
-        if (value == null) {
-            return null;
-        }
-
-        String result = value.trim();
-
-        return result.isEmpty()
-                ? null
-                : result;
-    }
-
-    // ========================================
-    // 31. HIỂN THỊ LỖI
-    // ========================================
-
-    private void showLoadError(String message) {
-
-        currentBooking = null;
-
-        // Ẩn Loading
-        progressCustomerRescheduleBooking.setVisibility(
-                View.GONE
+        return version == decisionVersion
+                && isSubmitting
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(
+                sessionManager.getUserId()
         );
+    }
 
-        // Ẩn nội dung
+    private void showLoading() {
         scrollCustomerRescheduleBooking.setVisibility(
                 View.GONE
         );
 
-        // Hiển thị lỗi
+        layoutCustomerRescheduleError.setVisibility(
+                View.GONE
+        );
+
+        progressCustomerRescheduleBooking.setVisibility(
+                View.VISIBLE
+        );
+
+        updateActions();
+    }
+
+    private void showError(
+            @NonNull String message
+    ) {
+        isLoading = false;
+
+        progressCustomerRescheduleBooking.setVisibility(
+                View.GONE
+        );
+
+        scrollCustomerRescheduleBooking.setVisibility(
+                View.GONE
+        );
+
         layoutCustomerRescheduleError.setVisibility(
                 View.VISIBLE
         );
 
-        txtCustomerRescheduleError.setText(message);
-
-        // Khóa các nút
-        btnRescheduleSelectDate.setEnabled(false);
-        btnConfirmReschedule.setEnabled(false);
-
-        txtRescheduleConfirmationStatus.setText(
-                "Không thể tiếp tục đổi lịch."
+        txtCustomerRescheduleError.setText(
+                message + "\nChạm để tải lại."
         );
+
+        updateActions();
     }
 
-    // ========================================
-    // 32. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
+    private boolean isKnownBookingStatus(
+            @Nullable String status
+    ) {
+        return "PENDING".equals(status)
+                || "CONFIRMED".equals(status)
+                || "IN_PROGRESS".equals(status)
+                || "COMPLETED".equals(status)
+                || "CANCELLED".equals(status);
+    }
+
+    private boolean isKnownRequestStatus(
+            @Nullable String status
+    ) {
+        return "PENDING".equals(status)
+                || "ACCEPTED".equals(status)
+                || "REJECTED".equals(status)
+                || "CANCELLED".equals(status);
+    }
+
+    @NonNull
+    private String getBookingStatusLabel(
+            @Nullable String status
+    ) {
+        if ("PENDING".equals(status)) {
+            return "Chờ xác nhận";
+        }
+
+        if ("CONFIRMED".equals(status)) {
+            return "Đã xác nhận";
+        }
+
+        if ("IN_PROGRESS".equals(status)) {
+            return "Đang thực hiện";
+        }
+
+        if ("COMPLETED".equals(status)) {
+            return "Đã hoàn thành";
+        }
+
+        if ("CANCELLED".equals(status)) {
+            return "Đã hủy";
+        }
+
+        return "Không xác định";
+    }
+
+    @NonNull
+    private String getRequestStatusLabel(
+            @Nullable String status
+    ) {
+        if ("PENDING".equals(status)) {
+            return "Chờ Customer quyết định";
+        }
+
+        if ("ACCEPTED".equals(status)) {
+            return "Đã chấp nhận";
+        }
+
+        if ("REJECTED".equals(status)) {
+            return "Đã từ chối";
+        }
+
+        if ("CANCELLED".equals(status)) {
+            return "Đã hủy đề xuất";
+        }
+
+        return "Không xác định";
+    }
+
+    @Nullable
+    private Date parseIsoDate(
+            @Nullable String value
+    ) {
+        if (isBlank(value)) {
+            return null;
+        }
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX"
+        };
+
+        for (String pattern : patterns) {
+            SimpleDateFormat formatter =
+                    new SimpleDateFormat(
+                            pattern,
+                            Locale.US
+                    );
+
+            formatter.setTimeZone(
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            formatter.setLenient(false);
+
+            ParsePosition position =
+                    new ParsePosition(0);
+
+            Date parsed = formatter.parse(
+                    value,
+                    position
+            );
+
+            if (parsed != null
+                    && position.getIndex() == value.length()) {
+                return parsed;
+            }
+        }
+
+        return null;
+    }
+
+    @NonNull
+    private String formatDate(
+            @Nullable Date date,
+            @NonNull String pattern
+    ) {
+        if (date == null) {
+            return "--";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAMESE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIMEZONE
+        );
+
+        return formatter.format(date);
+    }
+
+    @NonNull
+    private String getHttpError(
+            int code
+    ) {
+        if (code == 400) {
+            return "Dữ liệu phản hồi không hợp lệ.";
+        }
+
+        if (code == 401) {
+            return "Phiên đăng nhập đã hết hạn.";
+        }
+
+        if (code == 403) {
+            return "Tài khoản không có quyền phản hồi đề xuất.";
+        }
+
+        if (code == 404) {
+            return "Không tìm thấy đề xuất hoặc Booking của bạn.";
+        }
+
+        if (code == 409) {
+            return "Đề xuất đã thay đổi hoặc giờ đề xuất "
+                    + "không còn khả dụng.";
+        }
+
+        if (code >= 500) {
+            return "Máy chủ đang gặp sự cố.";
+        }
+
+        return "Không thể xử lý yêu cầu (HTTP "
+                + code
+                + ").";
+    }
+
+    @Nullable
+    private String normalize(
+            @Nullable String value
+    ) {
+        return isBlank(value)
+                ? null
+                : value.trim();
+    }
+
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private boolean isValidUuid(
+            @Nullable String value
+    ) {
+        return value != null
+                && UUID_PATTERN.matcher(
+                value.trim()
+        ).matches();
+    }
+
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
+
+        openLogin();
+        return false;
+    }
 
     private void openLogin() {
+        if (isRedirectingToLogin) {
+            return;
+        }
+
+        isRedirectingToLogin = true;
 
         Intent intent = new Intent(
-                CustomerRescheduleBookingActivity.this,
+                this,
                 LoginActivity.class
         );
 
@@ -1717,15 +1803,13 @@ public class CustomerRescheduleBookingActivity
         finish();
     }
 
-    // ========================================
-    // 33. GIẢI PHÓNG EXECUTOR
-    // ========================================
-
-    @Override
-    protected void onDestroy() {
-
-        bookingExecutor.shutdown();
-
-        super.onDestroy();
+    private void showToast(
+            @NonNull String message
+    ) {
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_SHORT
+        ).show();
     }
 }

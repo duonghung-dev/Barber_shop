@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/guestRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/background">
+    android:background="@color/background"
+    android:orientation="vertical">
 
-    <!-- Nội dung trang chủ -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true"
         android:scrollbars="none">
 
@@ -20,14 +19,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="20dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="28dp">
 
-            <!-- Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -45,11 +46,12 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="BARBER SHOP"
-                        android:textColor="@color/text_primary"
-                        android:textStyle="bold"
-                        android:textSize="25sp" />
+                        android:layout_marginTop="5dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="BARBERUPDATE"
+                        android:textColor="@color/primary"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
 
                 </LinearLayout>
 
@@ -57,16 +59,18 @@
                     android:id="@+id/btnOpenLogin"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
                     android:text="Đăng nhập"
                     android:textAllCaps="false"
                     android:textColor="@color/primary_dark"
                     android:textSize="13sp"
                     app:backgroundTint="@color/primary_light"
-                    app:cornerRadius="12dp" />
+                    app:cornerRadius="12dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp" />
 
             </LinearLayout>
 
-            <!-- Search -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSearch"
                 android:layout_width="match_parent"
@@ -74,6 +78,7 @@
                 android:layout_marginTop="24dp"
                 android:clickable="true"
                 android:focusable="true"
+                android:contentDescription="Tìm kiếm dịch vụ, chi nhánh và Barber"
                 app:cardBackgroundColor="@color/surface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
@@ -83,23 +88,24 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp">
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
-                        android:layout_width="32dp"
-                        android:layout_height="wrap_content"
+                        android:layout_width="30dp"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
                         android:text="⌕"
                         android:textColor="@color/primary"
-                        android:textSize="30sp"
-                        android:gravity="center" />
+                        android:textSize="30sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:layout_marginStart="10dp"
                         android:text="Tìm dịch vụ, chi nhánh, Barber..."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
@@ -108,13 +114,12 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Banner -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="22dp"
                 app:cardBackgroundColor="@color/primary_dark"
-                app:cardCornerRadius="18dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp">
 
                 <LinearLayout
@@ -126,16 +131,17 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
                         android:text="CHĂM SÓC PHONG CÁCH CỦA BẠN"
                         android:textColor="@color/primary_light"
                         android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.05" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
+                        android:fontFamily="sans-serif-medium"
                         android:text="Lịch lãm trong từng đường kéo"
                         android:textColor="@color/white"
                         android:textSize="24sp"
@@ -145,33 +151,35 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Khám phá các dịch vụ chăm sóc tóc và lựa chọn Barber phù hợp."
+                        android:lineSpacingExtra="4dp"
+                        android:text="Khám phá dịch vụ chăm sóc tóc và lựa chọn Barber phù hợp với phong cách của bạn."
                         android:textColor="@color/primary_light"
-                        android:textSize="14sp"
-                        android:lineSpacingExtra="3dp" />
+                        android:textSize="14sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExploreServices"
                         android:layout_width="wrap_content"
                         android:layout_height="48dp"
-                        android:layout_marginTop="20dp"
+                        android:layout_marginTop="22dp"
                         android:text="Khám phá dịch vụ"
                         android:textAllCaps="false"
                         android:textColor="@color/primary_dark"
+                        android:textSize="14sp"
                         app:backgroundTint="@color/white"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
 
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Tiêu đề dịch vụ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="30dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="0dp"
@@ -186,24 +194,27 @@
                     android:id="@+id/txtSeeAllServices"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
                     android:text="Xem tất cả"
                     android:textColor="@color/primary"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
             </LinearLayout>
 
-            <!-- Danh sách dịch vụ -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipToPadding="false"
                 android:scrollbars="none">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:paddingVertical="4dp">
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
 
                     <include
                         android:id="@+id/itemServiceHaircut"
@@ -221,7 +232,6 @@
 
             </HorizontalScrollView>
 
-            <!-- Chi nhánh -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -239,7 +249,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="14dp"
+                app:cardCornerRadius="16dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/border_default"
                 app:strokeWidth="1dp">
@@ -247,24 +257,24 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:padding="16dp"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="56dp"
                         android:layout_height="56dp"
-                        android:gravity="center"
                         android:background="@drawable/bg_forgot_password_icon"
+                        android:gravity="center"
                         android:text="⌖"
-                        android:textSize="30sp"
-                        android:textColor="@color/primary" />
+                        android:textColor="@color/primary"
+                        android:textSize="30sp" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:layout_marginStart="14dp"
+                        android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
@@ -278,7 +288,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
+                            android:layout_marginTop="6dp"
                             android:text="Xem địa chỉ và thông tin chi nhánh"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
@@ -288,15 +298,16 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center"
                         android:text="›"
                         android:textColor="@color/primary"
-                        android:textSize="30sp" />
+                        android:textSize="28sp" />
 
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Tiêu đề Barber -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -317,53 +328,61 @@
                     android:id="@+id/txtSeeAllBarbers"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
                     android:text="Xem tất cả"
                     android:textColor="@color/primary"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
             </LinearLayout>
 
-            <!-- Các card Barber minh họa -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardBarberOne"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
                     android:clickable="true"
                     android:focusable="true"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
                     app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp"
-                    app:cardElevation="0dp">
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
                         android:orientation="vertical"
                         android:padding="16dp">
 
                         <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="80dp"
-                            android:background="@color/primary_light"
+                            android:id="@+id/txtBarberOneAvatar"
+                            android:layout_width="76dp"
+                            android:layout_height="76dp"
+                            android:background="@drawable/bg_forgot_password_icon"
                             android:gravity="center"
                             android:text="B1"
                             android:textColor="@color/primary_dark"
-                            android:textSize="28sp"
+                            android:textSize="26sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/txtBarberOneName"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="14dp"
+                            android:ellipsize="end"
+                            android:gravity="center"
+                            android:maxLines="1"
                             android:text="Barber mẫu 01"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
@@ -372,7 +391,8 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="7dp"
+                            android:gravity="center"
                             android:text="Xem chi tiết"
                             android:textColor="@color/primary"
                             android:textSize="12sp" />
@@ -385,36 +405,42 @@
                     android:id="@+id/cardBarberTwo"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginStart="6dp"
+                    android:layout_weight="1"
                     android:clickable="true"
                     android:focusable="true"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
                     app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp"
-                    app:cardElevation="0dp">
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
                         android:orientation="vertical"
                         android:padding="16dp">
 
                         <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="80dp"
-                            android:background="@color/primary_light"
+                            android:id="@+id/txtBarberTwoAvatar"
+                            android:layout_width="76dp"
+                            android:layout_height="76dp"
+                            android:background="@drawable/bg_forgot_password_icon"
                             android:gravity="center"
                             android:text="B2"
                             android:textColor="@color/primary_dark"
-                            android:textSize="28sp"
+                            android:textSize="26sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/txtBarberTwoName"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="14dp"
+                            android:ellipsize="end"
+                            android:gravity="center"
+                            android:maxLines="1"
                             android:text="Barber mẫu 02"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
@@ -423,7 +449,8 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="7dp"
+                            android:gravity="center"
                             android:text="Xem chi tiết"
                             android:textColor="@color/primary"
                             android:textSize="12sp" />
@@ -437,10 +464,9 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:layout_marginBottom="12dp"
-                android:text="Dữ liệu minh họa – chưa kết nối hệ thống"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
+                android:text="Một số nội dung đang sử dụng dữ liệu minh họa."
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
@@ -448,7 +474,6 @@
 
     </ScrollView>
 
-    <!-- Bottom Navigation cố định -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/guestBottomNav"
         android:layout_width="match_parent"
@@ -456,7 +481,6 @@
         android:background="@color/surface"
         app:itemIconTint="@color/guest_nav_tint"
         app:itemTextColor="@color/guest_nav_tint"
-        app:itemActiveIndicatorColor="@color/primary_light"
         app:labelVisibilityMode="labeled"
         app:menu="@menu/menu_guest_bottom_nav" />
 

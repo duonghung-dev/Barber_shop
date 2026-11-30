@@ -1,5 +1,4 @@
 
-
 package com.example.barber_shop.ui.guest.branch;
 
 import android.content.Intent;
@@ -7,9 +6,12 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -19,24 +21,44 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.data.model.Branch;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
 import com.example.barber_shop.data.repository.BranchRepository;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class BranchListActivity extends AppCompatActivity {
 
+    public static final String EXTRA_USE_SAMPLE_BRANCHES =
+            "extra_use_sample_branches";
+
     private MaterialToolbar toolbarBranches;
     private TextInputEditText edtBranchSearch;
     private RecyclerView recyclerBranches;
+
     private TextView txtEmptyBranches;
+    private TextView txtBranchCount;
+
+    private ProgressBar progressBranches;
+    private MaterialButton btnRetryBranches;
 
     private BranchAdapter branchAdapter;
 
-    private final List<Branch> allBranches = new ArrayList<>();
+    private final List<Branch> allBranches =
+            new ArrayList<>();
+
+    private final List<BranchResponse> allPublicBranches =
+            new ArrayList<>();
+
+    private boolean usingSampleBranches = false;
+    private boolean hasLoadedBranches = false;
+
+    private int loadVersion = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,17 +70,16 @@ public class BranchListActivity extends AppCompatActivity {
         setupWindowInsets();
         initViews();
         setupRecyclerView();
-        loadSampleBranches();
         setupListeners();
+        loadBranches();
     }
 
-    // ========================================
-    // 1. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
-
     private void setupWindowInsets() {
-
         View root = findViewById(R.id.branchListRoot);
+
+        if (root == null) {
+            return;
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
@@ -80,12 +101,7 @@ public class BranchListActivity extends AppCompatActivity {
         );
     }
 
-    // ========================================
-    // 2. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
         toolbarBranches = findViewById(
                 R.id.toolbarBranches
         );
@@ -101,54 +117,39 @@ public class BranchListActivity extends AppCompatActivity {
         txtEmptyBranches = findViewById(
                 R.id.txtEmptyBranches
         );
+
+        txtBranchCount = findViewById(
+                R.id.txtBranchCount
+        );
+
+        progressBranches = findViewById(
+                R.id.progressBranches
+        );
+
+        btnRetryBranches = findViewById(
+                R.id.btnRetryBranches
+        );
     }
 
-    // ========================================
-    // 3. THIẾT LẬP RECYCLERVIEW
-    // ========================================
-
     private void setupRecyclerView() {
-
         branchAdapter = new BranchAdapter(
-                branch -> openBranchDetail(branch)
+                this::openBranchDetail
         );
 
         recyclerBranches.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        recyclerBranches.setAdapter(branchAdapter);
-    }
-
-    // ========================================
-    // 4. LẤY DỮ LIỆU TỪ REPOSITORY
-    // ========================================
-
-    private void loadSampleBranches() {
-
-        allBranches.clear();
-
-        allBranches.addAll(
-                BranchRepository.getSampleBranches()
-        );
-
-        updateBranchList(
-                new ArrayList<>(allBranches)
+        recyclerBranches.setAdapter(
+                branchAdapter
         );
     }
-
-    // ========================================
-    // 5. XỬ LÝ SỰ KIỆN
-    // ========================================
 
     private void setupListeners() {
-
-        // Quay về Guest Home
         toolbarBranches.setNavigationOnClickListener(
                 v -> finish()
         );
 
-        // Tìm kiếm theo thời gian thực
         edtBranchSearch.addTextChangedListener(
                 new TextWatcher() {
 
@@ -178,69 +179,362 @@ public class BranchListActivity extends AppCompatActivity {
                     }
                 }
         );
+
+        btnRetryBranches.setOnClickListener(
+                v -> loadBranches()
+        );
     }
 
-    // ========================================
-    // 6. TÌM KIẾM CHI NHÁNH
-    // ========================================
+    private void loadBranches() {
+        usingSampleBranches = getIntent() != null
+                && getIntent().getBooleanExtra(
+                EXTRA_USE_SAMPLE_BRANCHES,
+                false
+        );
 
-    private void filterBranches(String keyword) {
+        if (usingSampleBranches) {
+            loadSampleBranches();
+        } else {
+            loadPublicBranches();
+        }
+    }
 
-        String query = keyword.trim()
-                .toLowerCase(Locale.ROOT);
+    private void loadSampleBranches() {
+        loadVersion++;
 
-        List<Branch> filteredBranches = new ArrayList<>();
+        hasLoadedBranches = false;
 
-        for (Branch branch : allBranches) {
+        allBranches.clear();
+        allPublicBranches.clear();
 
-            String name = branch.getName()
-                    .toLowerCase(Locale.ROOT);
+        showLoading();
 
-            String address = branch.getAddress()
-                    .toLowerCase(Locale.ROOT);
+        allBranches.addAll(
+                BranchRepository.getSampleBranches()
+        );
+
+        hasLoadedBranches = true;
+
+        filterBranches(getSearchKeyword());
+    }
+
+    private void loadPublicBranches() {
+        final int requestId = ++loadVersion;
+
+        hasLoadedBranches = false;
+
+        allBranches.clear();
+        allPublicBranches.clear();
+
+        showLoading();
+
+        BranchRepository.getPublicBranches(
+                new BranchRepository.PublicBranchesCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            allPublicBranches.clear();
+
+                            for (BranchResponse branch : branches) {
+                                if (branch == null
+                                        || !branch.isActive()
+                                        || isBlank(branch.getId())
+                                        || isBlank(branch.getName())) {
+                                    continue;
+                                }
+
+                                allPublicBranches.add(branch);
+                            }
+
+                            hasLoadedBranches = true;
+
+                            filterBranches(
+                                    getSearchKeyword()
+                            );
+                        });
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        runOnUiThread(() -> {
+                            if (!canApplyResult(requestId)) {
+                                return;
+                            }
+
+                            showLoadError(message);
+                        });
+                    }
+                }
+        );
+    }
+
+    private void filterBranches(
+            @Nullable String keyword
+    ) {
+        if (!hasLoadedBranches) {
+            return;
+        }
+
+        String query = normalizeText(keyword);
+
+        if (usingSampleBranches) {
+            List<Branch> filteredBranches =
+                    new ArrayList<>();
+
+            for (Branch branch : allBranches) {
+                if (branch == null) {
+                    continue;
+                }
+
+                String name = normalizeText(
+                        branch.getName()
+                );
+
+                String address = normalizeText(
+                        branch.getAddress()
+                );
+
+                if (name.contains(query)
+                        || address.contains(query)) {
+                    filteredBranches.add(branch);
+                }
+            }
+
+            updateBranchList(filteredBranches);
+            return;
+        }
+
+        List<BranchResponse> filteredBranches =
+                new ArrayList<>();
+
+        for (BranchResponse branch : allPublicBranches) {
+            if (branch == null) {
+                continue;
+            }
+
+            String name = normalizeText(
+                    branch.getName()
+            );
+
+            String address = normalizeText(
+                    branch.getAddress()
+            );
 
             if (name.contains(query)
                     || address.contains(query)) {
-
                 filteredBranches.add(branch);
             }
         }
 
-        updateBranchList(filteredBranches);
+        updatePublicBranchList(filteredBranches);
     }
 
-    // ========================================
-    // 7. CẬP NHẬT DANH SÁCH
-    // ========================================
+    private void updateBranchList(
+            @NonNull List<Branch> branches
+    ) {
+        branchAdapter.submitList(
+                new ArrayList<>(branches)
+        );
 
-    private void updateBranchList(List<Branch> branches) {
-
-        branchAdapter.submitList(branches);
-
-        txtEmptyBranches.setVisibility(
-                branches.isEmpty()
-                        ? View.VISIBLE
-                        : View.GONE
+        updateListState(
+                branches.size()
         );
     }
 
-    // ========================================
-    // 8. ĐIỀU HƯỚNG ĐẾN BRANCH DETAIL
-    // ========================================
+    private void updatePublicBranchList(
+            @NonNull List<BranchResponse> branches
+    ) {
+        branchAdapter.submitPublicBranches(
+                new ArrayList<>(branches)
+        );
 
-    private void openBranchDetail(Branch branch) {
+        updateListState(
+                branches.size()
+        );
+    }
 
+    private void updateListState(int branchCount) {
+        progressBranches.setVisibility(
+                View.GONE
+        );
+
+        btnRetryBranches.setVisibility(
+                View.GONE
+        );
+
+        recyclerBranches.setVisibility(
+                View.VISIBLE
+        );
+
+        txtBranchCount.setText(
+                String.format(
+                        new Locale("vi", "VN"),
+                        "%d chi nhánh",
+                        branchCount
+                )
+        );
+
+        if (branchCount == 0) {
+            String keyword = getSearchKeyword();
+
+            if (!keyword.isEmpty()) {
+                txtEmptyBranches.setText(
+                        "Không tìm thấy chi nhánh phù hợp."
+                );
+            } else if (usingSampleBranches) {
+                txtEmptyBranches.setText(
+                        "Chưa có dữ liệu chi nhánh minh họa."
+                );
+            } else {
+                txtEmptyBranches.setText(
+                        "Hiện chưa có chi nhánh đang hoạt động."
+                );
+            }
+
+            txtEmptyBranches.setVisibility(
+                    View.VISIBLE
+            );
+        } else {
+            txtEmptyBranches.setVisibility(
+                    View.GONE
+            );
+        }
+    }
+
+    private void showLoading() {
+        progressBranches.setVisibility(
+                View.VISIBLE
+        );
+
+        recyclerBranches.setVisibility(
+                View.GONE
+        );
+
+        txtEmptyBranches.setVisibility(
+                View.GONE
+        );
+
+        btnRetryBranches.setVisibility(
+                View.GONE
+        );
+
+        txtBranchCount.setText(
+                "Đang tải danh sách chi nhánh..."
+        );
+    }
+
+    private void showLoadError(
+            @Nullable String message
+    ) {
+        hasLoadedBranches = false;
+
+        allBranches.clear();
+        allPublicBranches.clear();
+
+        branchAdapter.submitList(
+                new ArrayList<>()
+        );
+
+        progressBranches.setVisibility(
+                View.GONE
+        );
+
+        recyclerBranches.setVisibility(
+                View.GONE
+        );
+
+        txtBranchCount.setText(
+                "Không thể tải danh sách chi nhánh"
+        );
+
+        txtEmptyBranches.setText(
+                isBlank(message)
+                        ? "Không thể lấy dữ liệu chi nhánh. "
+                          + "Vui lòng thử lại."
+                        : message
+        );
+
+        txtEmptyBranches.setVisibility(
+                View.VISIBLE
+        );
+
+        btnRetryBranches.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    @NonNull
+    private String getSearchKeyword() {
+        Editable editable = edtBranchSearch.getText();
+
+        if (editable == null) {
+            return "";
+        }
+
+        return editable.toString().trim();
+    }
+
+    @NonNull
+    private String normalizeText(
+            @Nullable String value
+    ) {
+        String safeValue = value == null
+                ? ""
+                : value.trim();
+
+        String normalized = Normalizer.normalize(
+                safeValue,
+                Normalizer.Form.NFD
+        );
+
+        return normalized
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private boolean canApplyResult(int requestId) {
+        return requestId == loadVersion
+                && !isFinishing()
+                && !isDestroyed();
+    }
+
+    private void openBranchDetail(
+            @NonNull Branch branch
+    ) {
         Intent intent = new Intent(
                 BranchListActivity.this,
                 BranchDetailActivity.class
         );
 
-        // Chỉ gửi ID chi nhánh
         intent.putExtra(
                 BranchDetailActivity.EXTRA_BRANCH_ID,
                 branch.getId()
         );
 
         startActivity(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        loadVersion++;
+        super.onDestroy();
     }
 }

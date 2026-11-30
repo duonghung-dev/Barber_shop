@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.widget.AppCompatImageView;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
@@ -20,19 +21,11 @@ import java.util.Objects;
 public class SearchAdapter
         extends ListAdapter<SearchResult, SearchAdapter.SearchViewHolder> {
 
-    // ========================================
-    // 1. INTERFACE XỬ LÝ CLICK
-    // ========================================
-
     public interface OnSearchResultClickListener {
         void onResultClick(SearchResult result);
     }
 
     private final OnSearchResultClickListener listener;
-
-    // ========================================
-    // 2. SO SÁNH DỮ LIỆU
-    // ========================================
 
     private static final DiffUtil.ItemCallback<SearchResult>
             DIFF_CALLBACK =
@@ -44,7 +37,10 @@ public class SearchAdapter
                         @NonNull SearchResult newItem
                 ) {
                     return oldItem.getType() == newItem.getType()
-                            && oldItem.getId().equals(newItem.getId());
+                            && Objects.equals(
+                            oldItem.getId(),
+                            newItem.getId()
+                    );
                 }
 
                 @Override
@@ -52,23 +48,23 @@ public class SearchAdapter
                         @NonNull SearchResult oldItem,
                         @NonNull SearchResult newItem
                 ) {
-                    return Objects.equals(
+                    return oldItem.getType() == newItem.getType()
+                            && Objects.equals(
                             oldItem.getTitle(),
                             newItem.getTitle()
-                    ) && Objects.equals(
+                    )
+                            && Objects.equals(
                             oldItem.getSubtitle(),
                             newItem.getSubtitle()
-                    ) && Objects.equals(
+                    )
+                            && Objects.equals(
                             oldItem.getDescription(),
                             newItem.getDescription()
-                    ) && oldItem.getImageResId()
+                    )
+                            && oldItem.getImageResId()
                             == newItem.getImageResId();
                 }
             };
-
-    // ========================================
-    // 3. CONSTRUCTOR
-    // ========================================
 
     public SearchAdapter(
             OnSearchResultClickListener listener
@@ -77,17 +73,12 @@ public class SearchAdapter
         this.listener = listener;
     }
 
-    // ========================================
-    // 4. TẠO VIEW HOLDER
-    // ========================================
-
     @NonNull
     @Override
     public SearchViewHolder onCreateViewHolder(
             @NonNull ViewGroup parent,
             int viewType
     ) {
-
         View view = LayoutInflater.from(
                 parent.getContext()
         ).inflate(
@@ -99,61 +90,129 @@ public class SearchAdapter
         return new SearchViewHolder(view);
     }
 
-    // ========================================
-    // 5. HIỂN THỊ KẾT QUẢ
-    // ========================================
-
     @Override
     public void onBindViewHolder(
             @NonNull SearchViewHolder holder,
             int position
     ) {
-
         SearchResult result = getItem(position);
 
-        holder.txtType.setText(
-                result.getTypeLabel()
+        String typeLabel = result.getTypeLabel();
+
+        String title = getDisplayText(
+                result.getTitle(),
+                "Chưa cập nhật tên"
         );
 
-        holder.txtTitle.setText(
-                result.getTitle()
-        );
+        holder.txtType.setText(typeLabel);
+        holder.txtTitle.setText(title);
 
-        holder.txtSubtitle.setText(
+        setOptionalText(
+                holder.txtSubtitle,
                 result.getSubtitle()
         );
 
-        holder.txtDescription.setText(
+        setOptionalText(
+                holder.txtDescription,
                 result.getDescription()
         );
 
-        holder.imgResult.setImageResource(
-                result.getImageResId()
+        int imageResId = result.getImageResId();
+
+        if (imageResId <= 0) {
+            imageResId = getDefaultImageResId(
+                    result.getType()
+            );
+        }
+
+        holder.imgResult.setImageResource(imageResId);
+
+        holder.imgResult.setContentDescription(
+                "Biểu tượng " + typeLabel
+        );
+
+        holder.itemView.setContentDescription(
+                "Xem chi tiết "
+                        + typeLabel
+                        + ": "
+                        + title
         );
 
         holder.itemView.setOnClickListener(v -> {
+            int adapterPosition =
+                    holder.getBindingAdapterPosition();
+
+            if (adapterPosition == RecyclerView.NO_POSITION
+                    || adapterPosition >= getItemCount()) {
+                return;
+            }
 
             if (listener != null) {
-                listener.onResultClick(result);
+                SearchResult selectedResult =
+                        getItem(adapterPosition);
+
+                listener.onResultClick(selectedResult);
             }
         });
     }
 
-    // ========================================
-    // 6. VIEW HOLDER
-    // ========================================
+    private static void setOptionalText(
+            @NonNull TextView textView,
+            @Nullable String value
+    ) {
+        if (isBlank(value)) {
+            textView.setText("");
+            textView.setVisibility(View.GONE);
+        } else {
+            textView.setText(value.trim());
+            textView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @NonNull
+    private static String getDisplayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        return isBlank(value)
+                ? fallback
+                : value.trim();
+    }
+
+    private static boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private static int getDefaultImageResId(
+            @Nullable SearchResult.Type type
+    ) {
+        if (type == SearchResult.Type.SERVICE) {
+            return R.drawable.ic_guest_nav_service;
+        }
+
+        if (type == SearchResult.Type.BARBER) {
+            return R.drawable.ic_guest_nav_account;
+        }
+
+        return R.drawable.ic_guest_nav_branch;
+    }
 
     static class SearchViewHolder
             extends RecyclerView.ViewHolder {
 
-        AppCompatImageView imgResult;
+        final AppCompatImageView imgResult;
 
-        TextView txtType;
-        TextView txtTitle;
-        TextView txtSubtitle;
-        TextView txtDescription;
+        final TextView txtType;
+        final TextView txtTitle;
+        final TextView txtSubtitle;
+        final TextView txtDescription;
 
-        SearchViewHolder(@NonNull View itemView) {
+        SearchViewHolder(
+                @NonNull View itemView
+        ) {
             super(itemView);
 
             imgResult = itemView.findViewById(

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -8,9 +9,7 @@
     android:orientation="vertical"
     android:background="@color/background">
 
-    <!-- ========================================
-         1. TOOLBAR
-         ======================================== -->
+    <!-- 1. TOOLBAR -->
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbarCustomerSearch"
@@ -22,9 +21,7 @@
         app:navigationIcon="@drawable/ic_guest_branch_back"
         app:navigationIconTint="@color/primary" />
 
-    <!-- ========================================
-         2. TIÊU ĐỀ TÌM KIẾM
-         ======================================== -->
+    <!-- 2. TIÊU ĐỀ TÌM KIẾM -->
 
     <TextView
         android:layout_width="match_parent"
@@ -36,8 +33,6 @@
         android:textSize="22sp"
         android:textStyle="bold" />
 
-    <!-- Mô tả chức năng tìm kiếm -->
-
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -47,9 +42,7 @@
         android:textColor="@color/text_secondary"
         android:textSize="14sp" />
 
-    <!-- ========================================
-         3. THANH TÌM KIẾM TỔNG HỢP
-         ======================================== -->
+    <!-- 3. THANH TÌM KIẾM TỔNG HỢP -->
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/tilCustomerGlobalSearch"
@@ -63,8 +56,6 @@
         app:startIconDrawable="@drawable/ic_guest_branch_search"
         app:startIconTint="@color/primary">
 
-        <!-- Ô nhập từ khóa -->
-
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edtCustomerGlobalSearch"
             android:layout_width="match_parent"
@@ -77,9 +68,7 @@
 
     </com.google.android.material.textfield.TextInputLayout>
 
-    <!-- ========================================
-         4. TIÊU ĐỀ BỘ LỌC
-         ======================================== -->
+    <!-- 4. TIÊU ĐỀ BỘ LỌC -->
 
     <TextView
         android:layout_width="match_parent"
@@ -91,9 +80,7 @@
         android:textSize="15sp"
         android:textStyle="bold" />
 
-    <!-- ========================================
-         5. BỘ LỌC THEO LOẠI KẾT QUẢ
-         ======================================== -->
+    <!-- 5. BỘ LỌC THEO LOẠI KẾT QUẢ -->
 
     <HorizontalScrollView
         android:layout_width="match_parent"
@@ -110,9 +97,7 @@
             app:singleSelection="true"
             app:selectionRequired="true">
 
-            <!-- ========================================
-                 5.1. HIỂN THỊ TẤT CẢ
-                 ======================================== -->
+            <!-- 5.1. HIỂN THỊ TẤT CẢ -->
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipCustomerSearchAll"
@@ -123,9 +108,7 @@
                 android:checkable="true"
                 android:checked="true" />
 
-            <!-- ========================================
-                 5.2. LỌC THEO CHI NHÁNH
-                 ======================================== -->
+            <!-- 5.2. LỌC THEO CHI NHÁNH -->
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipCustomerSearchBranches"
@@ -135,9 +118,7 @@
                 android:text="Chi nhánh"
                 android:checkable="true" />
 
-            <!-- ========================================
-                 5.3. LỌC THEO DỊCH VỤ
-                 ======================================== -->
+            <!-- 5.3. LỌC THEO DỊCH VỤ -->
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipCustomerSearchServices"
@@ -147,9 +128,7 @@
                 android:text="Dịch vụ"
                 android:checkable="true" />
 
-            <!-- ========================================
-                 5.4. LỌC THEO BARBER
-                 ======================================== -->
+            <!-- 5.4. LỌC THEO BARBER -->
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipCustomerSearchBarbers"
@@ -163,9 +142,7 @@
 
     </HorizontalScrollView>
 
-    <!-- ========================================
-         6. HIỂN THỊ SỐ LƯỢNG KẾT QUẢ
-         ======================================== -->
+    <!-- 6. HIỂN THỊ SỐ LƯỢNG KẾT QUẢ -->
 
     <TextView
         android:id="@+id/txtCustomerSearchResultCount"
@@ -178,18 +155,14 @@
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
-    <!-- ========================================
-         7. KHU VỰC HIỂN THỊ KẾT QUẢ
-         ======================================== -->
+    <!-- 7. KHU VỰC HIỂN THỊ KẾT QUẢ -->
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- ========================================
-             7.1. RECYCLERVIEW
-             ======================================== -->
+        <!-- 7.1. RECYCLERVIEW -->
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerCustomerSearchResults"
@@ -198,11 +171,10 @@
             android:paddingHorizontal="16dp"
             android:paddingBottom="16dp"
             android:clipToPadding="false"
-            android:scrollbars="vertical" />
+            android:scrollbars="vertical"
+            android:visibility="gone" />
 
-        <!-- ========================================
-             7.2. TRẠNG THÁI KHÔNG CÓ KẾT QUẢ
-             ======================================== -->
+        <!-- 7.2. TRẠNG THÁI KHÔNG CÓ KẾT QUẢ -->
 
         <TextView
             android:id="@+id/txtEmptyCustomerSearch"
@@ -215,6 +187,81 @@
             android:textColor="@color/text_secondary"
             android:textSize="15sp"
             android:visibility="gone" />
+
+        <!-- 7.3. TRẠNG THÁI ĐANG TẢI DỮ LIỆU -->
+
+        <ProgressBar
+            android:id="@+id/progressCustomerSearch"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/primary"
+            android:contentDescription="Đang tải dữ liệu tìm kiếm"
+            android:visibility="gone" />
+
+        <!-- 7.4. TRẠNG THÁI LỖI KẾT NỐI BACKEND -->
+
+        <LinearLayout
+            android:id="@+id/layoutCustomerSearchError"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:padding="24dp"
+            android:background="@color/background"
+            android:visibility="gone">
+
+            <!-- BIỂU TƯỢNG THÔNG BÁO LỖI -->
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚠"
+                android:textColor="@color/primary"
+                android:textSize="42sp"
+                android:importantForAccessibility="no" />
+
+            <!-- TIÊU ĐỀ THÔNG BÁO LỖI -->
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="Không thể tải dữ liệu"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <!-- NỘI DUNG THÔNG BÁO LỖI -->
+
+            <TextView
+                android:id="@+id/txtCustomerSearchError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:text="Không thể tải dữ liệu tìm kiếm. Vui lòng thử lại."
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:lineSpacingExtra="3dp" />
+
+            <!-- NÚT THỬ LẠI -->
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCustomerSearchRetry"
+                android:layout_width="180dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="22dp"
+                android:text="Thử lại"
+                android:textAllCaps="false"
+                android:textColor="@color/surface"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="12dp" />
+
+        </LinearLayout>
 
     </FrameLayout>
 

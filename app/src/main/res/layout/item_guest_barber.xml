@@ -2,6 +2,7 @@
 <com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="14dp"
@@ -19,17 +20,15 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Thông tin Barber -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Avatar -->
             <FrameLayout
-                android:layout_width="84dp"
-                android:layout_height="84dp"
+                android:layout_width="88dp"
+                android:layout_height="88dp"
                 android:background="@drawable/bg_splash_icon">
 
                 <androidx.appcompat.widget.AppCompatImageView
@@ -38,12 +37,12 @@
                     android:layout_height="48dp"
                     android:layout_gravity="center"
                     android:contentDescription="Ảnh đại diện Barber"
+                    android:scaleType="centerInside"
                     android:src="@drawable/ic_guest_nav_account"
                     app:tint="@color/primary" />
 
             </FrameLayout>
 
-            <!-- Nội dung -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -55,40 +54,51 @@
                     android:id="@+id/txtBarberName"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Nguyễn Minh Anh"
+                    android:ellipsize="end"
+                    android:maxLines="2"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="Nguyễn Minh Anh" />
 
                 <TextView
                     android:id="@+id/txtBarberSpecialty"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Cắt tóc nam"
+                    android:layout_marginTop="7dp"
+                    android:ellipsize="end"
+                    android:lineSpacingExtra="2dp"
+                    android:maxLines="2"
                     android:textColor="@color/primary"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    tools:text="Tư vấn kiểu tóc và tạo kiểu phù hợp" />
 
                 <TextView
                     android:id="@+id/txtBarberBranch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Barber Shop - Chi nhánh 01"
+                    android:layout_marginTop="8dp"
+                    android:ellipsize="end"
+                    android:lineSpacingExtra="2dp"
+                    android:maxLines="2"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
-                    android:maxLines="2"
-                    android:ellipsize="end" />
+                    tools:text="Barber Shop - Chi nhánh 01" />
 
             </LinearLayout>
 
         </LinearLayout>
 
-        <!-- Kinh nghiệm và đánh giá -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="16dp"
+            android:background="@color/border_default" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -97,22 +107,24 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="5 năm kinh nghiệm"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                tools:text="5 năm kinh nghiệm" />
 
             <TextView
                 android:id="@+id/txtBarberRating"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="★ 4.8"
+                android:layout_marginStart="12dp"
                 android:textColor="@color/status_pending"
                 android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="★ 4.8" />
 
         </LinearLayout>
 
-        <!-- Xem chi tiết -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

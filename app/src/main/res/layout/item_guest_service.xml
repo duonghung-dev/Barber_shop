@@ -2,6 +2,7 @@
 <com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
@@ -16,88 +17,104 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:padding="14dp">
 
-        <!-- Hình minh họa dịch vụ -->
         <FrameLayout
-            android:layout_width="76dp"
-            android:layout_height="76dp"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
             android:background="@drawable/bg_splash_icon">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/imgService"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_splash_scissors"
-                android:contentDescription="Biểu tượng dịch vụ"
-                app:tint="@color/primary" />
+                android:contentDescription="Hình ảnh dịch vụ"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_splash_scissors" />
 
         </FrameLayout>
 
-        <!-- Thông tin dịch vụ -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:layout_marginStart="14dp"
+            android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/txtServiceName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Cắt tóc nam"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="2"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="Cắt tóc nam" />
 
             <TextView
                 android:id="@+id/txtServiceCategory"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Cắt tóc"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/primary"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="Cắt tóc" />
 
             <TextView
                 android:id="@+id/txtServiceDescription"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="7dp"
-                android:text="Mô tả dịch vụ"
+                android:ellipsize="end"
+                android:lineSpacingExtra="3dp"
+                android:maxLines="2"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
-                android:maxLines="2"
-                android:ellipsize="end" />
+                tools:text="Tư vấn và cắt tóc phù hợp với khuôn mặt và phong cách của bạn." />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="10dp"
+                android:background="@color/border_default" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/txtServiceDuration"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="30 phút"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:textSize="12sp"
+                    tools:text="30 phút" />
 
                 <TextView
                     android:id="@+id/txtServicePrice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="100.000 đ"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
                     android:textColor="@color/primary"
                     android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="100.000 đ" />
 
             </LinearLayout>
 

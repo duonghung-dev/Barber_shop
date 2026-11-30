@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/customerBarberDetailRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/background">
 
-    <!-- ========================================
-         1. TOOLBAR
-         ======================================== -->
+    <!-- 1. TOOLBAR -->
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbarCustomerBarberDetail"
@@ -22,9 +22,7 @@
         app:navigationIcon="@drawable/ic_guest_branch_back"
         app:navigationIconTint="@color/primary" />
 
-    <!-- ========================================
-         2. NỘI DUNG CÓ THỂ CUỘN
-         ======================================== -->
+    <!-- 2. NỘI DUNG CÓ THỂ CUỘN -->
 
     <ScrollView
         android:layout_width="match_parent"
@@ -39,9 +37,7 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <!-- ========================================
-                 3. ẢNH ĐẠI DIỆN BARBER
-                 ======================================== -->
+            <!-- 3. ẢNH ĐẠI DIỆN BARBER -->
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
@@ -67,9 +63,7 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========================================
-                 4. TÊN BARBER VÀ NÚT YÊU THÍCH
-                 ======================================== -->
+            <!-- 4. TÊN BARBER VÀ NÚT YÊU THÍCH -->
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -78,36 +72,17 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
-                <!-- 4.1. Tên Barber -->
-
                 <TextView
                     android:id="@+id/txtCustomerDetailBarberName"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Nguyễn Minh Anh"
                     android:textColor="@color/text_primary"
                     android:textSize="24sp"
                     android:textStyle="bold"
                     android:maxLines="2"
-                    android:ellipsize="end" />
-
-                <!-- ========================================
-                     4.2. NÚT YÊU THÍCH - STT 19 (MỚI)
-                     ======================================== -->
-
-                <!--
-                    Trạng thái:
-                    ♡ : Chưa yêu thích
-                    ♥ : Đã yêu thích
-
-                    Java sẽ đọc trạng thái hiện tại
-                    từ FavoriteBarberRepository.
-
-                    Nút tạm khóa trong XML.
-                    Chỉ cho phép tương tác sau khi
-                    Java đã tải thành công Barber.
-                -->
+                    android:ellipsize="end"
+                    tools:text="Nguyễn Minh Anh" />
 
                 <TextView
                     android:id="@+id/btnCustomerDetailBarberFavorite"
@@ -126,37 +101,33 @@
 
             </LinearLayout>
 
-            <!-- ========================================
-                 5. CHUYÊN MÔN BARBER
-                 ======================================== -->
+            <!-- 5. CHUYÊN MÔN BARBER -->
 
             <TextView
                 android:id="@+id/txtCustomerDetailBarberSpecialty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Cắt tóc nam"
                 android:textColor="@color/primary"
                 android:textSize="15sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="Cắt tóc nam" />
 
-            <!-- ========================================
-                 6. ĐÁNH GIÁ BARBER
-                 ======================================== -->
+            <!-- 6. ĐIỂM ĐÁNH GIÁ BARBER -->
 
             <TextView
                 android:id="@+id/txtCustomerDetailBarberRating"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="★ 4.8 / 5.0"
                 android:textColor="@color/status_pending"
                 android:textSize="15sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:visibility="visible"
+                tools:text="★ 4,60/5 (50 đánh giá)" />
 
-            <!-- ========================================
-                 7. TIÊU ĐỀ THÔNG TIN BARBER
-                 ======================================== -->
+            <!-- 7. TIÊU ĐỀ THÔNG TIN BARBER -->
 
             <TextView
                 android:layout_width="match_parent"
@@ -167,9 +138,7 @@
                 android:textSize="19sp"
                 android:textStyle="bold" />
 
-            <!-- ========================================
-                 8. CARD KINH NGHIỆM
-                 ======================================== -->
+            <!-- 8. CARD KINH NGHIỆM -->
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
@@ -187,8 +156,6 @@
                     android:orientation="vertical"
                     android:padding="18dp">
 
-                    <!-- 8.1. Nhãn kinh nghiệm -->
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -197,25 +164,21 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
-                    <!-- 8.2. Số năm kinh nghiệm -->
-
                     <TextView
                         android:id="@+id/txtCustomerDetailBarberExperience"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="5 năm kinh nghiệm"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="5 năm kinh nghiệm" />
 
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========================================
-                 9. TIÊU ĐỀ CHI NHÁNH LÀM VIỆC
-                 ======================================== -->
+            <!-- 9. TIÊU ĐỀ CHI NHÁNH LÀM VIỆC -->
 
             <TextView
                 android:layout_width="match_parent"
@@ -226,9 +189,7 @@
                 android:textSize="19sp"
                 android:textStyle="bold" />
 
-            <!-- ========================================
-                 10. CARD THÔNG TIN CHI NHÁNH
-                 ======================================== -->
+            <!-- 10. CARD THÔNG TIN CHI NHÁNH -->
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
@@ -246,29 +207,23 @@
                     android:orientation="vertical"
                     android:padding="18dp">
 
-                    <!-- 10.1. Tên chi nhánh -->
-
                     <TextView
                         android:id="@+id/txtCustomerDetailBarberBranchName"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Barber Shop - Chi nhánh 01"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <!-- 10.2. Địa chỉ chi nhánh -->
+                        android:textStyle="bold"
+                        tools:text="Barber Shop - Chi nhánh 01" />
 
                     <TextView
                         android:id="@+id/txtCustomerDetailBarberBranchAddress"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Địa chỉ chi nhánh"
                         android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-
-                    <!-- 10.3. Xem chi tiết chi nhánh -->
+                        android:textSize="14sp"
+                        tools:text="Địa chỉ chi nhánh" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCustomerViewBarberBranch"
@@ -279,6 +234,7 @@
                         android:text="Xem chi tiết chi nhánh"
                         android:textAllCaps="false"
                         android:textColor="@color/primary"
+                        android:enabled="false"
                         app:strokeColor="@color/primary"
                         app:cornerRadius="12dp" />
 
@@ -286,27 +242,599 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========================================
-                 11. GHI CHÚ DỮ LIỆU MINH HỌA
-                 ======================================== -->
+            <!-- 11. KHU VỰC ĐÁNH GIÁ BARBER -->
 
-            <TextView
+            <LinearLayout
+                android:id="@+id/layoutCustomerBarberReviews"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="16dp"
-                android:gravity="center"
-                android:text="Thông tin Barber hiện là dữ liệu minh họa."
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:layout_marginTop="28dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <!-- 11.1. TIÊU ĐỀ ĐÁNH GIÁ -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Đánh giá từ khách hàng"
+                    android:textColor="@color/text_primary"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Tham khảo trải nghiệm của khách hàng đã sử dụng dịch vụ."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp" />
+
+                <!-- 11.2. CARD THỐNG KÊ ĐÁNH GIÁ -->
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/border_default"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <!-- 11.3. LOADING THỐNG KÊ -->
+
+                        <ProgressBar
+                            android:id="@+id/progressCustomerBarberRatingSummary"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp"
+                            android:indeterminateTint="@color/primary"
+                            android:contentDescription="Đang tải thống kê đánh giá"
+                            android:visibility="gone" />
+
+                        <!-- 11.4. NỘI DUNG THỐNG KÊ -->
+
+                        <LinearLayout
+                            android:id="@+id/layoutCustomerBarberRatingSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Đánh giá tổng quan"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <!-- 11.4.1. ĐIỂM TRUNG BÌNH -->
+
+                            <TextView
+                                android:id="@+id/txtCustomerBarberAverageRating"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="18dp"
+                                android:gravity="center"
+                                android:text="—"
+                                android:textColor="@color/primary"
+                                android:textSize="36sp"
+                                android:textStyle="bold"
+                                tools:text="4,60/5" />
+
+                            <!-- 11.4.2. TỔNG SỐ LƯỢT ĐÁNH GIÁ -->
+
+                            <TextView
+                                android:id="@+id/txtCustomerBarberTotalReviews"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="13sp"
+                                tools:text="50 lượt đánh giá" />
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginTop="20dp"
+                                android:layout_marginBottom="20dp"
+                                android:background="@color/border_default" />
+
+                            <!-- 11.4.3. THỐNG KÊ 5 SAO -->
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:layout_width="42dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="5 ★"
+                                    android:textColor="@color/status_pending"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <ProgressBar
+                                    android:id="@+id/progressCustomerBarberRating5"
+                                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="10dp"
+                                    android:layout_weight="1"
+                                    android:indeterminate="false"
+                                    android:max="1000"
+                                    android:progress="0"
+                                    android:progressTint="@color/primary"
+                                    android:progressBackgroundTint="@color/border_default"
+                                    tools:progress="760" />
+
+                                <TextView
+                                    android:id="@+id/txtCustomerBarberRatingCount5"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="40dp"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="end"
+                                    android:text="0"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13sp"
+                                    tools:text="38" />
+
+                            </LinearLayout>
+
+                            <!-- 11.4.4. THỐNG KÊ 4 SAO -->
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:layout_width="42dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="4 ★"
+                                    android:textColor="@color/status_pending"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <ProgressBar
+                                    android:id="@+id/progressCustomerBarberRating4"
+                                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="10dp"
+                                    android:layout_weight="1"
+                                    android:indeterminate="false"
+                                    android:max="1000"
+                                    android:progress="0"
+                                    android:progressTint="@color/primary"
+                                    android:progressBackgroundTint="@color/border_default"
+                                    tools:progress="140" />
+
+                                <TextView
+                                    android:id="@+id/txtCustomerBarberRatingCount4"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="40dp"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="end"
+                                    android:text="0"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13sp"
+                                    tools:text="7" />
+
+                            </LinearLayout>
+
+                            <!-- 11.4.5. THỐNG KÊ 3 SAO -->
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:layout_width="42dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="3 ★"
+                                    android:textColor="@color/status_pending"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <ProgressBar
+                                    android:id="@+id/progressCustomerBarberRating3"
+                                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="10dp"
+                                    android:layout_weight="1"
+                                    android:indeterminate="false"
+                                    android:max="1000"
+                                    android:progress="0"
+                                    android:progressTint="@color/primary"
+                                    android:progressBackgroundTint="@color/border_default"
+                                    tools:progress="60" />
+
+                                <TextView
+                                    android:id="@+id/txtCustomerBarberRatingCount3"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="40dp"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="end"
+                                    android:text="0"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13sp"
+                                    tools:text="3" />
+
+                            </LinearLayout>
+
+                            <!-- 11.4.6. THỐNG KÊ 2 SAO -->
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:layout_width="42dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="2 ★"
+                                    android:textColor="@color/status_pending"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <ProgressBar
+                                    android:id="@+id/progressCustomerBarberRating2"
+                                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="10dp"
+                                    android:layout_weight="1"
+                                    android:indeterminate="false"
+                                    android:max="1000"
+                                    android:progress="0"
+                                    android:progressTint="@color/primary"
+                                    android:progressBackgroundTint="@color/border_default"
+                                    tools:progress="20" />
+
+                                <TextView
+                                    android:id="@+id/txtCustomerBarberRatingCount2"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="40dp"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="end"
+                                    android:text="0"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13sp"
+                                    tools:text="1" />
+
+                            </LinearLayout>
+
+                            <!-- 11.4.7. THỐNG KÊ 1 SAO -->
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <TextView
+                                    android:layout_width="42dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="1 ★"
+                                    android:textColor="@color/status_pending"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <ProgressBar
+                                    android:id="@+id/progressCustomerBarberRating1"
+                                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="10dp"
+                                    android:layout_weight="1"
+                                    android:indeterminate="false"
+                                    android:max="1000"
+                                    android:progress="0"
+                                    android:progressTint="@color/primary"
+                                    android:progressBackgroundTint="@color/border_default"
+                                    tools:progress="20" />
+
+                                <TextView
+                                    android:id="@+id/txtCustomerBarberRatingCount1"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="40dp"
+                                    android:layout_marginStart="8dp"
+                                    android:gravity="end"
+                                    android:text="0"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="13sp"
+                                    tools:text="1" />
+
+                            </LinearLayout>
+
+                        </LinearLayout>
+
+                        <!-- 11.5. TRẠNG THÁI LỖI THỐNG KÊ -->
+
+                        <LinearLayout
+                            android:id="@+id/layoutCustomerBarberSummaryError"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:gravity="center_horizontal"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="12dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="⚠"
+                                android:textColor="@color/status_pending"
+                                android:textSize="32sp"
+                                android:importantForAccessibility="no" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center"
+                                android:text="Không thể tải thống kê"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/txtCustomerBarberSummaryError"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="13sp"
+                                tools:text="Không thể kết nối Backend." />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCustomerBarberSummaryRetry"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="14dp"
+                                android:text="Thử lại"
+                                android:textAllCaps="false"
+                                android:textColor="@color/primary"
+                                app:strokeColor="@color/primary"
+                                app:cornerRadius="10dp" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 11.6. TIÊU ĐỀ DANH SÁCH ĐÁNH GIÁ -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="Nhận xét của khách hàng"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Lọc đánh giá theo số sao"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <!-- 11.7. BỘ LỌC ĐÁNH GIÁ -->
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupCustomerBarberReviews"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:singleLine="true"
+                        app:singleSelection="true"
+                        app:selectionRequired="true">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReviewAll"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tất cả"
+                            android:checkable="true"
+                            android:checked="true" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReview5"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="5 ★"
+                            android:checkable="true" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReview4"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="4 ★"
+                            android:checkable="true" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReview3"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="3 ★"
+                            android:checkable="true" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReview2"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="2 ★"
+                            android:checkable="true" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCustomerBarberReview1"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="1 ★"
+                            android:checkable="true" />
+
+                    </com.google.android.material.chip.ChipGroup>
+
+                </HorizontalScrollView>
+
+                <!-- 11.8. SỐ LƯỢNG ĐÁNH GIÁ -->
+
+                <TextView
+                    android:id="@+id/txtCustomerBarberReviewsCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    tools:text="50 đánh giá" />
+
+                <!-- 11.9. LOADING DANH SÁCH ĐÁNH GIÁ -->
+
+                <ProgressBar
+                    android:id="@+id/progressCustomerBarberReviews"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="20dp"
+                    android:indeterminateTint="@color/primary"
+                    android:contentDescription="Đang tải danh sách đánh giá"
+                    android:visibility="gone" />
+
+                <!-- 11.10. RECYCLERVIEW ĐÁNH GIÁ -->
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recyclerCustomerBarberReviews"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:clipToPadding="false"
+                    android:scrollbars="none"
+                    android:visibility="gone"
+                    tools:visibility="visible"
+                    tools:listitem="@layout/item_customer_barber_review"
+                    tools:itemCount="2" />
+
+                <!-- 11.11. TRẠNG THÁI CHƯA CÓ ĐÁNH GIÁ -->
+
+                <TextView
+                    android:id="@+id/txtCustomerBarberReviewsEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="110dp"
+                    android:gravity="center"
+                    android:padding="20dp"
+                    android:text="Barber này chưa có đánh giá."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <!-- 11.12. TRẠNG THÁI LỖI DANH SÁCH -->
+
+                <LinearLayout
+                    android:id="@+id/layoutCustomerBarberReviewsError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal"
+                    android:padding="20dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="⚠"
+                        android:textColor="@color/status_pending"
+                        android:textSize="34sp"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="Không thể tải đánh giá"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/txtCustomerBarberReviewsError"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:lineSpacingExtra="3dp"
+                        tools:text="Không thể tải danh sách đánh giá." />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCustomerBarberReviewsRetry"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="16dp"
+                        android:text="Thử lại"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary"
+                        app:strokeColor="@color/primary"
+                        app:cornerRadius="10dp" />
+
+                </LinearLayout>
+
+            </LinearLayout>
 
         </LinearLayout>
 
     </ScrollView>
 
-    <!-- ========================================
-         12. NÚT ĐẶT LỊCH CỐ ĐỊNH
-         ======================================== -->
+    <!-- 12. NÚT ĐẶT LỊCH CỐ ĐỊNH -->
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -315,7 +843,7 @@
         android:background="@color/surface"
         android:padding="16dp">
 
-        <!-- 12.1. Hướng dẫn dành cho Customer -->
+        <!-- 12.1. HƯỚNG DẪN CUSTOMER -->
 
         <TextView
             android:id="@+id/txtCustomerBarberBookingHint"
@@ -327,7 +855,7 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
-        <!-- 12.2. Nút đặt lịch -->
+        <!-- 12.2. NÚT ĐẶT LỊCH -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCustomerBookWithBarber"
@@ -337,10 +865,10 @@
             android:textAllCaps="false"
             android:textColor="@android:color/white"
             android:textSize="16sp"
+            android:enabled="false"
             app:backgroundTint="@color/primary"
             app:cornerRadius="12dp" />
 
     </LinearLayout>
 
 </LinearLayout>
-

@@ -125,8 +125,8 @@
                 android:textAllCaps="false"
                 android:textColor="@color/primary"
                 android:textSize="13sp"
-                app:insetTop="0dp"
-                app:insetBottom="0dp" />
+                android:insetTop="0dp"
+                android:insetBottom="0dp" />
 
         </LinearLayout>
 

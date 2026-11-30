@@ -1,10 +1,8 @@
-
 package com.example.barber_shop.ui.customer.profile;
 
+import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.Log;
-import android.util.Patterns;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -14,6 +12,7 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -21,11 +20,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
-
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.User;
-import com.example.barber_shop.data.repository.UserRepository;
-
+import com.example.barber_shop.data.remote.dto.request.UpdateProfileRequest;
+import com.example.barber_shop.data.repository.UserRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 
 import com.google.android.material.button.MaterialButton;
@@ -33,176 +31,108 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.Calendar;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
 
-public class CustomerEditProfileActivity
-        extends AppCompatActivity {
+public class CustomerEditProfileActivity extends AppCompatActivity {
 
-    // ========================================
-    // 1. KHAI BÁO HẰNG SỐ
-    // ========================================
-
-    private static final String TAG =
-            "CustomerEditProfile";
-
-    // Các Key dùng để giữ dữ liệu khi
-    // Android tạo lại Activity.
     private static final String STATE_USER_ID =
             "state_user_id";
 
     private static final String STATE_FULL_NAME =
             "state_full_name";
 
-    private static final String STATE_EMAIL =
-            "state_email";
-
     private static final String STATE_PHONE =
             "state_phone";
 
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final String STATE_BIRTH_DATE =
+            "state_birth_date";
 
-    // Nút quay lại
+    private static final String STATE_ADDRESS =
+            "state_address";
+
     private ImageButton btnCustomerEditProfileBack;
 
-    // Nội dung có thể cuộn
     private NestedScrollView scrollCustomerEditProfileContent;
 
-    // Thông tin User hiện tại
     private TextView txtCustomerEditProfileAvatar;
     private TextView txtCustomerEditProfileCurrentName;
     private TextView txtCustomerEditProfileCurrentEmail;
 
-    // Các TextInputLayout để hiển thị lỗi
     private TextInputLayout tilCustomerEditFullName;
     private TextInputLayout tilCustomerEditEmail;
     private TextInputLayout tilCustomerEditPhone;
+    private TextInputLayout tilCustomerEditBirthDate;
+    private TextInputLayout tilCustomerEditAddress;
 
-    // Các ô nhập dữ liệu
     private TextInputEditText edtCustomerEditFullName;
     private TextInputEditText edtCustomerEditEmail;
     private TextInputEditText edtCustomerEditPhone;
+    private TextInputEditText edtCustomerEditBirthDate;
+    private TextInputEditText edtCustomerEditAddress;
 
-    // Nút lưu và hủy
+    private MaterialButton btnCustomerEditClearBirthDate;
     private MaterialButton btnCustomerEditProfileSave;
     private MaterialButton btnCustomerEditProfileCancel;
 
-    // Loading
     private ProgressBar progressCustomerEditProfile;
 
-    // Trạng thái lỗi
     private LinearLayout layoutCustomerEditProfileError;
+
     private TextView txtCustomerEditProfileError;
+
     private MaterialButton btnCustomerEditProfileRetry;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
 
-    // Hồ sơ trước khi chỉnh sửa
     private User currentUser;
 
-    // Xử lý đọc/ghi dữ liệu trên luồng nền
-    private final ExecutorService profileExecutor =
-            Executors.newSingleThreadExecutor();
+    private String selectedBirthDate = "";
 
-    // Phân biệt các yêu cầu tải/lưu dữ liệu
     private int requestVersion = 0;
 
-    // Ngăn lưu liên tiếp nhiều lần
+    private boolean isLoading = false;
+
     private boolean isSaving = false;
 
-    // Tránh chuyển đến Login nhiều lần
     private boolean isRedirectingToLogin = false;
 
-    // ========================================
-    // 4. DỮ LIỆU BIỂU MẪU ĐƯỢC KHÔI PHỤC
-    // ========================================
+    private Bundle restoredDraft;
 
-    // Giữ thông tin người dùng đã nhập
-    // khi Activity được tạo lại,
-    // ví dụ: xoay màn hình.
-
-    private String restoredUserId;
-    private String restoredFullName;
-    private String restoredEmail;
-    private String restoredPhone;
-
-    private boolean hasRestoredDraft = false;
-
-    // ========================================
-    // 5. KHỞI TẠO ACTIVITY
-    // ========================================
+    private DatePickerDialog birthDatePickerDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
 
         super.onCreate(savedInstanceState);
 
-        // ========================================
-        // 5.1. KHỞI TẠO SESSION
-        // ========================================
-
         sessionManager = new SessionManager(this);
 
-        // ========================================
-        // 5.2. KIỂM TRA PHÂN QUYỀN
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 5.3. EDGE-TO-EDGE
-        // ========================================
-
         EdgeToEdge.enable(this);
-
-        // ========================================
-        // 5.4. HIỂN THỊ GIAO DIỆN
-        // ========================================
 
         setContentView(
                 R.layout.activity_customer_edit_profile
         );
 
-        // ========================================
-        // 5.5. KHỞI TẠO GIAO DIỆN
-        // ========================================
-
         setupWindowInsets();
 
         initViews();
+
+        setupInputFields();
 
         setupListeners();
 
         setupBackPressed();
 
-        // ========================================
-        // 5.6. KHÔI PHỤC DỮ LIỆU CHƯA LƯU
-        // ========================================
-
         restoreDraftState(savedInstanceState);
-
-        // ========================================
-        // 5.7. TẢI THÔNG TIN CUSTOMER
-        // ========================================
 
         loadUserProfile();
     }
-
-    // ========================================
-    // 6. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
 
     private void setupWindowInsets() {
 
@@ -210,29 +140,18 @@ public class CustomerEditProfileActivity
                 R.id.customerEditProfileRoot
         );
 
-        // Lưu Padding ban đầu
-        final int initialLeft =
-                root.getPaddingLeft();
+        final int initialLeft = root.getPaddingLeft();
+        final int initialTop = root.getPaddingTop();
+        final int initialRight = root.getPaddingRight();
+        final int initialBottom = root.getPaddingBottom();
 
-        final int initialTop =
-                root.getPaddingTop();
-
-        final int initialRight =
-                root.getPaddingRight();
-
-        final int initialBottom =
-                root.getPaddingBottom();
-
-        // Chừa khoảng cách với các thanh
-        // hệ thống của Android.
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets =
-                            windowInsets.getInsets(
-                                    WindowInsetsCompat.Type.systemBars()
-                            );
+                    Insets insets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                    );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -248,31 +167,15 @@ public class CustomerEditProfileActivity
         ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 7. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
-
-        // ========================================
-        // 7.1. THANH TIÊU ĐỀ
-        // ========================================
 
         btnCustomerEditProfileBack = findViewById(
                 R.id.btnCustomerEditProfileBack
         );
 
-        // ========================================
-        // 7.2. NỘI DUNG CHÍNH
-        // ========================================
-
         scrollCustomerEditProfileContent = findViewById(
                 R.id.scrollCustomerEditProfileContent
         );
-
-        // ========================================
-        // 7.3. THÔNG TIN TÀI KHOẢN
-        // ========================================
 
         txtCustomerEditProfileAvatar = findViewById(
                 R.id.txtCustomerEditProfileAvatar
@@ -286,10 +189,6 @@ public class CustomerEditProfileActivity
                 R.id.txtCustomerEditProfileCurrentEmail
         );
 
-        // ========================================
-        // 7.4. TEXT INPUT LAYOUT
-        // ========================================
-
         tilCustomerEditFullName = findViewById(
                 R.id.tilCustomerEditFullName
         );
@@ -302,9 +201,13 @@ public class CustomerEditProfileActivity
                 R.id.tilCustomerEditPhone
         );
 
-        // ========================================
-        // 7.5. EDIT TEXT
-        // ========================================
+        tilCustomerEditBirthDate = findViewById(
+                R.id.tilCustomerEditBirthDate
+        );
+
+        tilCustomerEditAddress = findViewById(
+                R.id.tilCustomerEditAddress
+        );
 
         edtCustomerEditFullName = findViewById(
                 R.id.edtCustomerEditFullName
@@ -318,9 +221,17 @@ public class CustomerEditProfileActivity
                 R.id.edtCustomerEditPhone
         );
 
-        // ========================================
-        // 7.6. CÁC NÚT THAO TÁC
-        // ========================================
+        edtCustomerEditBirthDate = findViewById(
+                R.id.edtCustomerEditBirthDate
+        );
+
+        edtCustomerEditAddress = findViewById(
+                R.id.edtCustomerEditAddress
+        );
+
+        btnCustomerEditClearBirthDate = findViewById(
+                R.id.btnCustomerEditClearBirthDate
+        );
 
         btnCustomerEditProfileSave = findViewById(
                 R.id.btnCustomerEditProfileSave
@@ -330,17 +241,9 @@ public class CustomerEditProfileActivity
                 R.id.btnCustomerEditProfileCancel
         );
 
-        // ========================================
-        // 7.7. LOADING
-        // ========================================
-
         progressCustomerEditProfile = findViewById(
                 R.id.progressCustomerEditProfile
         );
-
-        // ========================================
-        // 7.8. TRẠNG THÁI LỖI
-        // ========================================
 
         layoutCustomerEditProfileError = findViewById(
                 R.id.layoutCustomerEditProfileError
@@ -355,53 +258,63 @@ public class CustomerEditProfileActivity
         );
     }
 
-    // ========================================
-    // 8. THIẾT LẬP SỰ KIỆN
-    // ========================================
+    private void setupInputFields() {
+
+        edtCustomerEditEmail.setKeyListener(null);
+
+        edtCustomerEditEmail.setFocusable(false);
+
+        edtCustomerEditEmail.setCursorVisible(false);
+
+        edtCustomerEditEmail.setLongClickable(false);
+
+        edtCustomerEditBirthDate.setKeyListener(null);
+
+        edtCustomerEditBirthDate.setFocusable(false);
+
+        edtCustomerEditBirthDate.setCursorVisible(false);
+
+        edtCustomerEditBirthDate.setClickable(true);
+
+        edtCustomerEditFullName.setSaveEnabled(false);
+
+        edtCustomerEditEmail.setSaveEnabled(false);
+
+        edtCustomerEditPhone.setSaveEnabled(false);
+
+        edtCustomerEditBirthDate.setSaveEnabled(false);
+
+        edtCustomerEditAddress.setSaveEnabled(false);
+    }
 
     private void setupListeners() {
-
-        // ========================================
-        // 8.1. NÚT QUAY LẠI
-        // ========================================
 
         btnCustomerEditProfileBack.setOnClickListener(
                 v -> attemptExit()
         );
 
-        // ========================================
-        // 8.2. NÚT LƯU THAY ĐỔI
-        // ========================================
-
         btnCustomerEditProfileSave.setOnClickListener(
                 v -> validateAndSaveProfile()
         );
-
-        // ========================================
-        // 8.3. NÚT HỦY
-        // ========================================
 
         btnCustomerEditProfileCancel.setOnClickListener(
                 v -> attemptExit()
         );
 
-        // ========================================
-        // 8.4. NÚT THỬ LẠI
-        // ========================================
-
         btnCustomerEditProfileRetry.setOnClickListener(
                 v -> loadUserProfile()
         );
+
+        edtCustomerEditBirthDate.setOnClickListener(
+                v -> showBirthDatePicker()
+        );
+
+        btnCustomerEditClearBirthDate.setOnClickListener(
+                v -> clearBirthDate()
+        );
     }
 
-    // ========================================
-    // 9. XỬ LÝ NÚT BACK CỦA ANDROID
-    // ========================================
-
     private void setupBackPressed() {
-
-        // Sử dụng OnBackPressedDispatcher
-        // thay vì ghi đè onBackPressed().
 
         getOnBackPressedDispatcher().addCallback(
                 this,
@@ -409,16 +322,11 @@ public class CustomerEditProfileActivity
 
                     @Override
                     public void handleOnBackPressed() {
-
                         attemptExit();
                     }
                 }
         );
     }
-
-    // ========================================
-    // 10. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
 
     @Override
     protected void onResume() {
@@ -426,22 +334,15 @@ public class CustomerEditProfileActivity
         super.onResume();
 
         if (isFinishing()
+                || isDestroyed()
                 || isRedirectingToLogin) {
-
             return;
         }
 
-        // Nếu Session không còn hợp lệ,
-        // quay về màn hình Login.
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // Nếu tài khoản đang đăng nhập đã
-        // thay đổi trong lúc Activity tồn tại,
-        // không tiếp tục hiển thị hồ sơ cũ.
         if (currentUser != null
                 && !currentUser.getUserId().equals(
                 sessionManager.getUserId()
@@ -449,316 +350,471 @@ public class CustomerEditProfileActivity
 
             finish();
         }
-
-        // Không tự tải lại biểu mẫu tại đây.
-        //
-        // Việc tải lại trong onResume()
-        // có thể làm mất dữ liệu Customer
-        // đang nhập nhưng chưa lưu.
     }
-
-    // ========================================
-    // 11. TẢI HỒ SƠ CUSTOMER
-    // ========================================
 
     private void loadUserProfile() {
 
-        // ========================================
-        // 11.1. KIỂM TRA SESSION
-        // ========================================
+        if (isSaving
+                || isLoading
+                || isFinishing()
+                || isDestroyed()) {
+            return;
+        }
 
         if (!ensureCustomerSession()) {
-
             return;
         }
 
-        if (profileExecutor.isShutdown()) {
-
-            return;
-        }
-
-        // ========================================
-        // 11.2. GHI NHẬN CUSTOMER HIỆN TẠI
-        // ========================================
-
-        final String requestedUserId =
+        final String expectedUserId =
                 sessionManager.getUserId();
-
-        // ========================================
-        // 11.3. TẠO MÃ YÊU CẦU
-        // ========================================
 
         final int currentRequest =
                 ++requestVersion;
 
-        // ========================================
-        // 11.4. HIỂN THỊ LOADING
-        // ========================================
+        currentUser = null;
+
+        isLoading = true;
 
         showLoading();
 
-        // ========================================
-        // 11.5. ĐỌC DỮ LIỆU TRÊN LUỒNG NỀN
-        // ========================================
+        UserRemoteRepository.getMyProfile(
+                getApplicationContext(),
+                new UserRemoteRepository.UserCallback() {
 
-        profileExecutor.execute(() -> {
+                    @Override
+                    public void onSuccess(
+                            @NonNull User user
+                    ) {
 
-            UserRepository.UserResult result;
+                        runOnUiThread(() -> {
 
-            try {
+                            if (!isValidCallback(
+                                    currentRequest,
+                                    expectedUserId
+                            )) {
+                                return;
+                            }
 
-                result =
-                        UserRepository.getOrCreateCurrentCustomer(
-                                getApplicationContext()
-                        );
+                            isLoading = false;
 
-            } catch (RuntimeException exception) {
+                            if (!expectedUserId.equals(
+                                    user.getUserId()
+                            ) || !user.isCustomer()
+                                    || !user.isActive()) {
 
-                Log.e(
-                        TAG,
-                        "Lỗi khi tải hồ sơ Customer.",
-                        exception
-                );
+                                showError(
+                                        "Thông tin khách hàng không hợp lệ."
+                                );
 
-                runOnUiThread(() -> {
+                                return;
+                            }
 
-                    if (!isActivityResultValid(currentRequest)) {
+                            currentUser = user;
 
-                        return;
+                            displayUserProfile(user);
+
+                            showContent();
+                        });
                     }
 
-                    showError(
-                            "Đã xảy ra lỗi khi tải hồ sơ."
-                    );
-                });
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
 
-                return;
-            }
+                        runOnUiThread(() -> {
 
-            // ========================================
-            // 11.6. CẬP NHẬT GIAO DIỆN
-            // ========================================
+                            if (!isValidCallback(
+                                    currentRequest,
+                                    expectedUserId
+                            )) {
+                                return;
+                            }
 
-            runOnUiThread(() -> {
+                            isLoading = false;
 
-                if (!isActivityResultValid(currentRequest)) {
-
-                    return;
+                            showError(message);
+                        });
+                    }
                 }
-
-                // ========================================
-                // 11.7. KIỂM TRA SESSION
-                // ========================================
-
-                if (!ensureCustomerSession()) {
-
-                    return;
-                }
-
-                // Không hiển thị dữ liệu của
-                // một Customer khác.
-                if (!requestedUserId.equals(
-                        sessionManager.getUserId()
-                )) {
-
-                    finish();
-                    return;
-                }
-
-                // ========================================
-                // 11.8. KIỂM TRA KẾT QUẢ
-                // ========================================
-
-                if (!result.isSuccess()
-                        || result.getUser() == null) {
-
-                    showError(result.getMessage());
-                    return;
-                }
-
-                // ========================================
-                // 11.9. LƯU USER HIỆN TẠI
-                // ========================================
-
-                currentUser = result.getUser();
-
-                // ========================================
-                // 11.10. HIỂN THỊ DỮ LIỆU
-                // ========================================
-
-                displayUserProfile(currentUser);
-
-                showContent();
-            });
-        });
+        );
     }
 
-    // ========================================
-    // 12. HIỂN THỊ THÔNG TIN CUSTOMER
-    // ========================================
-
-    private void displayUserProfile(User user) {
-
-        if (user == null) {
-
-            showError(
-                    "Không tìm thấy thông tin Customer."
-            );
-
-            return;
-        }
-
-        // ========================================
-        // 12.1. HIỂN THỊ AVATAR
-        // ========================================
+    private void displayUserProfile(
+            @NonNull User user
+    ) {
 
         txtCustomerEditProfileAvatar.setText(
-                getNameInitials(user.getFullName())
+                getNameInitials(
+                        user.getFullName()
+                )
         );
-
-        // ========================================
-        // 12.2. HIỂN THỊ HỌ TÊN HIỆN TẠI
-        // ========================================
 
         txtCustomerEditProfileCurrentName.setText(
                 user.getFullName()
         );
 
-        // ========================================
-        // 12.3. HIỂN THỊ EMAIL HIỆN TẠI
-        // ========================================
-
         txtCustomerEditProfileCurrentEmail.setText(
                 user.getEmail()
         );
 
-        // ========================================
-        // 12.4. ĐỔ DỮ LIỆU VÀO BIỂU MẪU
-        // ========================================
+        String fullName = normalizeValue(
+                user.getFullName()
+        );
 
-        // Mặc định sử dụng dữ liệu đã lưu
-        // trong UserRepository.
+        String phoneNumber = normalizeValue(
+                user.getPhoneNumber()
+        );
 
-        String fullName =
-                user.getFullName();
+        String birthDate = normalizeValue(
+                user.getBirthDate()
+        );
 
-        String email =
-                user.getEmail();
+        String address = normalizeValue(
+                user.getAddress()
+        );
 
-        String phone =
-                user.getPhoneNumber();
-
-        // ========================================
-        // 12.5. KHÔI PHỤC DỮ LIỆU CHƯA LƯU
-        // ========================================
-
-        // Nếu Activity được tạo lại và
-        // User ID vẫn là tài khoản ban đầu,
-        // ưu tiên giữ những gì Customer
-        // đã nhập vào biểu mẫu.
-
-        if (hasRestoredDraft
+        if (restoredDraft != null
                 && user.getUserId().equals(
-                restoredUserId
+                restoredDraft.getString(
+                        STATE_USER_ID
+                )
         )) {
 
-            fullName = restoredFullName;
-            email = restoredEmail;
-            phone = restoredPhone;
+            fullName = restoredDraft.getString(
+                    STATE_FULL_NAME,
+                    fullName
+            );
+
+            phoneNumber = restoredDraft.getString(
+                    STATE_PHONE,
+                    phoneNumber
+            );
+
+            birthDate = restoredDraft.getString(
+                    STATE_BIRTH_DATE,
+                    birthDate
+            );
+
+            address = restoredDraft.getString(
+                    STATE_ADDRESS,
+                    address
+            );
         }
 
-        // Chỉ áp dụng dữ liệu khôi phục một lần
-        hasRestoredDraft = false;
-
-        // ========================================
-        // 12.6. ĐIỀN HỌ VÀ TÊN
-        // ========================================
+        restoredDraft = null;
 
         edtCustomerEditFullName.setText(
                 fullName
         );
 
-        // ========================================
-        // 12.7. ĐIỀN EMAIL
-        // ========================================
-
         edtCustomerEditEmail.setText(
-                email
+                user.getEmail()
         );
-
-        // ========================================
-        // 12.8. ĐIỀN SỐ ĐIỆN THOẠI
-        // ========================================
 
         edtCustomerEditPhone.setText(
-                phone
+                phoneNumber
         );
 
-        // ========================================
-        // 12.9. XÓA CÁC THÔNG BÁO LỖI CŨ
-        // ========================================
+        edtCustomerEditAddress.setText(
+                address
+        );
+
+        selectedBirthDate = birthDate;
+
+        updateBirthDateDisplay();
 
         clearErrors();
     }
 
-    // ========================================
-    // 13. KIỂM TRA VÀ LƯU HỒ SƠ
-    // ========================================
+    private void showBirthDatePicker() {
+
+        if (!canInteract()
+                || !ensureCustomerSession()) {
+            return;
+        }
+
+        if (birthDatePickerDialog != null
+                && birthDatePickerDialog.isShowing()) {
+            return;
+        }
+
+        Calendar today = getVietnamToday();
+
+        int year = today.get(Calendar.YEAR);
+
+        int month = today.get(Calendar.MONTH);
+
+        int day = today.get(Calendar.DAY_OF_MONTH);
+
+        if (!selectedBirthDate.isEmpty()
+                && isValidBirthDate(selectedBirthDate)) {
+
+            String[] dateParts =
+                    selectedBirthDate.split("-");
+
+            year = Integer.parseInt(
+                    dateParts[0]
+            );
+
+            month = Integer.parseInt(
+                    dateParts[1]
+            ) - 1;
+
+            day = Integer.parseInt(
+                    dateParts[2]
+            );
+        }
+
+        birthDatePickerDialog = new DatePickerDialog(
+                this,
+                (view, selectedYear, selectedMonth, selectedDay) -> {
+
+                    if (!canInteract()
+                            || !ensureCustomerSession()) {
+                        return;
+                    }
+
+                    selectedBirthDate = String.format(
+                            Locale.US,
+                            "%04d-%02d-%02d",
+                            selectedYear,
+                            selectedMonth + 1,
+                            selectedDay
+                    );
+
+                    tilCustomerEditBirthDate.setError(null);
+
+                    updateBirthDateDisplay();
+                },
+                year,
+                month,
+                day
+        );
+
+        Calendar maximumDate =
+                Calendar.getInstance();
+
+        maximumDate.clear();
+
+        maximumDate.set(
+                today.get(Calendar.YEAR),
+                today.get(Calendar.MONTH),
+                today.get(Calendar.DAY_OF_MONTH),
+                23,
+                59,
+                59
+        );
+
+        birthDatePickerDialog
+                .getDatePicker()
+                .setMaxDate(
+                        maximumDate.getTimeInMillis()
+                );
+
+        if (isValidBirthDate(selectedBirthDate)
+                && !selectedBirthDate.isEmpty()) {
+
+            birthDatePickerDialog
+                    .getDatePicker()
+                    .updateDate(year, month, day);
+        }
+
+        birthDatePickerDialog.setOnDismissListener(
+                dialog -> birthDatePickerDialog = null
+        );
+
+        birthDatePickerDialog.show();
+    }
+
+    private void clearBirthDate() {
+
+        if (!canInteract()
+                || !ensureCustomerSession()) {
+            return;
+        }
+
+        selectedBirthDate = "";
+
+        tilCustomerEditBirthDate.setError(null);
+
+        updateBirthDateDisplay();
+    }
+
+    private void updateBirthDateDisplay() {
+
+        if (selectedBirthDate.isEmpty()) {
+
+            edtCustomerEditBirthDate.setText("");
+
+        } else {
+
+            edtCustomerEditBirthDate.setText(
+                    formatBirthDateForDisplay(
+                            selectedBirthDate
+                    )
+            );
+        }
+
+        btnCustomerEditClearBirthDate.setEnabled(
+                canInteract()
+                        && !selectedBirthDate.isEmpty()
+        );
+    }
+
+    private String formatBirthDateForDisplay(
+            String birthDate
+    ) {
+
+        if (birthDate == null
+                || birthDate.trim().isEmpty()) {
+            return "";
+        }
+
+        if (!birthDate.matches(
+                "\\d{4}-\\d{2}-\\d{2}"
+        )) {
+            return birthDate;
+        }
+
+        String[] dateParts =
+                birthDate.split("-");
+
+        return dateParts[2]
+                + "/"
+                + dateParts[1]
+                + "/"
+                + dateParts[0];
+    }
+
+    private Calendar getVietnamToday() {
+
+        return Calendar.getInstance(
+                TimeZone.getTimeZone(
+                        "Asia/Ho_Chi_Minh"
+                )
+        );
+    }
+
+    private boolean isValidBirthDate(
+            String birthDate
+    ) {
+
+        if (birthDate == null
+                || birthDate.isEmpty()) {
+            return true;
+        }
+
+        if (!birthDate.matches(
+                "\\d{4}-\\d{2}-\\d{2}"
+        )) {
+            return false;
+        }
+
+        try {
+
+            String[] dateParts =
+                    birthDate.split("-");
+
+            int year = Integer.parseInt(
+                    dateParts[0]
+            );
+
+            int month = Integer.parseInt(
+                    dateParts[1]
+            );
+
+            int day = Integer.parseInt(
+                    dateParts[2]
+            );
+
+            if (year <= 0) {
+                return false;
+            }
+
+            Calendar selectedDate =
+                    Calendar.getInstance(
+                            TimeZone.getTimeZone(
+                                    "Asia/Ho_Chi_Minh"
+                            )
+                    );
+
+            selectedDate.clear();
+
+            selectedDate.setLenient(false);
+
+            selectedDate.set(
+                    year,
+                    month - 1,
+                    day
+            );
+
+            selectedDate.getTimeInMillis();
+
+            Calendar today =
+                    getVietnamToday();
+
+            today.set(
+                    Calendar.HOUR_OF_DAY,
+                    23
+            );
+
+            today.set(
+                    Calendar.MINUTE,
+                    59
+            );
+
+            today.set(
+                    Calendar.SECOND,
+                    59
+            );
+
+            today.set(
+                    Calendar.MILLISECOND,
+                    999
+            );
+
+            return !selectedDate.after(today);
+
+        } catch (RuntimeException exception) {
+
+            return false;
+        }
+    }
 
     private void validateAndSaveProfile() {
 
-        // ========================================
-        // 13.1. NGĂN LƯU NHIỀU LẦN
-        // ========================================
-
-        if (isSaving) {
-
+        if (!canInteract()) {
             return;
         }
-
-        // ========================================
-        // 13.2. KIỂM TRA SESSION
-        // ========================================
 
         if (!ensureCustomerSession()) {
+            return;
+        }
+
+        if (!currentUser.getUserId().equals(
+                sessionManager.getUserId()
+        )) {
+
+            finish();
 
             return;
         }
 
-        // ========================================
-        // 13.3. KIỂM TRA USER
-        // ========================================
+        String fullName = getInput(
+                edtCustomerEditFullName
+        ).trim();
 
-        if (currentUser == null) {
+        String phoneNumber = getInput(
+                edtCustomerEditPhone
+        ).trim();
 
-            Toast.makeText(
-                    this,
-                    "Vui lòng tải lại hồ sơ.",
-                    Toast.LENGTH_SHORT
-            ).show();
+        String birthDate =
+                selectedBirthDate;
 
-            return;
-        }
-
-        // ========================================
-        // 13.4. LẤY DỮ LIỆU NHẬP
-        // ========================================
-
-        String fullName =
-                getInput(edtCustomerEditFullName)
-                        .trim();
-
-        String email =
-                getInput(edtCustomerEditEmail)
-                        .trim();
-
-        String phoneNumber =
-                getInput(edtCustomerEditPhone)
-                        .trim();
-
-        // ========================================
-        // 13.5. XÓA THÔNG BÁO LỖI
-        // ========================================
+        String address = getInput(
+                edtCustomerEditAddress
+        ).trim();
 
         clearErrors();
 
@@ -766,25 +822,12 @@ public class CustomerEditProfileActivity
 
         View firstInvalidView = null;
 
-        // ========================================
-        // 13.6. KIỂM TRA HỌ VÀ TÊN
-        // ========================================
-
-        if (fullName.isEmpty()) {
+        if (fullName.length() < 2
+                || fullName.length() > 100
+                || fullName.indexOf('\0') >= 0) {
 
             tilCustomerEditFullName.setError(
-                    "Vui lòng nhập họ và tên"
-            );
-
-            firstInvalidView =
-                    edtCustomerEditFullName;
-
-            isValid = false;
-
-        } else if (fullName.length() > 100) {
-
-            tilCustomerEditFullName.setError(
-                    "Họ và tên không được quá 100 ký tự"
+                    "Họ và tên phải hợp lệ và có từ 2 đến 100 ký tự."
             );
 
             firstInvalidView =
@@ -792,59 +835,14 @@ public class CustomerEditProfileActivity
 
             isValid = false;
         }
-
-        // ========================================
-        // 13.7. KIỂM TRA EMAIL
-        // ========================================
-
-        if (email.isEmpty()) {
-
-            tilCustomerEditEmail.setError(
-                    "Vui lòng nhập email"
-            );
-
-            if (firstInvalidView == null) {
-
-                firstInvalidView =
-                        edtCustomerEditEmail;
-            }
-
-            isValid = false;
-
-        } else if (email.length() > 254
-                || !Patterns.EMAIL_ADDRESS
-                .matcher(email)
-                .matches()) {
-
-            tilCustomerEditEmail.setError(
-                    "Email không hợp lệ"
-            );
-
-            if (firstInvalidView == null) {
-
-                firstInvalidView =
-                        edtCustomerEditEmail;
-            }
-
-            isValid = false;
-        }
-
-        // ========================================
-        // 13.8. KIỂM TRA SỐ ĐIỆN THOẠI
-        // ========================================
-
-        // Số điện thoại không bắt buộc.
-        //
-        // Nếu có nhập, kiểm tra theo
-        // quy tắc đang dùng tại Register.
 
         if (!phoneNumber.isEmpty()
                 && !phoneNumber.matches(
-                "^0[35789][0-9]{8}$"
+                "^(?:0|\\+84)[35789]\\d{8}$"
         )) {
 
             tilCustomerEditPhone.setError(
-                    "Số điện thoại không hợp lệ"
+                    "Số điện thoại di động Việt Nam không hợp lệ."
             );
 
             if (firstInvalidView == null) {
@@ -856,9 +854,30 @@ public class CustomerEditProfileActivity
             isValid = false;
         }
 
-        // ========================================
-        // 13.9. DỪNG NẾU DỮ LIỆU KHÔNG HỢP LỆ
-        // ========================================
+        if (!isValidBirthDate(birthDate)) {
+
+            tilCustomerEditBirthDate.setError(
+                    "Ngày sinh không hợp lệ hoặc ở tương lai."
+            );
+
+            isValid = false;
+        }
+
+        if (address.length() > 255
+                || address.indexOf('\0') >= 0) {
+
+            tilCustomerEditAddress.setError(
+                    "Địa chỉ phải hợp lệ và không vượt quá 255 ký tự."
+            );
+
+            if (firstInvalidView == null) {
+
+                firstInvalidView =
+                        edtCustomerEditAddress;
+            }
+
+            isValid = false;
+        }
 
         if (!isValid) {
 
@@ -870,58 +889,79 @@ public class CustomerEditProfileActivity
             return;
         }
 
-        // ========================================
-        // 13.10. KIỂM TRA THÔNG TIN KHÔNG ĐỔI
-        // ========================================
-
         if (isSameAsCurrentUser(
                 fullName,
-                email,
-                phoneNumber
+                phoneNumber,
+                birthDate,
+                address
         )) {
 
-            Toast.makeText(
-                    this,
-                    "Thông tin hồ sơ không thay đổi.",
-                    Toast.LENGTH_SHORT
-            ).show();
+            showToast(
+                    "Thông tin hồ sơ không thay đổi."
+            );
 
             return;
         }
 
-        // ========================================
-        // 13.11. GỌI REPOSITORY ĐỂ LƯU
-        // ========================================
+        UpdateProfileRequest request =
+                new UpdateProfileRequest(
 
-        saveProfile(
-                fullName,
-                email,
-                phoneNumber
-        );
+                        getChangedValue(
+                                fullName,
+                                currentUser.getFullName()
+                        ),
+
+                        getChangedValue(
+                                phoneNumber,
+                                currentUser.getPhoneNumber()
+                        ),
+
+                        getChangedValue(
+                                birthDate,
+                                currentUser.getBirthDate()
+                        ),
+
+                        getChangedValue(
+                                address,
+                                currentUser.getAddress()
+                        )
+                );
+
+        saveProfile(request);
     }
 
-    // ========================================
-    // 14. THỰC HIỆN LƯU HỒ SƠ
-    // ========================================
-
-    private void saveProfile(
-            String fullName,
-            String email,
-            String phoneNumber
+    private String getChangedValue(
+            String newValue,
+            String oldValue
     ) {
 
-        // ========================================
-        // 14.1. KIỂM TRA EXECUTOR
-        // ========================================
+        if (normalizeValue(newValue).equals(
+                normalizeValue(oldValue)
+        )) {
 
-        if (profileExecutor.isShutdown()) {
+            return null;
+        }
 
+        return normalizeValue(newValue);
+    }
+
+    private void saveProfile(
+            @NonNull UpdateProfileRequest request
+    ) {
+
+        if (!canInteract()
+                || !ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 14.2. ĐÁNH DẤU ĐANG LƯU
-        // ========================================
+        if (!request.hasChanges()) {
+
+            showToast(
+                    "Thông tin hồ sơ không thay đổi."
+            );
+
+            return;
+        }
 
         isSaving = true;
 
@@ -931,247 +971,157 @@ public class CustomerEditProfileActivity
         final String expectedUserId =
                 currentUser.getUserId();
 
-        // ========================================
-        // 14.3. HIỂN THỊ LOADING
-        // ========================================
-
         showLoading();
 
-        // ========================================
-        // 14.4. LƯU TRÊN LUỒNG NỀN
-        // ========================================
+        UserRemoteRepository.updateMyProfile(
+                getApplicationContext(),
+                request,
+                new UserRemoteRepository.UserCallback() {
 
-        profileExecutor.execute(() -> {
+                    @Override
+                    public void onSuccess(
+                            @NonNull User updatedUser
+                    ) {
 
-            UserRepository.UserResult result;
+                        runOnUiThread(() -> {
 
-            try {
+                            if (!isValidCallback(
+                                    currentRequest,
+                                    expectedUserId
+                            )) {
+                                return;
+                            }
 
-                result =
-                        UserRepository.updateCurrentCustomerProfile(
-                                getApplicationContext(),
-                                fullName,
-                                email,
-                                phoneNumber
-                        );
+                            isSaving = false;
 
-            } catch (RuntimeException exception) {
+                            if (!expectedUserId.equals(
+                                    updatedUser.getUserId()
+                            ) || !updatedUser.isCustomer()
+                                    || !updatedUser.isActive()) {
 
-                Log.e(
-                        TAG,
-                        "Lỗi khi lưu hồ sơ Customer.",
-                        exception
-                );
+                                showContent();
 
-                runOnUiThread(() -> {
+                                showToast(
+                                        "Kết quả cập nhật hồ sơ không hợp lệ."
+                                );
 
-                    if (!isActivityResultValid(currentRequest)) {
+                                return;
+                            }
 
-                        return;
+                            currentUser = updatedUser;
+
+                            showToast(
+                                    "Cập nhật thông tin cá nhân thành công."
+                            );
+
+                            setResult(RESULT_OK);
+
+                            finish();
+                        });
                     }
 
-                    isSaving = false;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
 
-                    showContent();
+                        runOnUiThread(() -> {
 
-                    Toast.makeText(
-                            this,
-                            "Đã xảy ra lỗi khi lưu hồ sơ.",
-                            Toast.LENGTH_LONG
-                    ).show();
-                });
+                            if (!isValidCallback(
+                                    currentRequest,
+                                    expectedUserId
+                            )) {
+                                return;
+                            }
 
-                return;
-            }
+                            isSaving = false;
 
-            // ========================================
-            // 14.5. XỬ LÝ KẾT QUẢ TRÊN MAIN THREAD
-            // ========================================
+                            showContent();
 
-            runOnUiThread(() -> {
-
-                if (!isActivityResultValid(currentRequest)) {
-
-                    return;
-                }
-
-                isSaving = false;
-
-                // ========================================
-                // 14.6. KIỂM TRA SESSION
-                // ========================================
-
-                if (!ensureCustomerSession()) {
-
-                    return;
-                }
-
-                if (!expectedUserId.equals(
-                        sessionManager.getUserId()
-                )) {
-
-                    finish();
-                    return;
-                }
-
-                // ========================================
-                // 14.7. XỬ LÝ THẤT BẠI
-                // ========================================
-
-                if (!result.isSuccess()
-                        || result.getUser() == null) {
-
-                    showContent();
-
-                    String message =
-                            result.getMessage();
-
-                    // Trường hợp email bị trùng,
-                    // hiển thị lỗi tại ô Email.
-                    if (message != null
-                            && message.toLowerCase(
-                            Locale.ROOT
-                    ).contains("email")) {
-
-                        tilCustomerEditEmail.setError(
-                                message
-                        );
+                            showToast(
+                                    getErrorMessage(message)
+                            );
+                        });
                     }
-
-                    Toast.makeText(
-                            this,
-                            getErrorMessage(message),
-                            Toast.LENGTH_LONG
-                    ).show();
-
-                    return;
                 }
-
-                // ========================================
-                // 14.8. LƯU THÀNH CÔNG
-                // ========================================
-
-                currentUser = result.getUser();
-
-                Toast.makeText(
-                        this,
-                        result.getMessage(),
-                        Toast.LENGTH_SHORT
-                ).show();
-
-                // ========================================
-                // 14.9. THÔNG BÁO KẾT QUẢ CHO ACTIVITY TRƯỚC
-                // ========================================
-
-                setResult(RESULT_OK);
-
-                // ========================================
-                // 14.10. QUAY VỀ CUSTOMER PROFILE
-                // ========================================
-
-                // CustomerProfileActivity sẽ
-                // tự tải lại hồ sơ trong onResume().
-
-                finish();
-            });
-        });
-    }
-
-    // ========================================
-    // 15. KIỂM TRA THÔNG TIN KHÔNG THAY ĐỔI
-    // ========================================
-
-    private boolean isSameAsCurrentUser(
-            String fullName,
-            String email,
-            String phoneNumber
-    ) {
-
-        if (currentUser == null) {
-
-            return false;
-        }
-
-        return fullName.equals(
-                currentUser.getFullName()
-        )
-                && email.equals(
-                currentUser.getEmail()
-        )
-                && phoneNumber.equals(
-                currentUser.getPhoneNumber()
         );
     }
 
-    // ========================================
-    // 16. XỬ LÝ THOÁT MÀN HÌNH
-    // ========================================
+    private boolean isSameAsCurrentUser(
+            String fullName,
+            String phoneNumber,
+            String birthDate,
+            String address
+    ) {
+
+        if (currentUser == null) {
+            return false;
+        }
+
+        return normalizeValue(fullName).equals(
+                normalizeValue(
+                        currentUser.getFullName()
+                )
+        ) && normalizeValue(phoneNumber).equals(
+                normalizeValue(
+                        currentUser.getPhoneNumber()
+                )
+        ) && normalizeValue(birthDate).equals(
+                normalizeValue(
+                        currentUser.getBirthDate()
+                )
+        ) && normalizeValue(address).equals(
+                normalizeValue(
+                        currentUser.getAddress()
+                )
+        );
+    }
+
+    private boolean hasUnsavedChanges() {
+
+        if (currentUser == null) {
+            return false;
+        }
+
+        return !isSameAsCurrentUser(
+
+                getInput(
+                        edtCustomerEditFullName
+                ),
+
+                getInput(
+                        edtCustomerEditPhone
+                ),
+
+                selectedBirthDate,
+
+                getInput(
+                        edtCustomerEditAddress
+                )
+        );
+    }
 
     private void attemptExit() {
 
-        // ========================================
-        // 16.1. KIỂM TRA ĐANG LƯU
-        // ========================================
-
         if (isSaving) {
 
-            Toast.makeText(
-                    this,
-                    "Đang lưu thông tin, vui lòng thử lại sau.",
-                    Toast.LENGTH_SHORT
-            ).show();
+            showToast(
+                    "Đang lưu thông tin, vui lòng thử lại sau."
+            );
 
             return;
         }
 
-        // ========================================
-        // 16.2. KIỂM TRA CÓ THAY ĐỔI CHƯA LƯU
-        // ========================================
-
-        if (hasUnsavedChanges()) {
+        if (hasUnsavedChanges()
+                || restoredDraft != null) {
 
             showDiscardChangesConfirmation();
 
             return;
         }
 
-        // ========================================
-        // 16.3. QUAY LẠI
-        // ========================================
-
         finish();
     }
-
-    // ========================================
-    // 17. KIỂM TRA DỮ LIỆU CHƯA LƯU
-    // ========================================
-
-    private boolean hasUnsavedChanges() {
-
-        if (currentUser == null) {
-
-            return false;
-        }
-
-        String fullName =
-                getInput(edtCustomerEditFullName).trim();
-
-        String email =
-                getInput(edtCustomerEditEmail).trim();
-
-        String phone =
-                getInput(edtCustomerEditPhone).trim();
-
-        return !isSameAsCurrentUser(
-                fullName,
-                email,
-                phone
-        );
-    }
-
-    // ========================================
-    // 18. HIỂN THỊ XÁC NHẬN HỦY CHỈNH SỬA
-    // ========================================
 
     private void showDiscardChangesConfirmation() {
 
@@ -1202,9 +1152,56 @@ public class CustomerEditProfileActivity
                 .show();
     }
 
-    // ========================================
-    // 19. HIỂN THỊ LOADING
-    // ========================================
+    private boolean canInteract() {
+
+        return currentUser != null
+                && !isLoading
+                && !isSaving
+                && !isRedirectingToLogin
+                && !isFinishing()
+                && !isDestroyed();
+    }
+
+    private void updateActionStates() {
+
+        boolean enabled =
+                canInteract();
+
+        edtCustomerEditFullName.setEnabled(
+                enabled
+        );
+
+        edtCustomerEditPhone.setEnabled(
+                enabled
+        );
+
+        edtCustomerEditAddress.setEnabled(
+                enabled
+        );
+
+        edtCustomerEditBirthDate.setEnabled(
+                enabled
+        );
+
+        btnCustomerEditClearBirthDate.setEnabled(
+                enabled
+                        && !selectedBirthDate.isEmpty()
+        );
+
+        btnCustomerEditProfileSave.setEnabled(
+                enabled
+        );
+
+        btnCustomerEditProfileCancel.setEnabled(
+                !isSaving
+        );
+
+        btnCustomerEditProfileRetry.setEnabled(
+                !isLoading
+                        && !isSaving
+                        && !isRedirectingToLogin
+        );
+    }
 
     private void showLoading() {
 
@@ -1219,11 +1216,9 @@ public class CustomerEditProfileActivity
         layoutCustomerEditProfileError.setVisibility(
                 View.GONE
         );
-    }
 
-    // ========================================
-    // 20. HIỂN THỊ NỘI DUNG CHỈNH SỬA
-    // ========================================
+        updateActionStates();
+    }
 
     private void showContent() {
 
@@ -1238,11 +1233,9 @@ public class CustomerEditProfileActivity
         scrollCustomerEditProfileContent.setVisibility(
                 View.VISIBLE
         );
-    }
 
-    // ========================================
-    // 21. HIỂN THỊ LỖI TẢI DỮ LIỆU
-    // ========================================
+        updateActionStates();
+    }
 
     private void showError(String message) {
 
@@ -1261,11 +1254,22 @@ public class CustomerEditProfileActivity
         layoutCustomerEditProfileError.setVisibility(
                 View.VISIBLE
         );
+
+        updateActionStates();
     }
 
-    // ========================================
-    // 22. LẤY DỮ LIỆU TỪ EDIT TEXT
-    // ========================================
+    private void clearErrors() {
+
+        tilCustomerEditFullName.setError(null);
+
+        tilCustomerEditEmail.setError(null);
+
+        tilCustomerEditPhone.setError(null);
+
+        tilCustomerEditBirthDate.setError(null);
+
+        tilCustomerEditAddress.setError(null);
+    }
 
     private String getInput(
             TextInputEditText input
@@ -1280,24 +1284,18 @@ public class CustomerEditProfileActivity
         return input.getText().toString();
     }
 
-    // ========================================
-    // 23. XÓA CÁC THÔNG BÁO LỖI
-    // ========================================
+    private String normalizeValue(
+            String value
+    ) {
 
-    private void clearErrors() {
-
-        tilCustomerEditFullName.setError(null);
-
-        tilCustomerEditEmail.setError(null);
-
-        tilCustomerEditPhone.setError(null);
+        return value == null
+                ? ""
+                : value.trim();
     }
 
-    // ========================================
-    // 24. LẤY CHỮ CÁI ĐẠI DIỆN
-    // ========================================
-
-    private String getNameInitials(String fullName) {
+    private String getNameInitials(
+            String fullName
+    ) {
 
         if (fullName == null
                 || fullName.trim().isEmpty()) {
@@ -1318,11 +1316,9 @@ public class CustomerEditProfileActivity
             );
         }
 
-        String lastPart =
-                parts[parts.length - 1];
-
         String lastInitial =
-                lastPart.substring(0, 1);
+                parts[parts.length - 1]
+                        .substring(0, 1);
 
         return (firstInitial + lastInitial)
                 .toUpperCase(
@@ -1330,13 +1326,21 @@ public class CustomerEditProfileActivity
                 );
     }
 
-    // ========================================
-    // 25. KIỂM TRA SESSION CUSTOMER
-    // ========================================
-
     private boolean ensureCustomerSession() {
 
-        if (sessionManager.isCustomer()) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
+            return false;
+        }
+
+        if (sessionManager != null
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && !normalizeValue(
+                sessionManager.getUserId()
+        ).isEmpty()) {
 
             return true;
         }
@@ -1346,28 +1350,38 @@ public class CustomerEditProfileActivity
         return false;
     }
 
-    // ========================================
-    // 26. KIỂM TRA KẾT QUẢ BẤT ĐỒNG BỘ
-    // ========================================
-
-    private boolean isActivityResultValid(
-            int expectedRequest
+    private boolean isValidCallback(
+            int expectedRequest,
+            String expectedUserId
     ) {
 
-        // Không cập nhật UI nếu Activity đã đóng,
-        // bị hủy hoặc có yêu cầu mới hơn.
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || expectedRequest != requestVersion) {
 
-        return !isFinishing()
-                && !isDestroyed()
-                && !isRedirectingToLogin
-                && expectedRequest == requestVersion;
+            return false;
+        }
+
+        if (!ensureCustomerSession()) {
+            return false;
+        }
+
+        if (!expectedUserId.equals(
+                sessionManager.getUserId()
+        )) {
+
+            finish();
+
+            return false;
+        }
+
+        return true;
     }
 
-    // ========================================
-    // 27. CHUẨN HÓA THÔNG BÁO LỖI
-    // ========================================
-
-    private String getErrorMessage(String message) {
+    private String getErrorMessage(
+            String message
+    ) {
 
         if (message == null
                 || message.trim().isEmpty()) {
@@ -1375,32 +1389,48 @@ public class CustomerEditProfileActivity
             return "Không thể xử lý yêu cầu.";
         }
 
-        return message;
+        return message.trim();
     }
 
-    // ========================================
-    // 28. CHUYỂN ĐẾN LOGIN
-    // ========================================
+    private void showToast(
+            String message
+    ) {
+
+        if (isFinishing()
+                || isDestroyed()) {
+
+            return;
+        }
+
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_LONG
+        ).show();
+    }
 
     private void openLogin() {
 
-        if (isRedirectingToLogin) {
+        if (isRedirectingToLogin
+                || isFinishing()
+                || isDestroyed()) {
 
             return;
         }
 
         isRedirectingToLogin = true;
 
-        // Vô hiệu hóa kết quả tải dữ liệu cũ.
         requestVersion++;
+
+        currentUser = null;
+
+        restoredDraft = null;
 
         Intent intent = new Intent(
                 CustomerEditProfileActivity.this,
                 LoginActivity.class
         );
 
-        // Xóa các màn hình Customer trước đó
-        // khỏi Back Stack.
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -1411,69 +1441,43 @@ public class CustomerEditProfileActivity
         finish();
     }
 
-    // ========================================
-    // 29. KHÔI PHỤC BIỂU MẪU
-    // ========================================
-
     private void restoreDraftState(
             Bundle savedInstanceState
     ) {
 
-        if (savedInstanceState == null) {
-
-            return;
-        }
-
-        // Chỉ khôi phục nếu trước đó có
-        // một hồ sơ đang được chỉnh sửa.
-
-        if (!savedInstanceState.containsKey(
+        if (savedInstanceState == null
+                || !savedInstanceState.containsKey(
                 STATE_USER_ID
         )) {
 
             return;
         }
 
-        restoredUserId =
+        if (!normalizeValue(
+                sessionManager.getUserId()
+        ).equals(
                 savedInstanceState.getString(
                         STATE_USER_ID
-                );
+                )
+        )) {
 
-        restoredFullName =
-                savedInstanceState.getString(
-                        STATE_FULL_NAME,
-                        ""
-                );
+            return;
+        }
 
-        restoredEmail =
-                savedInstanceState.getString(
-                        STATE_EMAIL,
-                        ""
-                );
-
-        restoredPhone =
-                savedInstanceState.getString(
-                        STATE_PHONE,
-                        ""
-                );
-
-        hasRestoredDraft = true;
+        restoredDraft =
+                new Bundle(savedInstanceState);
     }
-
-    // ========================================
-    // 30. LƯU BIỂU MẪU KHI ACTIVITY TẠO LẠI
-    // ========================================
 
     @Override
     protected void onSaveInstanceState(
-            Bundle outState
+            @NonNull Bundle outState
     ) {
 
-        // Chỉ lưu bản nháp nếu đã tải được User
-        // và hiện không có thao tác ghi đang chạy.
+        super.onSaveInstanceState(outState);
 
         if (currentUser != null
-                && !isSaving) {
+                && !isSaving
+                && hasUnsavedChanges()) {
 
             outState.putString(
                     STATE_USER_ID,
@@ -1482,41 +1486,86 @@ public class CustomerEditProfileActivity
 
             outState.putString(
                     STATE_FULL_NAME,
-                    getInput(edtCustomerEditFullName)
-            );
-
-            outState.putString(
-                    STATE_EMAIL,
-                    getInput(edtCustomerEditEmail)
+                    getInput(
+                            edtCustomerEditFullName
+                    )
             );
 
             outState.putString(
                     STATE_PHONE,
-                    getInput(edtCustomerEditPhone)
+                    getInput(
+                            edtCustomerEditPhone
+                    )
+            );
+
+            outState.putString(
+                    STATE_BIRTH_DATE,
+                    selectedBirthDate
+            );
+
+            outState.putString(
+                    STATE_ADDRESS,
+                    getInput(
+                            edtCustomerEditAddress
+                    )
+            );
+
+        } else if (restoredDraft != null
+                && !isSaving) {
+
+            outState.putString(
+                    STATE_USER_ID,
+                    restoredDraft.getString(
+                            STATE_USER_ID
+                    )
+            );
+
+            outState.putString(
+                    STATE_FULL_NAME,
+                    restoredDraft.getString(
+                            STATE_FULL_NAME
+                    )
+            );
+
+            outState.putString(
+                    STATE_PHONE,
+                    restoredDraft.getString(
+                            STATE_PHONE
+                    )
+            );
+
+            outState.putString(
+                    STATE_BIRTH_DATE,
+                    restoredDraft.getString(
+                            STATE_BIRTH_DATE
+                    )
+            );
+
+            outState.putString(
+                    STATE_ADDRESS,
+                    restoredDraft.getString(
+                            STATE_ADDRESS
+                    )
             );
         }
-
-        super.onSaveInstanceState(outState);
     }
-
-    // ========================================
-    // 31. GIẢI PHÓNG TÀI NGUYÊN
-    // ========================================
 
     @Override
     protected void onDestroy() {
 
-        // Hủy hiệu lực các kết quả cũ
         requestVersion++;
 
-        // Ngừng nhận tác vụ mới.
-        //
-        // Nếu Activity bị hủy khi một thao tác
-        // lưu đang diễn ra, kết quả lưu cần
-        // được kiểm tra lại sau khi mở hồ sơ.
-        profileExecutor.shutdownNow();
+        if (birthDatePickerDialog != null) {
+
+            birthDatePickerDialog.dismiss();
+
+            birthDatePickerDialog = null;
+        }
+
+        currentUser = null;
+
+        restoredDraft = null;
 
         super.onDestroy();
     }
 }
-

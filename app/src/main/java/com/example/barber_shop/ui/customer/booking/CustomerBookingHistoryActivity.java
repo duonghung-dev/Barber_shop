@@ -1,7 +1,6 @@
 
 package com.example.barber_shop.ui.customer.booking;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -11,6 +10,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -21,1230 +22,702 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.repository.BookingRepository;
+import com.example.barber_shop.data.remote.client.RetrofitClient;
+import com.example.barber_shop.data.remote.dto.response.ApiResponse;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.BarberRepository;
+import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.example.barber_shop.ui.customer.service.CustomerServiceListActivity;
-
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.ChipGroup;
+import com.google.gson.annotations.SerializedName;
 
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-public class CustomerBookingHistoryActivity
-        extends AppCompatActivity {
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.http.GET;
 
-    // ========================================
-    // 1. KHAI BÁO CÁC BỘ LỌC
-    // ========================================
+public class CustomerBookingHistoryActivity extends AppCompatActivity {
 
     private static final int FILTER_ALL = 0;
     private static final int FILTER_COMPLETED = 1;
     private static final int FILTER_CANCELLED = 2;
     private static final int FILTER_OVERDUE = 3;
+    private static final String STATE_CURRENT_FILTER = "state_current_history_filter";
+    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+    private static final TimeZone VIETNAM_TIMEZONE = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+    );
 
-    // Lưu bộ lọc khi Activity được tạo lại
-    private static final String STATE_CURRENT_FILTER =
-            "state_current_history_filter";
-
-    // ========================================
-    // 2. KHAI BÁO VIEW
-    // ========================================
-
-    // Thanh tiêu đề
     private MaterialToolbar toolbarCustomerBookingHistory;
-
-    // Thông tin thống kê
     private TextView txtCustomerHistoryTotal;
     private TextView txtCustomerHistoryCount;
-
-    // Bộ lọc lịch sử
     private ChipGroup chipGroupCustomerHistoryFilters;
-
-    // Danh sách Booking
     private RecyclerView recyclerCustomerBookingHistory;
-
-    // Trạng thái trống
     private LinearLayout layoutEmptyCustomerBookingHistory;
-
     private TextView txtEmptyCustomerHistoryTitle;
     private TextView txtEmptyCustomerHistorySubtitle;
-
-    // Nút khám phá dịch vụ
     private MaterialButton btnCustomerHistoryExploreServices;
-
-    // Loading
     private ProgressBar progressCustomerBookingHistory;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
-
-    // Adapter hiển thị Booking
     private CustomerBookingAdapter bookingAdapter;
-
-    // Danh sách chỉ chứa Booking thuộc lịch sử
-    private final List<Booking> allHistoryBookings =
-            new ArrayList<>();
-
-    // Bộ lọc đang được lựa chọn
+    private final List<BookingItemResponse> bookingRecords = new ArrayList<>();
+    private final List<HistoryBooking> allHistoryBookings = new ArrayList<>();
+    private final Map<String, String> branchNames = new HashMap<>();
+    private final Map<String, String> serviceNames = new HashMap<>();
+    private final Map<String, String> barberNames = new HashMap<>();
+    private Call<ApiResponse<List<BookingItemResponse>>> historyCall;
     private int currentFilter = FILTER_ALL;
+    private int loadRequestVersion;
+    private boolean isLoading;
+    private boolean hasLoadError;
+    private boolean isRedirectingToLogin;
 
-    // Trạng thái tải dữ liệu
-    private boolean isLoading = false;
+    private interface BookingHistoryApi {
+        @GET("bookings/me")
+        Call<ApiResponse<List<BookingItemResponse>>> getMyBookings();
+    }
 
-    // Executor xử lý Repository
-    private final ExecutorService bookingExecutor =
-            Executors.newSingleThreadExecutor();
+    private static final class BookingItemResponse {
+        @SerializedName("id") private String id;
+        @SerializedName("customerId") private String customerId;
+        @SerializedName("branchId") private String branchId;
+        @SerializedName("serviceId") private String serviceId;
+        @SerializedName("barberId") private String barberId;
+        @SerializedName("startAt") private String startAt;
+        @SerializedName("endAt") private String endAt;
+        @SerializedName("status") private String status;
+        @SerializedName("finalPrice") private long finalPrice;
+        @SerializedName("createdAt") private String createdAt;
+    }
 
-    // Phân biệt các lần tải dữ liệu
-    private int loadRequestVersion = 0;
+    private static final class HistoryBooking extends Booking {
+        private final String serverStatus;
+        private final long startMillis;
+        private final boolean overdue;
 
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+        private HistoryBooking(
+                @NonNull BookingItemResponse item,
+                @NonNull String branchName,
+                @NonNull String serviceName,
+                @NonNull String barberName,
+                @NonNull String date,
+                @NonNull String time,
+                int durationMinutes,
+                long createdAtMillis,
+                long startMillis,
+                boolean overdue
+        ) {
+            super(
+                    item.id,
+                    item.customerId,
+                    item.branchId,
+                    item.serviceId,
+                    item.barberId,
+                    branchName,
+                    serviceName,
+                    barberName,
+                    date,
+                    time,
+                    durationMinutes,
+                    item.finalPrice,
+                    "IN_PROGRESS".equals(item.status)
+                            ? Booking.STATUS_CONFIRMED : item.status,
+                    createdAtMillis
+            );
+            serverStatus = item.status;
+            this.startMillis = startMillis;
+            this.overdue = overdue;
+        }
+
+        @Override
+        public String getStatus() {
+            return serverStatus;
+        }
+
+        @Override
+        public String getStatusDisplayName() {
+            if ("IN_PROGRESS".equals(serverStatus)) {
+                return "Đang thực hiện";
+            }
+            String display = super.getStatusDisplayName();
+            return overdue ? display + " · Đã qua giờ" : display;
+        }
+
+        @Override
+        public boolean isActive() {
+            return false;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        // ========================================
-        // 4.1. KHỞI TẠO SESSION
-        // ========================================
-
         sessionManager = new SessionManager(this);
-
-        // Chỉ cho Customer đã đăng nhập truy cập
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
 
-        // ========================================
-        // 4.2. KÍCH HOẠT EDGE-TO-EDGE
-        // ========================================
-
         EdgeToEdge.enable(this);
-
-        // ========================================
-        // 4.3. HIỂN THỊ XML
-        // ========================================
-
-        setContentView(
-                R.layout.activity_customer_booking_history
-        );
-
-        // ========================================
-        // 4.4. KHÔI PHỤC BỘ LỌC
-        // ========================================
-
-        if (savedInstanceState != null) {
-
-            int savedFilter = savedInstanceState.getInt(
-                    STATE_CURRENT_FILTER,
-                    FILTER_ALL
-            );
-
-            if (savedFilter >= FILTER_ALL
-                    && savedFilter <= FILTER_OVERDUE) {
-
-                currentFilter = savedFilter;
-            }
-        }
-
-        // ========================================
-        // 4.5. THIẾT LẬP GIAO DIỆN
-        // ========================================
-
+        setContentView(R.layout.activity_customer_booking_history);
         setupWindowInsets();
         initViews();
         setupRecyclerView();
         setupListeners();
 
-        // ========================================
-        // 4.6. CHỌN BỘ LỌC BAN ĐẦU
-        // ========================================
+        if (savedInstanceState != null) {
+            int savedFilter = savedInstanceState.getInt(STATE_CURRENT_FILTER, FILTER_ALL);
+            if (savedFilter >= FILTER_ALL && savedFilter <= FILTER_OVERDUE) {
+                currentFilter = savedFilter;
+            }
+        }
 
-        // Đánh dấu đang chờ dữ liệu để tránh
-        // hiển thị Empty trước khi tải Booking.
         isLoading = true;
-
-        chipGroupCustomerHistoryFilters.check(
-                getChipIdForCurrentFilter()
-        );
-
+        chipGroupCustomerHistoryFilters.check(getChipIdForCurrentFilter());
         showLoading();
     }
-
-    // ========================================
-    // 5. TẢI LẠI DỮ LIỆU KHI QUAY VỀ
-    // ========================================
 
     @Override
     protected void onResume() {
         super.onResume();
-
-        if (isFinishing()) {
-            return;
+        if (!isFinishing() && !isRedirectingToLogin && ensureCustomerSession()) {
+            loadBookingHistory();
         }
-
-        // ========================================
-        // 5.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 5.2. ĐỌC LẠI LỊCH SỬ
-        // ========================================
-
-        // Khi Customer quay về từ Booking Detail,
-        // dữ liệu sẽ được tải lại.
-        //
-        // Điều này giúp màn hình phản ánh các thay đổi
-        // mới nhất, ví dụ Booking vừa được hủy
-        // hoặc thay đổi ngày giờ.
-
-        loadBookingHistory();
     }
-
-    // ========================================
-    // 6. LƯU BỘ LỌC KHI TẠO LẠI ACTIVITY
-    // ========================================
 
     @Override
-    protected void onSaveInstanceState(Bundle outState) {
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-
-        outState.putInt(
-                STATE_CURRENT_FILTER,
-                currentFilter
-        );
+        outState.putInt(STATE_CURRENT_FILTER, currentFilter);
     }
 
-    // ========================================
-    // 7. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onDestroy() {
+        loadRequestVersion++;
+        if (historyCall != null) {
+            historyCall.cancel();
+        }
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
-
-        View root = findViewById(
-                R.id.customerBookingHistoryRoot
-        );
-
-        ViewCompat.setOnApplyWindowInsetsListener(
-                root,
-                (view, windowInsets) -> {
-
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
-
-                    view.setPadding(
-                            insets.left,
-                            insets.top,
-                            insets.right,
-                            insets.bottom
-                    );
-
-                    return windowInsets;
-                }
-        );
+        View root = findViewById(R.id.customerBookingHistoryRoot);
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(left + bars.left, top + bars.top,
+                    right + bars.right, bottom + bars.bottom);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(root);
     }
-
-    // ========================================
-    // 8. ÁNH XẠ CÁC VIEW
-    // ========================================
 
     private void initViews() {
-
-        // ========================================
-        // 8.1. TOOLBAR
-        // ========================================
-
-        toolbarCustomerBookingHistory = findViewById(
-                R.id.toolbarCustomerBookingHistory
-        );
-
-        // ========================================
-        // 8.2. THỐNG KÊ LỊCH SỬ
-        // ========================================
-
-        txtCustomerHistoryTotal = findViewById(
-                R.id.txtCustomerHistoryTotal
-        );
-
-        txtCustomerHistoryCount = findViewById(
-                R.id.txtCustomerHistoryCount
-        );
-
-        // ========================================
-        // 8.3. BỘ LỌC
-        // ========================================
-
-        chipGroupCustomerHistoryFilters = findViewById(
-                R.id.chipGroupCustomerHistoryFilters
-        );
-
-        // ========================================
-        // 8.4. RECYCLERVIEW
-        // ========================================
-
-        recyclerCustomerBookingHistory = findViewById(
-                R.id.recyclerCustomerBookingHistory
-        );
-
-        // ========================================
-        // 8.5. EMPTY STATE
-        // ========================================
-
-        layoutEmptyCustomerBookingHistory = findViewById(
-                R.id.layoutEmptyCustomerBookingHistory
-        );
-
-        txtEmptyCustomerHistoryTitle = findViewById(
-                R.id.txtEmptyCustomerHistoryTitle
-        );
-
-        txtEmptyCustomerHistorySubtitle = findViewById(
-                R.id.txtEmptyCustomerHistorySubtitle
-        );
-
-        // ========================================
-        // 8.6. NÚT KHÁM PHÁ DỊCH VỤ
-        // ========================================
-
-        btnCustomerHistoryExploreServices = findViewById(
-                R.id.btnCustomerHistoryExploreServices
-        );
-
-        // ========================================
-        // 8.7. LOADING
-        // ========================================
-
-        progressCustomerBookingHistory = findViewById(
-                R.id.progressCustomerBookingHistory
-        );
+        toolbarCustomerBookingHistory = findViewById(R.id.toolbarCustomerBookingHistory);
+        txtCustomerHistoryTotal = findViewById(R.id.txtCustomerHistoryTotal);
+        txtCustomerHistoryCount = findViewById(R.id.txtCustomerHistoryCount);
+        chipGroupCustomerHistoryFilters = findViewById(R.id.chipGroupCustomerHistoryFilters);
+        recyclerCustomerBookingHistory = findViewById(R.id.recyclerCustomerBookingHistory);
+        layoutEmptyCustomerBookingHistory = findViewById(R.id.layoutEmptyCustomerBookingHistory);
+        txtEmptyCustomerHistoryTitle = findViewById(R.id.txtEmptyCustomerHistoryTitle);
+        txtEmptyCustomerHistorySubtitle = findViewById(R.id.txtEmptyCustomerHistorySubtitle);
+        btnCustomerHistoryExploreServices = findViewById(R.id.btnCustomerHistoryExploreServices);
+        progressCustomerBookingHistory = findViewById(R.id.progressCustomerBookingHistory);
     }
-
-    // ========================================
-    // 9. THIẾT LẬP RECYCLERVIEW
-    // ========================================
 
     private void setupRecyclerView() {
-
-        // ========================================
-        // 9.1. TÁI SỬ DỤNG CUSTOMER BOOKING ADAPTER
-        // ========================================
-
-        // Adapter đã được xây dựng ở STT 14.
-        // Mỗi khi Customer chọn một Booking,
-        // showBookingDetails() sẽ được gọi.
-
-        bookingAdapter = new CustomerBookingAdapter(
-                this::showBookingDetails
-        );
-
-        // ========================================
-        // 9.2. THIẾT LẬP LAYOUT MANAGER
-        // ========================================
-
-        recyclerCustomerBookingHistory.setLayoutManager(
-                new LinearLayoutManager(this)
-        );
-
-        // ========================================
-        // 9.3. GẮN ADAPTER
-        // ========================================
-
-        recyclerCustomerBookingHistory.setAdapter(
-                bookingAdapter
-        );
+        bookingAdapter = new CustomerBookingAdapter(this::showBookingDetails);
+        recyclerCustomerBookingHistory.setLayoutManager(new LinearLayoutManager(this));
+        recyclerCustomerBookingHistory.setAdapter(bookingAdapter);
     }
-
-    // ========================================
-    // 10. THIẾT LẬP SỰ KIỆN
-    // ========================================
 
     private void setupListeners() {
-
-        // ========================================
-        // 10.1. NÚT QUAY LẠI
-        // ========================================
-
-        toolbarCustomerBookingHistory
-                .setNavigationOnClickListener(
-                        v -> finish()
-                );
-
-        // ========================================
-        // 10.2. THAY ĐỔI BỘ LỌC
-        // ========================================
-
-        chipGroupCustomerHistoryFilters
-                .setOnCheckedStateChangeListener(
-                        (group, checkedIds) -> {
-
-                            if (checkedIds.isEmpty()) {
-                                return;
-                            }
-
-                            int checkedId = checkedIds.get(0);
-
-                            if (checkedId ==
-                                    R.id.chipCustomerHistoryCompleted) {
-
-                                currentFilter =
-                                        FILTER_COMPLETED;
-
-                            } else if (checkedId ==
-                                    R.id.chipCustomerHistoryCancelled) {
-
-                                currentFilter =
-                                        FILTER_CANCELLED;
-
-                            } else if (checkedId ==
-                                    R.id.chipCustomerHistoryOverdue) {
-
-                                currentFilter =
-                                        FILTER_OVERDUE;
-
-                            } else {
-
-                                currentFilter = FILTER_ALL;
-                            }
-
-                            // Lọc dữ liệu đang có
-                            if (!isLoading) {
-                                applyHistoryFilter();
-                            }
-                        }
-                );
-
-        // ========================================
-        // 10.3. KHÁM PHÁ DỊCH VỤ
-        // ========================================
-
-        btnCustomerHistoryExploreServices
-                .setOnClickListener(
-                        v -> openServices()
-                );
+        toolbarCustomerBookingHistory.setNavigationOnClickListener(v -> finish());
+        chipGroupCustomerHistoryFilters.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) {
+                return;
+            }
+            int checkedId = checkedIds.get(0);
+            if (checkedId == R.id.chipCustomerHistoryCompleted) {
+                currentFilter = FILTER_COMPLETED;
+            } else if (checkedId == R.id.chipCustomerHistoryCancelled) {
+                currentFilter = FILTER_CANCELLED;
+            } else if (checkedId == R.id.chipCustomerHistoryOverdue) {
+                currentFilter = FILTER_OVERDUE;
+            } else {
+                currentFilter = FILTER_ALL;
+            }
+            if (!isLoading && !hasLoadError) {
+                applyHistoryFilter();
+            }
+        });
+        btnCustomerHistoryExploreServices.setOnClickListener(v -> openServices());
+        layoutEmptyCustomerBookingHistory.setOnClickListener(v -> {
+            if (hasLoadError && !isLoading) {
+                loadBookingHistory();
+            }
+        });
     }
 
-    // ========================================
-    // 11. LẤY CHIP ID THEO BỘ LỌC
-    // ========================================
-
     private int getChipIdForCurrentFilter() {
-
         switch (currentFilter) {
-
             case FILTER_COMPLETED:
                 return R.id.chipCustomerHistoryCompleted;
-
             case FILTER_CANCELLED:
                 return R.id.chipCustomerHistoryCancelled;
-
             case FILTER_OVERDUE:
                 return R.id.chipCustomerHistoryOverdue;
-
-            case FILTER_ALL:
             default:
                 return R.id.chipCustomerHistoryAll;
         }
     }
 
-    // ========================================
-    // 12. ĐỌC LỊCH SỬ TỪ REPOSITORY
-    // ========================================
-
     private void loadBookingHistory() {
-
-        // ========================================
-        // 12.1. KIỂM TRA CUSTOMER
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
-
-        // ========================================
-        // 12.2. LẤY CUSTOMER ID
-        // ========================================
-
-        String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        if (customerId == null) {
-
-            showLoadingError(
-                    "Không tìm thấy thông tin Customer."
-            );
-
+        final String customerId = normalizeValue(sessionManager.getUserId());
+        if (!isValidUuid(customerId)) {
+            showLoadingError("Không tìm thấy mã Customer hợp lệ.");
             return;
         }
-
-        // ========================================
-        // 12.3. HIỂN THỊ LOADING
-        // ========================================
-
+        final int version = ++loadRequestVersion;
+        if (historyCall != null) {
+            historyCall.cancel();
+        }
         isLoading = true;
+        hasLoadError = false;
+        bookingRecords.clear();
+        allHistoryBookings.clear();
+        branchNames.clear();
+        serviceNames.clear();
+        barberNames.clear();
+        bookingAdapter.submitList(new ArrayList<>());
         showLoading();
 
-        // Phân biệt các lần tải
-        final int requestVersion =
-                ++loadRequestVersion;
-
-        final Context appContext =
-                getApplicationContext();
-
-        // ========================================
-        // 12.4. ĐỌC DỮ LIỆU TRÊN LUỒNG RIÊNG
-        // ========================================
-
-        bookingExecutor.execute(() -> {
-
-            List<Booking> loadedBookings = null;
-            String errorMessage = null;
-
-            try {
-
-                loadedBookings =
-                        BookingRepository.getBookingsForCustomer(
-                                appContext,
-                                customerId
-                        );
-
-            } catch (RuntimeException e) {
-
-                errorMessage =
-                        "Không thể tải lịch sử đặt lịch.";
-            }
-
-            final List<Booking> resultBookings =
-                    loadedBookings;
-
-            final String resultError =
-                    errorMessage;
-
-            // ========================================
-            // 12.5. TRẢ KẾT QUẢ VỀ MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                // Activity không còn tồn tại
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                // Bỏ qua kết quả từ yêu cầu cũ
-                if (requestVersion != loadRequestVersion) {
-                    return;
-                }
-
-                // ========================================
-                // 12.6. KIỂM TRA LẠI SESSION
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !customerId.equals(
-                        normalizeValue(
-                                sessionManager.getUserId()
-                        )
-                )) {
-
-                    openLogin();
-                    return;
-                }
-
-                // ========================================
-                // 12.7. XỬ LÝ LỖI ĐỌC
-                // ========================================
-
-                if (resultError != null) {
-
-                    showLoadingError(resultError);
-                    return;
-                }
-
-                // ========================================
-                // 12.8. CHUẨN BỊ DANH SÁCH LỊCH SỬ
-                // ========================================
-
-                allHistoryBookings.clear();
-
-                if (resultBookings != null) {
-
-                    for (Booking booking : resultBookings) {
-
-                        if (booking == null) {
-                            continue;
+        try {
+            BookingHistoryApi api = RetrofitClient
+                    .getAuthenticatedInstance(this)
+                    .create(BookingHistoryApi.class);
+            historyCall = api.getMyBookings();
+            historyCall.enqueue(new Callback<ApiResponse<List<BookingItemResponse>>>() {
+                @Override
+                public void onResponse(
+                        @NonNull Call<ApiResponse<List<BookingItemResponse>>> call,
+                        @NonNull Response<ApiResponse<List<BookingItemResponse>>> response
+                ) {
+                    if (!isCurrentRequest(version, customerId)) {
+                        return;
+                    }
+                    ApiResponse<List<BookingItemResponse>> body = response.body();
+                    if (!response.isSuccessful()) {
+                        showLoadingError(getHttpError(response.code()));
+                        return;
+                    }
+                    if (body == null || !body.isSuccess() || body.getData() == null) {
+                        showLoadingError("Backend trả về lịch sử đặt lịch không hợp lệ.");
+                        return;
+                    }
+                    for (BookingItemResponse item : body.getData()) {
+                        if (!isValidBooking(item, customerId)) {
+                            showLoadingError("Một lịch hẹn từ Backend có dữ liệu không hợp lệ.");
+                            return;
                         }
-
-                        // Chỉ giữ Booking thuộc lịch sử
-                        if (isHistoryBooking(booking)) {
-
-                            allHistoryBookings.add(booking);
-                        }
+                    }
+                    bookingRecords.addAll(body.getData());
+                    isLoading = false;
+                    progressCustomerBookingHistory.setVisibility(View.GONE);
+                    rebuildHistoryList();
+                    if (!allHistoryBookings.isEmpty()) {
+                        loadDisplayNames(version, customerId);
                     }
                 }
 
-                // ========================================
-                // 12.9. HOÀN TẤT LOADING
-                // ========================================
-
-                isLoading = false;
-
-                progressCustomerBookingHistory.setVisibility(
-                        View.GONE
-                );
-
-                // Cập nhật thống kê và danh sách
-                applyHistoryFilter();
+                @Override
+                public void onFailure(
+                        @NonNull Call<ApiResponse<List<BookingItemResponse>>> call,
+                        @NonNull Throwable throwable
+                ) {
+                    if (isCurrentRequest(version, customerId) && !call.isCanceled()) {
+                        showLoadingError("Không thể kết nối Backend để tải lịch sử đặt lịch.");
+                    }
+                }
             });
+        } catch (RuntimeException exception) {
+            if (isCurrentRequest(version, customerId)) {
+                showLoadingError("Không thể khởi tạo yêu cầu tải lịch sử đặt lịch.");
+            }
+        }
+    }
+
+    private boolean isValidBooking(@Nullable BookingItemResponse item, @NonNull String customerId) {
+        if (item == null || !isValidUuid(item.id)
+                || !customerId.equalsIgnoreCase(item.customerId)
+                || !isValidUuid(item.branchId)
+                || !isValidUuid(item.serviceId)
+                || !isValidUuid(item.barberId)
+                || item.finalPrice < 0 || !isRecognizedStatus(item.status)) {
+            return false;
+        }
+        Date start = parseIsoDate(item.startAt);
+        Date end = parseIsoDate(item.endAt);
+        return start != null && end != null && end.after(start);
+    }
+
+    private boolean isRecognizedStatus(@Nullable String status) {
+        return Booking.STATUS_PENDING.equals(status)
+                || Booking.STATUS_CONFIRMED.equals(status)
+                || "IN_PROGRESS".equals(status)
+                || Booking.STATUS_COMPLETED.equals(status)
+                || Booking.STATUS_CANCELLED.equals(status);
+    }
+
+    private boolean isHistoryRecord(@NonNull BookingItemResponse item, long startMillis) {
+        return Booking.STATUS_COMPLETED.equals(item.status)
+                || Booking.STATUS_CANCELLED.equals(item.status)
+                || "IN_PROGRESS".equals(item.status)
+                || isOverdueRecord(item.status, startMillis);
+    }
+
+    private boolean isOverdueRecord(@Nullable String status, long startMillis) {
+        return (Booking.STATUS_PENDING.equals(status)
+                || Booking.STATUS_CONFIRMED.equals(status))
+                && startMillis <= System.currentTimeMillis();
+    }
+
+    private void loadDisplayNames(int version, @NonNull String customerId) {
+        BranchRepository.getPublicBranches(new BranchRepository.PublicBranchesCallback() {
+            @Override
+            public void onSuccess(@NonNull List<BranchResponse> branches) {
+                if (!isCurrentRequest(version, customerId)) {
+                    return;
+                }
+                branchNames.clear();
+                for (BranchResponse branch : branches) {
+                    if (branch != null && isValidUuid(branch.getId())
+                            && !isBlank(branch.getName())) {
+                        branchNames.put(normalizeKey(branch.getId()), branch.getName());
+                    }
+                }
+                rebuildHistoryList();
+            }
+
+            @Override
+            public void onError(@NonNull String message) {
+            }
+        });
+
+        ServiceRepository.getPublicServices(new ServiceRepository.PublicServicesCallback() {
+            @Override
+            public void onSuccess(@NonNull List<ServiceResponse> services) {
+                if (!isCurrentRequest(version, customerId)) {
+                    return;
+                }
+                serviceNames.clear();
+                for (ServiceResponse service : services) {
+                    if (service != null && isValidUuid(service.getId())
+                            && !isBlank(service.getName())) {
+                        serviceNames.put(normalizeKey(service.getId()), service.getName());
+                    }
+                }
+                rebuildHistoryList();
+            }
+
+            @Override
+            public void onError(@NonNull String message) {
+            }
+        });
+
+        BarberRepository.getPublicBarbers(new BarberRepository.PublicBarbersCallback() {
+            @Override
+            public void onSuccess(@NonNull List<BarberResponse> barbers) {
+                if (!isCurrentRequest(version, customerId)) {
+                    return;
+                }
+                barberNames.clear();
+                for (BarberResponse barber : barbers) {
+                    if (barber != null && isValidUuid(barber.getId())
+                            && !isBlank(barber.getName())) {
+                        barberNames.put(normalizeKey(barber.getId()), barber.getName());
+                    }
+                }
+                rebuildHistoryList();
+            }
+
+            @Override
+            public void onError(@NonNull String message) {
+            }
         });
     }
 
-    // ========================================
-    // 13. KIỂM TRA BOOKING THUỘC LỊCH SỬ
-    // ========================================
-
-    private boolean isHistoryBooking(Booking booking) {
-
-        if (booking == null) {
-            return false;
-        }
-
-        String status = booking.getStatus();
-
-        // ========================================
-        // 13.1. BOOKING HOÀN THÀNH
-        // ========================================
-
-        if (Booking.STATUS_COMPLETED.equals(status)) {
-            return true;
-        }
-
-        // ========================================
-        // 13.2. BOOKING ĐÃ HỦY
-        // ========================================
-
-        if (Booking.STATUS_CANCELLED.equals(status)) {
-            return true;
-        }
-
-        // ========================================
-        // 13.3. BOOKING QUÁ GIỜ
-        // ========================================
-
-        // Booking PENDING hoặc CONFIRMED
-        // đã đến/qua giờ bắt đầu sẽ được
-        // đưa vào lịch sử, nhưng KHÔNG tự
-        // đổi trạng thái thành COMPLETED.
-
-        return isOverdueBooking(booking);
-    }
-
-    // ========================================
-    // 14. KIỂM TRA BOOKING QUÁ GIỜ
-    // ========================================
-
-    private boolean isOverdueBooking(Booking booking) {
-
-        if (booking == null) {
-            return false;
-        }
-
-        // Chỉ xét Booking còn PENDING/CONFIRMED
-        if (!booking.isActive()) {
-            return false;
-        }
-
-        // Chuyển ngày giờ sang Date để so sánh
-        Date bookingDateTime =
-                parseBookingDateTime(booking);
-
-        // Không tự phân loại dữ liệu ngày giờ
-        // bị lỗi thành Booking quá giờ.
-        if (bookingDateTime == null) {
-            return false;
-        }
-
-        // Thời gian đã đến hoặc qua giờ bắt đầu
-        return bookingDateTime.getTime()
-                <= System.currentTimeMillis();
-    }
-
-    // ========================================
-    // 15. CHUYỂN NGÀY GIỜ BOOKING SANG DATE
-    // ========================================
-
-    private Date parseBookingDateTime(Booking booking) {
-
-        if (booking == null) {
-            return null;
-        }
-
-        String date = normalizeValue(
-                booking.getBookingDate()
-        );
-
-        String time = normalizeValue(
-                booking.getBookingTime()
-        );
-
-        // ========================================
-        // 15.1. KIỂM TRA ĐỊNH DẠNG
-        // ========================================
-
-        if (date == null || time == null) {
-            return null;
-        }
-
-        if (!date.matches(
-                "[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        )) {
-            return null;
-        }
-
-        if (!time.matches(
-                "([01][0-9]|2[0-3]):[0-5][0-9]"
-        )) {
-            return null;
-        }
-
-        // ========================================
-        // 15.2. PARSE NGÀY GIỜ
-        // ========================================
-
-        SimpleDateFormat parser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm",
-                        Locale.US
-                );
-
-        parser.setLenient(false);
-
-        try {
-
-            return parser.parse(
-                    date + " " + time
-            );
-
-        } catch (ParseException e) {
-
-            return null;
-        }
-    }
-
-    // ========================================
-    // 16. LỌC DANH SÁCH LỊCH SỬ
-    // ========================================
-
-    private void applyHistoryFilter() {
-
-        if (isLoading) {
-            return;
-        }
-
-        List<Booking> filteredBookings =
-                new ArrayList<>();
-
-        // ========================================
-        // 16.1. DUYỆT TẤT CẢ BOOKING LỊCH SỬ
-        // ========================================
-
-        for (Booking booking : allHistoryBookings) {
-
-            if (booking == null) {
+    private void rebuildHistoryList() {
+        allHistoryBookings.clear();
+        for (BookingItemResponse item : bookingRecords) {
+            Date start = parseIsoDate(item.startAt);
+            Date end = parseIsoDate(item.endAt);
+            if (start == null || end == null || !isHistoryRecord(item, start.getTime())) {
                 continue;
             }
-
-            boolean includeBooking = false;
-
-            // ========================================
-            // 16.2. PHÂN LOẠI THEO BỘ LỌC
-            // ========================================
-
-            switch (currentFilter) {
-
-                // Lịch đã hoàn thành
-                case FILTER_COMPLETED:
-
-                    includeBooking =
-                            Booking.STATUS_COMPLETED.equals(
-                                    booking.getStatus()
-                            );
-
-                    break;
-
-                // Lịch đã hủy
-                case FILTER_CANCELLED:
-
-                    includeBooking =
-                            Booking.STATUS_CANCELLED.equals(
-                                    booking.getStatus()
-                            );
-
-                    break;
-
-                // Lịch quá giờ
-                case FILTER_OVERDUE:
-
-                    includeBooking =
-                            isOverdueBooking(booking);
-
-                    break;
-
-                // Tất cả lịch sử
-                case FILTER_ALL:
-                default:
-
-                    includeBooking = true;
-                    break;
-            }
-
-            // ========================================
-            // 16.3. THÊM BOOKING PHÙ HỢP
-            // ========================================
-
-            if (includeBooking) {
-
-                filteredBookings.add(booking);
-            }
+            SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm", Locale.US);
+            dateFormatter.setTimeZone(VIETNAM_TIMEZONE);
+            timeFormatter.setTimeZone(VIETNAM_TIMEZONE);
+            Date createdAt = parseIsoDate(item.createdAt);
+            long duration = (end.getTime() - start.getTime()) / 60000L;
+            String branchName = branchNames.get(normalizeKey(item.branchId));
+            String serviceName = serviceNames.get(normalizeKey(item.serviceId));
+            String barberName = barberNames.get(normalizeKey(item.barberId));
+            allHistoryBookings.add(new HistoryBooking(
+                    item,
+                    branchName != null ? branchName : "Chi nhánh (" + item.branchId + ")",
+                    serviceName != null ? serviceName : "Dịch vụ (" + item.serviceId + ")",
+                    barberName != null ? barberName : "Barber (" + item.barberId + ")",
+                    dateFormatter.format(start),
+                    timeFormatter.format(start),
+                    (int) Math.min(Integer.MAX_VALUE, duration),
+                    createdAt == null ? start.getTime() : createdAt.getTime(),
+                    start.getTime(),
+                    isOverdueRecord(item.status, start.getTime())
+            ));
         }
-
-        // ========================================
-        // 16.4. CẬP NHẬT ADAPTER
-        // ========================================
-
-        // submitList() là phương thức đang được
-        // sử dụng ở CustomerMyBookingsActivity.
-
-        bookingAdapter.submitList(filteredBookings);
-
-        // ========================================
-        // 16.5. HIỂN THỊ TỔNG SỐ LỊCH SỬ
-        // ========================================
-
-        txtCustomerHistoryTotal.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d lịch hẹn",
-                        allHistoryBookings.size()
-                )
-        );
-
-        // ========================================
-        // 16.6. HIỂN THỊ SỐ KẾT QUẢ LỌC
-        // ========================================
-
-        txtCustomerHistoryCount.setText(
-                String.format(
-                        Locale.getDefault(),
-                        "%d kết quả",
-                        filteredBookings.size()
-                )
-        );
-
-        // ========================================
-        // 16.7. HIỂN THỊ DANH SÁCH HOẶC EMPTY
-        // ========================================
-
-        if (filteredBookings.isEmpty()) {
-
-            recyclerCustomerBookingHistory.setVisibility(
-                    View.GONE
-            );
-
-            showEmptyState();
-
-        } else {
-
-            layoutEmptyCustomerBookingHistory.setVisibility(
-                    View.GONE
-            );
-
-            recyclerCustomerBookingHistory.setVisibility(
-                    View.VISIBLE
-            );
-        }
+        Collections.sort(allHistoryBookings,
+                (first, second) -> Long.compare(second.startMillis, first.startMillis));
+        applyHistoryFilter();
     }
 
-    // ========================================
-    // 17. HIỂN THỊ TRẠNG THÁI ĐANG TẢI
-    // ========================================
+    private void applyHistoryFilter() {
+        if (isLoading || hasLoadError) {
+            return;
+        }
+        List<Booking> filtered = new ArrayList<>();
+        for (HistoryBooking booking : allHistoryBookings) {
+            boolean include;
+            switch (currentFilter) {
+                case FILTER_COMPLETED:
+                    include = Booking.STATUS_COMPLETED.equals(booking.getStatus());
+                    break;
+                case FILTER_CANCELLED:
+                    include = Booking.STATUS_CANCELLED.equals(booking.getStatus());
+                    break;
+                case FILTER_OVERDUE:
+                    include = booking.overdue;
+                    break;
+                default:
+                    include = true;
+                    break;
+            }
+            if (include) {
+                filtered.add(booking);
+            }
+        }
+        bookingAdapter.submitList(filtered);
+        txtCustomerHistoryTotal.setText(
+                String.format(VIETNAMESE, "%d lịch hẹn", allHistoryBookings.size())
+        );
+        txtCustomerHistoryCount.setText(
+                String.format(VIETNAMESE, "%d kết quả", filtered.size())
+        );
+        if (filtered.isEmpty()) {
+            recyclerCustomerBookingHistory.setVisibility(View.GONE);
+            showEmptyState();
+        } else {
+            layoutEmptyCustomerBookingHistory.setVisibility(View.GONE);
+            recyclerCustomerBookingHistory.setVisibility(View.VISIBLE);
+        }
+    }
 
     private void showLoading() {
-
-        progressCustomerBookingHistory.setVisibility(
-                View.VISIBLE
-        );
-
-        recyclerCustomerBookingHistory.setVisibility(
-                View.GONE
-        );
-
-        layoutEmptyCustomerBookingHistory.setVisibility(
-                View.GONE
-        );
-
-        txtCustomerHistoryCount.setText(
-                "Đang tải lịch sử..."
-        );
+        progressCustomerBookingHistory.setVisibility(View.VISIBLE);
+        recyclerCustomerBookingHistory.setVisibility(View.GONE);
+        layoutEmptyCustomerBookingHistory.setVisibility(View.GONE);
+        txtCustomerHistoryTotal.setText("Đang tải...");
+        txtCustomerHistoryCount.setText("Đang tải lịch sử...");
     }
-
-    // ========================================
-    // 18. HIỂN THỊ TRẠNG THÁI TRỐNG
-    // ========================================
 
     private void showEmptyState() {
-
-        layoutEmptyCustomerBookingHistory.setVisibility(
-                View.VISIBLE
-        );
-
-        // ========================================
-        // 18.1. KHÔNG CÓ LỊCH SỬ NÀO
-        // ========================================
-
+        layoutEmptyCustomerBookingHistory.setVisibility(View.VISIBLE);
+        layoutEmptyCustomerBookingHistory.setClickable(false);
         if (allHistoryBookings.isEmpty()) {
-
-            txtEmptyCustomerHistoryTitle.setText(
-                    "Chưa có lịch sử đặt lịch"
-            );
-
+            txtEmptyCustomerHistoryTitle.setText("Chưa có lịch sử đặt lịch");
             txtEmptyCustomerHistorySubtitle.setText(
-                    "Các lịch hẹn đã hoàn thành, "
-                            + "đã hủy hoặc quá giờ "
-                            + "sẽ xuất hiện tại đây."
+                    "Các lịch đã hoàn thành, đã hủy, đang thực hiện hoặc quá giờ sẽ xuất hiện tại đây."
             );
-
-            // Hiển thị nút khám phá dịch vụ
-            btnCustomerHistoryExploreServices.setVisibility(
-                    View.VISIBLE
-            );
-
+            btnCustomerHistoryExploreServices.setVisibility(View.VISIBLE);
             return;
         }
-
-        // ========================================
-        // 18.2. CÓ LỊCH SỬ NHƯNG KHÔNG KHỚP BỘ LỌC
-        // ========================================
-
-        btnCustomerHistoryExploreServices.setVisibility(
-                View.GONE
-        );
-
+        btnCustomerHistoryExploreServices.setVisibility(View.GONE);
         switch (currentFilter) {
-
             case FILTER_COMPLETED:
-
-                txtEmptyCustomerHistoryTitle.setText(
-                        "Chưa có lịch hẹn hoàn thành"
-                );
-
-                txtEmptyCustomerHistorySubtitle.setText(
-                        "Bạn chưa có lịch hẹn nào "
-                                + "ở trạng thái hoàn thành."
-                );
-
+                txtEmptyCustomerHistoryTitle.setText("Chưa có lịch hẹn hoàn thành");
+                txtEmptyCustomerHistorySubtitle.setText("Bạn chưa có lịch hẹn ở trạng thái hoàn thành.");
                 break;
-
             case FILTER_CANCELLED:
-
-                txtEmptyCustomerHistoryTitle.setText(
-                        "Chưa có lịch hẹn đã hủy"
-                );
-
-                txtEmptyCustomerHistorySubtitle.setText(
-                        "Bạn chưa có lịch hẹn nào "
-                                + "ở trạng thái đã hủy."
-                );
-
+                txtEmptyCustomerHistoryTitle.setText("Chưa có lịch hẹn đã hủy");
+                txtEmptyCustomerHistorySubtitle.setText("Bạn chưa có lịch hẹn ở trạng thái đã hủy.");
                 break;
-
             case FILTER_OVERDUE:
-
-                txtEmptyCustomerHistoryTitle.setText(
-                        "Không có lịch hẹn quá giờ"
-                );
-
+                txtEmptyCustomerHistoryTitle.setText("Không có lịch hẹn quá giờ");
                 txtEmptyCustomerHistorySubtitle.setText(
-                        "Không có lịch PENDING hoặc "
-                                + "CONFIRMED nào đã qua "
-                                + "giờ bắt đầu."
+                        "Không có lịch PENDING hoặc CONFIRMED nào đã qua giờ bắt đầu."
                 );
-
                 break;
-
-            case FILTER_ALL:
             default:
-
-                txtEmptyCustomerHistoryTitle.setText(
-                        "Không tìm thấy lịch sử"
-                );
-
-                txtEmptyCustomerHistorySubtitle.setText(
-                        "Hiện chưa có lịch hẹn phù hợp."
-                );
-
+                txtEmptyCustomerHistoryTitle.setText("Không tìm thấy lịch sử");
+                txtEmptyCustomerHistorySubtitle.setText("Hiện chưa có lịch hẹn phù hợp.");
                 break;
         }
     }
 
-    // ========================================
-    // 19. HIỂN THỊ LỖI TẢI LỊCH SỬ
-    // ========================================
-
-    private void showLoadingError(String message) {
-
-        // ========================================
-        // 19.1. DỪNG LOADING
-        // ========================================
-
+    private void showLoadingError(@NonNull String message) {
         isLoading = false;
-
-        progressCustomerBookingHistory.setVisibility(
-                View.GONE
-        );
-
-        // ========================================
-        // 19.2. XÓA DANH SÁCH CŨ
-        // ========================================
-
+        hasLoadError = true;
+        bookingRecords.clear();
         allHistoryBookings.clear();
-
-        bookingAdapter.submitList(
-                new ArrayList<>()
-        );
-
-        recyclerCustomerBookingHistory.setVisibility(
-                View.GONE
-        );
-
-        // ========================================
-        // 19.3. HIỂN THỊ THÔNG BÁO LỖI
-        // ========================================
-
-        layoutEmptyCustomerBookingHistory.setVisibility(
-                View.VISIBLE
-        );
-
-        txtCustomerHistoryTotal.setText(
-                "Không thể tải dữ liệu"
-        );
-
-        txtCustomerHistoryCount.setText(
-                "Không thể tải lịch sử"
-        );
-
-        txtEmptyCustomerHistoryTitle.setText(
-                "Đã xảy ra lỗi"
-        );
-
-        txtEmptyCustomerHistorySubtitle.setText(
-                message
-        );
-
-        // Không hiển thị nút đặt lịch khi có lỗi
-        btnCustomerHistoryExploreServices.setVisibility(
-                View.GONE
-        );
-
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_LONG
-        ).show();
+        bookingAdapter.submitList(new ArrayList<>());
+        progressCustomerBookingHistory.setVisibility(View.GONE);
+        recyclerCustomerBookingHistory.setVisibility(View.GONE);
+        layoutEmptyCustomerBookingHistory.setVisibility(View.VISIBLE);
+        layoutEmptyCustomerBookingHistory.setClickable(true);
+        txtCustomerHistoryTotal.setText("Không thể tải dữ liệu");
+        txtCustomerHistoryCount.setText("Không thể tải lịch sử");
+        txtEmptyCustomerHistoryTitle.setText("Đã xảy ra lỗi");
+        txtEmptyCustomerHistorySubtitle.setText(message + "\nChạm để thử lại.");
+        btnCustomerHistoryExploreServices.setVisibility(View.GONE);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
-    // ========================================
-    // 20. MỞ CHI TIẾT LỊCH HẸN
-    // ========================================
-
-    private void showBookingDetails(Booking booking) {
-
-        // ========================================
-        // 20.1. KIỂM TRA BOOKING
-        // ========================================
-
-        if (booking == null) {
+    private void showBookingDetails(@Nullable Booking booking) {
+        if (booking == null || !ensureCustomerSession()) {
             return;
         }
-
-        // ========================================
-        // 20.2. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        String customerId = normalizeValue(sessionManager.getUserId());
+        if (customerId == null || !customerId.equalsIgnoreCase(booking.getCustomerId())) {
+            showToast("Bạn không có quyền xem lịch hẹn này.");
             return;
         }
-
-        // ========================================
-        // 20.3. KIỂM TRA QUYỀN SỞ HỮU
-        // ========================================
-
-        String customerId = normalizeValue(
-                sessionManager.getUserId()
-        );
-
-        if (customerId == null
-                || !customerId.equals(
-                booking.getCustomerId()
-        )) {
-
-            Toast.makeText(
-                    this,
-                    "Bạn không có quyền xem lịch hẹn này.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+        String bookingId = normalizeValue(booking.getBookingCode());
+        if (!isValidUuid(bookingId)) {
+            showToast("Mã lịch hẹn không hợp lệ.");
             return;
         }
-
-        // ========================================
-        // 20.4. KIỂM TRA MÃ BOOKING
-        // ========================================
-
-        String bookingCode = normalizeValue(
-                booking.getBookingCode()
-        );
-
-        if (bookingCode == null) {
-
-            Toast.makeText(
-                    this,
-                    "Mã lịch hẹn không hợp lệ.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return;
-        }
-
-        // ========================================
-        // 20.5. MỞ BOOKING DETAIL
-        // ========================================
-
-        // Chỉ truyền mã Booking.
-        // Màn hình Detail tự đọc thông tin mới nhất
-        // và kiểm tra lại quyền sở hữu.
-
-        Intent intent = new Intent(
-                CustomerBookingHistoryActivity.this,
-                CustomerBookingDetailActivity.class
-        );
-
-        intent.putExtra(
-                CustomerBookingDetailActivity.EXTRA_BOOKING_CODE,
-                bookingCode
-        );
-
+        Intent intent = new Intent(this, CustomerBookingDetailActivity.class);
+        intent.putExtra(CustomerBookingDetailActivity.EXTRA_BOOKING_CODE, bookingId);
         startActivity(intent);
     }
-
-    // ========================================
-    // 21. MỞ MÀN HÌNH DỊCH VỤ
-    // ========================================
 
     private void openServices() {
-
-        // ========================================
-        // 21.1. KIỂM TRA SESSION
-        // ========================================
-
-        if (!sessionManager.isCustomer()) {
-
-            openLogin();
+        if (!ensureCustomerSession()) {
             return;
         }
-
-        // ========================================
-        // 21.2. TẠO INTENT
-        // ========================================
-
-        Intent intent = new Intent(
-                CustomerBookingHistoryActivity.this,
-                CustomerServiceListActivity.class
-        );
-
-        // Sử dụng cùng quy trình Đặt lịch mới
-        // với CustomerMyBookingsActivity.
-        intent.putExtra(
-                CustomerServiceListActivity.EXTRA_BOOKING_MODE,
-                true
-        );
-
+        Intent intent = new Intent(this, CustomerServiceListActivity.class);
+        intent.putExtra(CustomerServiceListActivity.EXTRA_BOOKING_MODE, true);
         startActivity(intent);
     }
 
-    // ========================================
-    // 22. CHUẨN HÓA CHUỖI
-    // ========================================
-
-    private String normalizeValue(String value) {
-
-        if (value == null) {
-            return null;
-        }
-
-        String normalized = value.trim();
-
-        return normalized.isEmpty()
-                ? null
-                : normalized;
+    private boolean isCurrentRequest(int version, @NonNull String customerId) {
+        return version == loadRequestVersion
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && sessionManager.isCustomer()
+                && sessionManager.hasAuthenticatedSession()
+                && customerId.equalsIgnoreCase(sessionManager.getUserId());
     }
 
-    // ========================================
-    // 23. ĐIỀU HƯỚNG ĐẾN LOGIN
-    // ========================================
+    private boolean ensureCustomerSession() {
+        if (sessionManager.isCustomer() && sessionManager.hasAuthenticatedSession()) {
+            return true;
+        }
+        openLogin();
+        return false;
+    }
 
     private void openLogin() {
-
-        Intent intent = new Intent(
-                CustomerBookingHistoryActivity.this,
-                LoginActivity.class
-        );
-
-        intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
-        );
-
+        if (isRedirectingToLogin) {
+            return;
+        }
+        isRedirectingToLogin = true;
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
     }
 
-    // ========================================
-    // 24. GIẢI PHÓNG EXECUTOR
-    // ========================================
+    @Nullable
+    private Date parseIsoDate(@Nullable String value) {
+        if (isBlank(value)) {
+            return null;
+        }
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX"
+        };
+        for (String pattern : patterns) {
+            SimpleDateFormat parser = new SimpleDateFormat(pattern, Locale.US);
+            parser.setTimeZone(TimeZone.getTimeZone("UTC"));
+            parser.setLenient(false);
+            ParsePosition position = new ParsePosition(0);
+            Date parsed = parser.parse(value, position);
+            if (parsed != null && position.getIndex() == value.length()) {
+                return parsed;
+            }
+        }
+        return null;
+    }
 
-    @Override
-    protected void onDestroy() {
+    @NonNull
+    private String getHttpError(int status) {
+        if (status == 400) return "Thông tin yêu cầu không hợp lệ.";
+        if (status == 401) return "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.";
+        if (status == 403) return "Tài khoản không có quyền xem lịch hẹn.";
+        if (status == 429) return "Bạn đang gửi quá nhiều yêu cầu. Vui lòng thử lại sau.";
+        if (status >= 500) return "Máy chủ đang gặp sự cố khi tải lịch sử.";
+        return "Không thể tải lịch sử (HTTP " + status + ").";
+    }
 
-        bookingExecutor.shutdown();
+    private void showToast(@NonNull String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
 
-        super.onDestroy();
+    private boolean isValidUuid(@Nullable String value) {
+        return value != null && UUID_PATTERN.matcher(value.trim()).matches();
+    }
+
+    private boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    @Nullable
+    private String normalizeValue(@Nullable String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    @NonNull
+    private String normalizeKey(@Nullable String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 }

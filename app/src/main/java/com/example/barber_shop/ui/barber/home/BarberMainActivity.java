@@ -1,16 +1,17 @@
-
 package com.example.barber_shop.ui.barber.home;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -18,71 +19,81 @@ import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
+import com.example.barber_shop.data.remote.dto.response.BarberDashboardResponse;
+import com.example.barber_shop.data.remote.dto.response.BookingResponse;
+import com.example.barber_shop.data.repository.BarberDashboardRemoteRepository;
+import com.example.barber_shop.data.repository.BarberDashboardSupportRepository;
+import com.example.barber_shop.data.repository.NotificationRemoteRepository;
+import com.example.barber_shop.ui.auth.login.LoginActivity;
+import com.example.barber_shop.ui.barber.availability.BarberAvailabilityActivity;
+import com.example.barber_shop.ui.barber.booking.BarberBookingActivity;
+import com.example.barber_shop.ui.barber.booking.BarberTodayBookingActivity;
+import com.example.barber_shop.ui.barber.notification.BarberNotificationActivity;
+import com.example.barber_shop.ui.barber.profile.BarberProfileActivity;
+import com.example.barber_shop.ui.barber.reschedule.BarberRescheduleRequestActivity;
+import com.example.barber_shop.ui.barber.review.BarberReviewActivity;
+import com.example.barber_shop.ui.barber.schedule.BarberScheduleActivity;
+import com.example.barber_shop.ui.barber.service.BarberServiceActivity;
+import com.example.barber_shop.ui.barber.statistics.BarberStatisticsActivity;
+import com.example.barber_shop.ui.barber.timeoff.BarberTimeOffActivity;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.card.MaterialCardView;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
+import java.text.NumberFormat;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 public class BarberMainActivity extends AppCompatActivity {
 
-    // ========================================
-    // 1. KHAI BÁO HẰNG SỐ
-    // ========================================
-
     private static final String TEXT_NOT_LOADED = "—";
+
+    private static final int MAX_UPCOMING_BOOKINGS = 3;
 
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
-    // ========================================
-    // 2. KHAI BÁO VIEW - HEADER
-    // ========================================
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     private TextView txtBarberAvatar;
     private TextView txtBarberName;
     private TextView txtBarberTodayDate;
 
     private View btnBarberNotifications;
-
     private View cardBarberNotificationBadge;
     private TextView txtBarberNotificationCount;
-
-    // ========================================
-    // 3. KHAI BÁO VIEW - THỐNG KÊ
-    // ========================================
 
     private TextView txtBarberTotalBookingsToday;
     private TextView txtBarberPendingBookingsToday;
     private TextView txtBarberConfirmedBookingsToday;
     private TextView txtBarberCompletedBookingsToday;
+    private TextView txtBarberInProgressBookingsToday;
+    private TextView txtBarberCancelledBookingsToday;
+    private TextView txtBarberEstimatedRevenueToday;
 
-    // ========================================
-    // 4. KHAI BÁO VIEW - LỊCH LÀM VIỆC
-    // ========================================
+    private TextView txtBarberUpcomingBookingsTotal;
+    private TextView txtBarberInProgressBookingsTotal;
+    private TextView txtBarberCompletedBookingsTotal;
 
     private TextView txtBarberWorkStatus;
     private TextView txtBarberShiftTime;
-
     private View btnBarberViewSchedule;
 
-    // ========================================
-    // 5. KHAI BÁO VIEW - LỊCH HẸN SẮP TỚI
-    // ========================================
-
     private TextView txtBarberUpcomingCount;
-
     private LinearLayout containerBarberUpcomingBookings;
-
     private View layoutBarberUpcomingEmpty;
-
     private TextView txtBarberUpcomingEmptyTitle;
     private TextView txtBarberUpcomingEmptyMessage;
-
     private View btnBarberSeeAllBookings;
-
-    // ========================================
-    // 6. KHAI BÁO VIEW - TRUY CẬP NHANH
-    // ========================================
 
     private View cardBarberTodayBookings;
     private View cardBarberAllBookings;
@@ -93,131 +104,80 @@ public class BarberMainActivity extends AppCompatActivity {
     private View cardBarberTimeOff;
     private View cardBarberReschedule;
 
-    // ========================================
-    // 7. KHAI BÁO VIEW - BOTTOM NAVIGATION
-    // ========================================
-
-    private View navBarberHome;
-    private View navBarberBookings;
-    private View navBarberSchedule;
-    private View navBarberNotifications;
-    private View navBarberProfile;
-
-    // ========================================
-    // 8. KHAI BÁO VIEW - TRẠNG THÁI MÀN HÌNH
-    // ========================================
+    private BottomNavigationView barberBottomNav;
 
     private NestedScrollView scrollBarberDashboardContent;
-
     private ProgressBar progressBarberDashboard;
-
     private LinearLayout layoutBarberDashboardError;
     private TextView txtBarberDashboardError;
     private View btnBarberDashboardRetry;
 
-    // ========================================
-    // 9. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập.
     private SessionManager sessionManager;
 
-    // Ngăn điều hướng Login nhiều lần.
     private boolean isRedirectingToLogin = false;
+    private boolean isScreenActive = false;
 
-    // ========================================
-    // 10. KHỞI TẠO ACTIVITY
-    // ========================================
+    private long requestGeneration = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-
         super.onCreate(savedInstanceState);
-
-        // ========================================
-        // 10.1. KHỞI TẠO SESSION
-        // ========================================
 
         sessionManager = new SessionManager(this);
 
-        // ========================================
-        // 10.2. KIỂM TRA PHÂN QUYỀN BARBER
-        // ========================================
-
-        // Customer không được truy cập Dashboard Barber.
-
         if (!hasValidBarberSession()) {
-
             openLogin();
             return;
         }
-
-        // ========================================
-        // 10.3. KÍCH HOẠT EDGE-TO-EDGE
-        // ========================================
 
         EdgeToEdge.enable(this);
 
-        // ========================================
-        // 10.4. HIỂN THỊ GIAO DIỆN
-        // ========================================
-
-        setContentView(
-                R.layout.activity_barber_main
-        );
-
-        // ========================================
-        // 10.5. KHỞI TẠO THÀNH PHẦN
-        // ========================================
+        setContentView(R.layout.activity_barber_main);
 
         setupWindowInsets();
-
         initViews();
-
         setupListeners();
-
         setupBottomNavigation();
     }
 
-    // ========================================
-    // 11. KIỂM TRA SESSION KHI QUAY LẠI
-    // ========================================
-
     @Override
     protected void onResume() {
-
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isRedirectingToLogin
+                || !ensureBarberSession()) {
             return;
         }
 
-        // ========================================
-        // 11.1. KIỂM TRA QUYỀN BARBER
-        // ========================================
-
-        if (!hasValidBarberSession()) {
-
-            openLogin();
-            return;
-        }
-
-        // ========================================
-        // 11.2. CẬP NHẬT THÔNG TIN HEADER
-        // ========================================
+        isScreenActive = true;
 
         setupBarberHeader();
 
-        // ========================================
-        // 11.3. CẬP NHẬT TRẠNG THÁI DASHBOARD
-        // ========================================
+        if (barberBottomNav != null) {
+            barberBottomNav.setSelectedItemId(
+                    R.id.navBarberHome
+            );
+        }
 
         loadDashboard();
     }
 
-    // ========================================
-    // 12. XỬ LÝ EDGE-TO-EDGE
-    // ========================================
+    @Override
+    protected void onPause() {
+        isScreenActive = false;
+        requestGeneration++;
+
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        isScreenActive = false;
+        requestGeneration++;
+
+        super.onDestroy();
+    }
 
     private void setupWindowInsets() {
 
@@ -225,28 +185,18 @@ public class BarberMainActivity extends AppCompatActivity {
                 R.id.barberMainRoot
         );
 
-        // Lưu padding ban đầu để tránh cộng dồn.
-
-        final int initialLeft =
-                root.getPaddingLeft();
-
-        final int initialTop =
-                root.getPaddingTop();
-
-        final int initialRight =
-                root.getPaddingRight();
-
-        final int initialBottom =
-                root.getPaddingBottom();
+        final int initialLeft = root.getPaddingLeft();
+        final int initialTop = root.getPaddingTop();
+        final int initialRight = root.getPaddingRight();
+        final int initialBottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets =
-                            windowInsets.getInsets(
-                                    WindowInsetsCompat.Type.systemBars()
-                            );
+                    Insets insets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                    );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -262,15 +212,7 @@ public class BarberMainActivity extends AppCompatActivity {
         ViewCompat.requestApplyInsets(root);
     }
 
-    // ========================================
-    // 13. ÁNH XẠ CÁC VIEW
-    // ========================================
-
     private void initViews() {
-
-        // ========================================
-        // 13.1. HEADER
-        // ========================================
 
         txtBarberAvatar = findViewById(
                 R.id.txtBarberAvatar
@@ -296,10 +238,6 @@ public class BarberMainActivity extends AppCompatActivity {
                 R.id.txtBarberNotificationCount
         );
 
-        // ========================================
-        // 13.2. THỐNG KÊ
-        // ========================================
-
         txtBarberTotalBookingsToday = findViewById(
                 R.id.txtBarberTotalBookingsToday
         );
@@ -316,9 +254,29 @@ public class BarberMainActivity extends AppCompatActivity {
                 R.id.txtBarberCompletedBookingsToday
         );
 
-        // ========================================
-        // 13.3. LỊCH LÀM VIỆC
-        // ========================================
+        txtBarberInProgressBookingsToday = findViewById(
+                R.id.txtBarberInProgressBookingsToday
+        );
+
+        txtBarberCancelledBookingsToday = findViewById(
+                R.id.txtBarberCancelledBookingsToday
+        );
+
+        txtBarberEstimatedRevenueToday = findViewById(
+                R.id.txtBarberEstimatedRevenueToday
+        );
+
+        txtBarberUpcomingBookingsTotal = findViewById(
+                R.id.txtBarberUpcomingBookingsTotal
+        );
+
+        txtBarberInProgressBookingsTotal = findViewById(
+                R.id.txtBarberInProgressBookingsTotal
+        );
+
+        txtBarberCompletedBookingsTotal = findViewById(
+                R.id.txtBarberCompletedBookingsTotal
+        );
 
         txtBarberWorkStatus = findViewById(
                 R.id.txtBarberWorkStatus
@@ -331,10 +289,6 @@ public class BarberMainActivity extends AppCompatActivity {
         btnBarberViewSchedule = findViewById(
                 R.id.btnBarberViewSchedule
         );
-
-        // ========================================
-        // 13.4. LỊCH HẸN SẮP TỚI
-        // ========================================
 
         txtBarberUpcomingCount = findViewById(
                 R.id.txtBarberUpcomingCount
@@ -359,10 +313,6 @@ public class BarberMainActivity extends AppCompatActivity {
         btnBarberSeeAllBookings = findViewById(
                 R.id.btnBarberSeeAllBookings
         );
-
-        // ========================================
-        // 13.5. TRUY CẬP NHANH
-        // ========================================
 
         cardBarberTodayBookings = findViewById(
                 R.id.cardBarberTodayBookings
@@ -396,33 +346,9 @@ public class BarberMainActivity extends AppCompatActivity {
                 R.id.cardBarberReschedule
         );
 
-        // ========================================
-        // 13.6. BOTTOM NAVIGATION
-        // ========================================
-
-        navBarberHome = findViewById(
-                R.id.navBarberHome
+        barberBottomNav = findViewById(
+                R.id.barberBottomNav
         );
-
-        navBarberBookings = findViewById(
-                R.id.navBarberBookings
-        );
-
-        navBarberSchedule = findViewById(
-                R.id.navBarberSchedule
-        );
-
-        navBarberNotifications = findViewById(
-                R.id.navBarberNotifications
-        );
-
-        navBarberProfile = findViewById(
-                R.id.navBarberProfile
-        );
-
-        // ========================================
-        // 13.7. TRẠNG THÁI DASHBOARD
-        // ========================================
 
         scrollBarberDashboardContent = findViewById(
                 R.id.scrollBarberDashboardContent
@@ -445,215 +371,983 @@ public class BarberMainActivity extends AppCompatActivity {
         );
     }
 
-    // ========================================
-    // 14. HIỂN THỊ THÔNG TIN BARBER
-    // ========================================
-
     private void setupBarberHeader() {
 
-        // ========================================
-        // 14.1. LẤY TÊN BARBER TỪ SESSION
-        // ========================================
+        updateBarberName(
+                sessionManager.getUserName()
+        );
 
-        String barberName =
-                sessionManager.getUserName();
+        txtBarberTodayDate.setText(
+                formatVietnamDate(
+                        new Date(),
+                        "EEEE, dd/MM/yyyy"
+                )
+        );
+    }
 
-        if (barberName == null
-                || barberName.trim().isEmpty()) {
+    private void updateBarberName(String barberName) {
 
+        if (isBlank(barberName)) {
             barberName = "Barber";
         }
 
         barberName = barberName.trim();
 
-        // ========================================
-        // 14.2. HIỂN THỊ TÊN
-        // ========================================
-
         txtBarberName.setText(barberName);
-
-        // ========================================
-        // 14.3. HIỂN THỊ AVATAR
-        // ========================================
 
         txtBarberAvatar.setText(
                 getNameInitials(barberName)
         );
-
-        // ========================================
-        // 14.4. HIỂN THỊ NGÀY HIỆN TẠI
-        // ========================================
-
-        txtBarberTodayDate.setText(
-                getTodayDisplayText()
-        );
     }
-
-    // ========================================
-    // 15. ĐỊNH DẠNG NGÀY HÔM NAY
-    // ========================================
-
-    private String getTodayDisplayText() {
-
-        SimpleDateFormat dateFormat =
-                new SimpleDateFormat(
-                        "EEEE, dd/MM/yyyy",
-                        VIETNAM_LOCALE
-                );
-
-        String dateText = dateFormat.format(
-                new Date()
-        );
-
-        // Viết hoa chữ cái đầu của ngày.
-        //
-        // Ví dụ:
-        // "thứ năm, 05/11/2026"
-        // -> "Thứ năm, 05/11/2026"
-
-        if (dateText.isEmpty()) {
-            return "";
-        }
-
-        return dateText.substring(0, 1)
-                .toUpperCase(VIETNAM_LOCALE)
-                + dateText.substring(1);
-    }
-
-    // ========================================
-    // 16. LẤY CHỮ CÁI ĐẠI DIỆN
-    // ========================================
 
     private String getNameInitials(String fullName) {
 
-        if (fullName == null
-                || fullName.trim().isEmpty()) {
-
+        if (isBlank(fullName)) {
             return "B";
         }
 
-        String[] nameParts =
-                fullName.trim().split("\\s+");
+        String[] parts = fullName.trim().split("\\s+");
 
-        String firstPart =
-                nameParts[0];
+        String first = parts[0].substring(0, 1);
 
-        String firstInitial =
-                firstPart.substring(0, 1);
-
-        if (nameParts.length == 1) {
-
-            return firstInitial.toUpperCase(
-                    VIETNAM_LOCALE
-            );
+        if (parts.length == 1) {
+            return first.toUpperCase(VIETNAM_LOCALE);
         }
 
-        String lastPart =
-                nameParts[nameParts.length - 1];
+        String last = parts[parts.length - 1]
+                .substring(0, 1);
 
-        String lastInitial =
-                lastPart.substring(0, 1);
-
-        return (firstInitial + lastInitial)
+        return (first + last)
                 .toUpperCase(VIETNAM_LOCALE);
     }
 
-    // ========================================
-    // 17. TẢI DỮ LIỆU DASHBOARD
-    // ========================================
-
     private void loadDashboard() {
-
-        // ========================================
-        // 17.1. KIỂM TRA SESSION
-        // ========================================
 
         if (!ensureBarberSession()) {
             return;
         }
 
-        // ========================================
-        // 17.2. CHUẨN BỊ DỮ LIỆU
-        // ========================================
+        final long generation = ++requestGeneration;
 
-        // Hiện tại BookingRepository mới có
-        // chức năng đọc Booking theo Customer.
-        //
-        // Chưa có phương thức:
-        //
-        // getBookingsForBarber(context, barberId)
-        //
-        // Vì vậy, không được lấy lịch hẹn
-        // của Customer để làm thống kê Barber.
-        //
-        // Cũng không tự tạo số liệu demo.
-        //
-        // Khi phát triển Barber Booking,
-        // chúng ta sẽ bổ sung API Repository
-        // rồi hoàn thiện phần này.
+        final SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
 
-        showDashboardPendingData();
+        if (snapshot == null) {
+            openLogin();
+            return;
+        }
 
-        // ========================================
-        // 17.3. HIỂN THỊ NỘI DUNG
-        // ========================================
+        resetDashboardData();
+        showDashboardLoading();
 
-        showDashboardContent();
+        BarberDashboardRemoteRepository.getBarberDashboard(
+                this,
+                new BarberDashboardRemoteRepository.DashboardCallback() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberDashboardResponse dashboard
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        Date dashboardDate = parseDate(
+                                dashboard.getDate(),
+                                "yyyy-MM-dd",
+                                VIETNAM_TIME_ZONE
+                        );
+
+                        if (dashboardDate == null) {
+                            showDashboardError(
+                                    "Ngày thống kê từ Backend không hợp lệ."
+                            );
+                            return;
+                        }
+
+                        bindDashboardData(dashboard);
+
+                        txtBarberTodayDate.setText(
+                                formatVietnamDate(
+                                        dashboardDate,
+                                        "EEEE, dd/MM/yyyy"
+                                )
+                        );
+
+                        showDashboardContent();
+
+                        loadUpcomingBookings(
+                                generation,
+                                snapshot
+                        );
+
+                        loadWorkSchedule(
+                                generation,
+                                snapshot,
+                                dashboardDate
+                        );
+
+                        loadUnreadNotifications(
+                                generation,
+                                snapshot
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        showDashboardError(message);
+                    }
+                }
+        );
     }
 
-    // ========================================
-    // 18. HIỂN THỊ DỮ LIỆU CHƯA KẾT NỐI
-    // ========================================
+    private void bindDashboardData(
+            @NonNull BarberDashboardResponse dashboard
+    ) {
+        if (!isBlank(dashboard.getBarberName())) {
+            updateBarberName(
+                    dashboard.getBarberName()
+            );
+        }
 
-    private void showDashboardPendingData() {
-
-        // ========================================
-        // 18.1. THỐNG KÊ BOOKING
-        // ========================================
-
-        // Sử dụng dấu "—" thay vì 0.
-        //
-        // Vì 0 có nghĩa là đã thống kê
-        // và không có lịch hẹn.
-        //
-        // Trong khi hiện tại chúng ta
-        // chưa có nguồn dữ liệu cho Barber.
-
-        txtBarberTotalBookingsToday.setText(
-                TEXT_NOT_LOADED
+        setCount(
+                txtBarberTotalBookingsToday,
+                dashboard.getTotalBookingsToday()
         );
 
-        txtBarberPendingBookingsToday.setText(
-                TEXT_NOT_LOADED
+        setCount(
+                txtBarberPendingBookingsToday,
+                dashboard.getPendingBookingsToday()
         );
 
-        txtBarberConfirmedBookingsToday.setText(
-                TEXT_NOT_LOADED
+        setCount(
+                txtBarberConfirmedBookingsToday,
+                dashboard.getConfirmedBookingsToday()
         );
 
-        txtBarberCompletedBookingsToday.setText(
-                TEXT_NOT_LOADED
+        setCount(
+                txtBarberCompletedBookingsToday,
+                dashboard.getCompletedBookingsToday()
         );
 
-        // ========================================
-        // 18.2. LỊCH LÀM VIỆC
-        // ========================================
+        setCount(
+                txtBarberInProgressBookingsToday,
+                dashboard.getInProgressBookingsToday()
+        );
 
+        setCount(
+                txtBarberCancelledBookingsToday,
+                dashboard.getCancelledBookingsToday()
+        );
+
+        txtBarberEstimatedRevenueToday.setText(
+                formatCurrency(
+                        dashboard.getEstimatedRevenueToday()
+                )
+        );
+
+        setCount(
+                txtBarberUpcomingBookingsTotal,
+                dashboard.getUpcomingBookings()
+        );
+
+        setCount(
+                txtBarberInProgressBookingsTotal,
+                dashboard.getInProgressBookings()
+        );
+
+        setCount(
+                txtBarberCompletedBookingsTotal,
+                dashboard.getCompletedBookingsTotal()
+        );
+    }
+
+    private void loadUpcomingBookings(
+            long generation,
+            SessionManager.SessionSnapshot snapshot
+    ) {
+        BarberDashboardSupportRepository.getUpcomingBookings(
+                this,
+                new BarberDashboardSupportRepository.ResultCallback<List<BookingResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BookingResponse> bookings
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        try {
+                            bindUpcomingBookings(bookings);
+
+                        } catch (RuntimeException exception) {
+                            showUpcomingError(
+                                    "Dữ liệu lịch hẹn không hợp lệ."
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        showUpcomingError(message);
+                    }
+                }
+        );
+    }
+
+    private void bindUpcomingBookings(
+            @NonNull List<BookingResponse> bookings
+    ) {
+        List<BookingResponse> upcomingBookings =
+                new ArrayList<>();
+
+        long now = System.currentTimeMillis();
+
+        for (BookingResponse booking : bookings) {
+
+            if (booking == null
+                    || isBlank(booking.getId())) {
+
+                throw new IllegalArgumentException(
+                        "Invalid booking"
+                );
+            }
+
+            if (!booking.isPending()
+                    && !booking.isConfirmed()
+                    && !booking.isInProgress()
+                    && !booking.isCompleted()
+                    && !booking.isCancelled()) {
+
+                throw new IllegalArgumentException(
+                        "Invalid booking status"
+                );
+            }
+
+            Date startAt = parseIsoDate(
+                    booking.getStartAt()
+            );
+
+            Date endAt = parseIsoDate(
+                    booking.getEndAt()
+            );
+
+            if (startAt == null
+                    || endAt == null
+                    || !endAt.after(startAt)) {
+
+                throw new IllegalArgumentException(
+                        "Invalid booking time"
+                );
+            }
+
+            if (booking.isPendingOrConfirmed()
+                    && startAt.getTime() > now) {
+
+                upcomingBookings.add(booking);
+            }
+        }
+
+        upcomingBookings.sort(
+                Comparator.comparingLong(
+                        booking -> {
+                            Date date = parseIsoDate(
+                                    booking.getStartAt()
+                            );
+
+                            return date == null
+                                    ? Long.MAX_VALUE
+                                    : date.getTime();
+                        }
+                )
+        );
+
+        containerBarberUpcomingBookings.removeAllViews();
+
+        txtBarberUpcomingCount.setText(
+                upcomingBookings.size()
+                        + " lịch hẹn sắp tới"
+        );
+
+        if (upcomingBookings.isEmpty()) {
+
+            containerBarberUpcomingBookings.setVisibility(
+                    View.GONE
+            );
+
+            layoutBarberUpcomingEmpty.setVisibility(
+                    View.VISIBLE
+            );
+
+            txtBarberUpcomingEmptyTitle.setText(
+                    "Không có lịch hẹn sắp tới"
+            );
+
+            txtBarberUpcomingEmptyMessage.setText(
+                    "Các lịch hẹn mới sẽ xuất hiện tại đây."
+            );
+
+            return;
+        }
+
+        layoutBarberUpcomingEmpty.setVisibility(
+                View.GONE
+        );
+
+        containerBarberUpcomingBookings.setVisibility(
+                View.VISIBLE
+        );
+
+        int count = Math.min(
+                upcomingBookings.size(),
+                MAX_UPCOMING_BOOKINGS
+        );
+
+        for (int i = 0; i < count; i++) {
+
+            View bookingCard = createBookingCard(
+                    upcomingBookings.get(i)
+            );
+
+            containerBarberUpcomingBookings.addView(
+                    bookingCard
+            );
+        }
+    }
+
+    private View createBookingCard(
+            @NonNull BookingResponse booking
+    ) {
+        MaterialCardView card =
+                new MaterialCardView(this);
+
+        LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        cardParams.bottomMargin = dp(12);
+
+        card.setLayoutParams(cardParams);
+
+        card.setRadius(dp(16));
+
+        card.setCardElevation(0);
+
+        card.setCardBackgroundColor(
+                getColorValue(R.color.surface)
+        );
+
+        card.setStrokeWidth(dp(1));
+
+        card.setStrokeColor(
+                ColorStateList.valueOf(
+                        getColorValue(
+                                R.color.border_default
+                        )
+                )
+        );
+
+        LinearLayout content = new LinearLayout(this);
+
+        content.setOrientation(LinearLayout.VERTICAL);
+
+        content.setPadding(
+                dp(16),
+                dp(16),
+                dp(16),
+                dp(16)
+        );
+
+        TextView title = createTextView(
+                "Lịch hẹn #" + shortenId(booking.getId()),
+                15,
+                R.color.text_primary,
+                true
+        );
+
+        TextView status = createTextView(
+                getBookingStatusText(booking),
+                13,
+                booking.isConfirmed()
+                        ? R.color.status_confirmed
+                        : R.color.status_pending,
+                true
+        );
+
+        Date startDate = parseIsoDate(
+                booking.getStartAt()
+        );
+
+        Date endDate = parseIsoDate(
+                booking.getEndAt()
+        );
+
+        String timeText = formatVietnamDate(
+                startDate,
+                "dd/MM/yyyy HH:mm"
+        ) + " – " + formatVietnamDate(
+                endDate,
+                "dd/MM/yyyy HH:mm"
+        );
+
+        TextView time = createTextView(
+                timeText,
+                13,
+                R.color.text_secondary,
+                false
+        );
+
+        content.addView(title);
+        content.addView(status);
+        content.addView(time);
+
+        if (!isBlank(booking.getNote())) {
+
+            TextView note = createTextView(
+                    "Ghi chú: " + booking.getNote().trim(),
+                    13,
+                    R.color.text_secondary,
+                    false
+            );
+
+            content.addView(note);
+        }
+
+        card.addView(content);
+
+        return card;
+    }
+
+    private TextView createTextView(
+            String text,
+            int textSize,
+            int colorResource,
+            boolean bold
+    ) {
+        TextView textView = new TextView(this);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        params.bottomMargin = dp(6);
+
+        textView.setLayoutParams(params);
+
+        textView.setText(text);
+
+        textView.setTextSize(textSize);
+
+        textView.setTextColor(
+                getColorValue(colorResource)
+        );
+
+        if (bold) {
+            textView.setTypeface(
+                    textView.getTypeface(),
+                    android.graphics.Typeface.BOLD
+            );
+        }
+
+        return textView;
+    }
+
+    private void loadWorkSchedule(
+            long generation,
+            SessionManager.SessionSnapshot snapshot,
+            Date dashboardDate
+    ) {
+        BarberDashboardSupportRepository.getWeeklySchedule(
+                this,
+                new BarberDashboardSupportRepository.ResultCallback<JsonObject>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull JsonObject weeklySchedule
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        try {
+                            List<String> shifts =
+                                    getTodayShifts(
+                                            weeklySchedule,
+                                            dashboardDate
+                                    );
+
+                            bindWeeklySchedule(shifts);
+
+                            loadTimeOff(
+                                    generation,
+                                    snapshot,
+                                    dashboardDate,
+                                    shifts
+                            );
+
+                        } catch (RuntimeException exception) {
+                            showWorkScheduleError(
+                                    "Dữ liệu lịch làm việc không hợp lệ."
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        showWorkScheduleError(message);
+                    }
+                }
+        );
+    }
+
+    private List<String> getTodayShifts(
+            @NonNull JsonObject schedule,
+            @NonNull Date dashboardDate
+    ) {
+        Calendar calendar = Calendar.getInstance(
+                VIETNAM_TIME_ZONE
+        );
+
+        calendar.setTime(dashboardDate);
+
+        int calendarDay = calendar.get(
+                Calendar.DAY_OF_WEEK
+        );
+
+        int today = calendarDay == Calendar.SUNDAY
+                ? 7
+                : calendarDay - 1;
+
+        List<String> shifts = new ArrayList<>();
+
+        JsonElement workingDays =
+                schedule.get("workingDays");
+
+        if (workingDays == null
+                || !workingDays.isJsonArray()) {
+
+            throw new IllegalArgumentException(
+                    "Invalid working days"
+            );
+        }
+
+        for (JsonElement dayElement
+                : workingDays.getAsJsonArray()) {
+
+            JsonObject day = dayElement.getAsJsonObject();
+
+            int dayOfWeek = day.get("dayOfWeek")
+                    .getAsInt();
+
+            if (dayOfWeek < 1 || dayOfWeek > 7) {
+                throw new IllegalArgumentException(
+                        "Invalid day of week"
+                );
+            }
+
+            if (dayOfWeek != today) {
+                continue;
+            }
+
+            JsonElement shiftElements =
+                    day.get("shifts");
+
+            if (shiftElements == null
+                    || !shiftElements.isJsonArray()) {
+
+                throw new IllegalArgumentException(
+                        "Invalid working shifts"
+                );
+            }
+
+            for (JsonElement shiftElement
+                    : shiftElements.getAsJsonArray()) {
+
+                JsonObject shift =
+                        shiftElement.getAsJsonObject();
+
+                String startTime = getRequiredString(
+                        shift,
+                        "startTime"
+                );
+
+                String endTime = getRequiredString(
+                        shift,
+                        "endTime"
+                );
+
+                if (!isValidClockTime(startTime)
+                        || !isValidClockTime(endTime)
+                        || startTime.compareTo(endTime) >= 0) {
+
+                    throw new IllegalArgumentException(
+                            "Invalid shift time"
+                    );
+                }
+
+                shifts.add(
+                        startTime + " – " + endTime
+                );
+            }
+        }
+
+        return shifts;
+    }
+
+    private void bindWeeklySchedule(
+            @NonNull List<String> shifts
+    ) {
         txtBarberWorkStatus.setText(
-                "Chưa có dữ liệu lịch làm việc"
+                shifts.isEmpty()
+                        ? "Không có ca làm theo lịch tuần"
+                        : "Có lịch làm việc hôm nay"
         );
 
         txtBarberShiftTime.setText(
-                "Ca làm việc sẽ được cập nhật khi "
-                        + "hoàn thiện chức năng lịch làm việc."
+                buildShiftText(shifts)
+                        + "\nĐang kiểm tra lịch nghỉ..."
+        );
+    }
+
+    private void loadTimeOff(
+            long generation,
+            SessionManager.SessionSnapshot snapshot,
+            Date dashboardDate,
+            List<String> shifts
+    ) {
+        BarberDashboardSupportRepository.getTimeOff(
+                this,
+                new BarberDashboardSupportRepository.ResultCallback<List<JsonObject>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<JsonObject> timeOffList
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        try {
+                            bindTodayTimeOff(
+                                    timeOffList,
+                                    dashboardDate,
+                                    shifts
+                            );
+
+                        } catch (RuntimeException exception) {
+
+                            txtBarberShiftTime.setText(
+                                    buildShiftText(shifts)
+                                            + "\nDữ liệu lịch nghỉ không hợp lệ."
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        txtBarberShiftTime.setText(
+                                buildShiftText(shifts)
+                                        + "\nChưa thể kiểm tra lịch nghỉ: "
+                                        + message
+                        );
+                    }
+                }
+        );
+    }
+
+    private void bindTodayTimeOff(
+            @NonNull List<JsonObject> timeOffList,
+            @NonNull Date dashboardDate,
+            @NonNull List<String> shifts
+    ) {
+        Calendar calendar = Calendar.getInstance(
+                VIETNAM_TIME_ZONE
         );
 
-        // ========================================
-        // 18.3. LỊCH HẸN SẮP TỚI
-        // ========================================
+        calendar.setTime(dashboardDate);
+
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+
+        long dayStart = calendar.getTimeInMillis();
+
+        calendar.add(Calendar.DAY_OF_MONTH, 1);
+
+        long dayEnd = calendar.getTimeInMillis();
+
+        List<String> todayTimeOff = new ArrayList<>();
+
+        boolean fullDayOff = false;
+
+        for (JsonObject timeOff : timeOffList) {
+
+            Date start = parseIsoDate(
+                    getRequiredString(timeOff, "startAt")
+            );
+
+            Date end = parseIsoDate(
+                    getRequiredString(timeOff, "endAt")
+            );
+
+            if (start == null
+                    || end == null
+                    || !end.after(start)) {
+
+                throw new IllegalArgumentException(
+                        "Invalid time-off period"
+                );
+            }
+
+            long startMillis = start.getTime();
+            long endMillis = end.getTime();
+
+            if (startMillis >= dayEnd
+                    || endMillis <= dayStart) {
+                continue;
+            }
+
+            if (startMillis <= dayStart
+                    && endMillis >= dayEnd) {
+
+                fullDayOff = true;
+            }
+
+            Date displayStart = new Date(
+                    Math.max(startMillis, dayStart)
+            );
+
+            Date displayEnd = new Date(
+                    Math.min(endMillis, dayEnd)
+            );
+
+            String period = formatVietnamDate(
+                    displayStart,
+                    "HH:mm"
+            ) + " – " + (
+                    displayEnd.getTime() == dayEnd
+                            ? "24:00"
+                            : formatVietnamDate(
+                            displayEnd,
+                            "HH:mm"
+                    )
+            );
+
+            todayTimeOff.add(period);
+        }
+
+        if (todayTimeOff.isEmpty()) {
+
+            txtBarberWorkStatus.setText(
+                    shifts.isEmpty()
+                            ? "Không có ca làm hôm nay"
+                            : "Có lịch làm việc hôm nay"
+            );
+
+            txtBarberShiftTime.setText(
+                    buildShiftText(shifts)
+                            + "\nKhông có lịch nghỉ đã đăng ký."
+            );
+
+            return;
+        }
+
+        if (fullDayOff) {
+
+            txtBarberWorkStatus.setText(
+                    "Nghỉ cả ngày"
+            );
+
+        } else {
+
+            txtBarberWorkStatus.setText(
+                    "Có lịch nghỉ trong ngày"
+            );
+        }
+
+        txtBarberShiftTime.setText(
+                buildShiftText(shifts)
+                        + "\nLịch nghỉ: "
+                        + String.join(
+                        ", ",
+                        todayTimeOff
+                )
+        );
+    }
+
+    private String buildShiftText(
+            @NonNull List<String> shifts
+    ) {
+        if (shifts.isEmpty()) {
+            return "Ca làm theo lịch tuần: Không có";
+        }
+
+        return "Ca làm theo lịch tuần: "
+                + String.join(", ", shifts);
+    }
+
+    private void loadUnreadNotifications(
+            long generation,
+            SessionManager.SessionSnapshot snapshot
+    ) {
+        NotificationRemoteRepository.getMyUnreadCount(
+                this,
+                new NotificationRemoteRepository.UnreadCountCallback() {
+
+                    @Override
+                    public void onSuccess(int unreadCount) {
+
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        bindNotificationCount(unreadCount);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canApplyResult(
+                                generation,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        cardBarberNotificationBadge.setVisibility(
+                                View.GONE
+                        );
+
+                        btnBarberNotifications.setContentDescription(
+                                "Thông báo. Không thể tải số lượng chưa đọc."
+                        );
+                    }
+                }
+        );
+    }
+
+    private void bindNotificationCount(int count) {
+
+        if (count <= 0) {
+
+            cardBarberNotificationBadge.setVisibility(
+                    View.GONE
+            );
+
+            btnBarberNotifications.setContentDescription(
+                    "Thông báo. Không có thông báo chưa đọc."
+            );
+
+            return;
+        }
+
+        txtBarberNotificationCount.setText(
+                count > 99
+                        ? "99+"
+                        : String.valueOf(count)
+        );
+
+        cardBarberNotificationBadge.setVisibility(
+                View.VISIBLE
+        );
+
+        btnBarberNotifications.setContentDescription(
+                "Thông báo. "
+                        + count
+                        + " thông báo chưa đọc."
+        );
+    }
+
+    private void resetDashboardData() {
+
+        TextView[] statistics = {
+                txtBarberTotalBookingsToday,
+                txtBarberPendingBookingsToday,
+                txtBarberConfirmedBookingsToday,
+                txtBarberCompletedBookingsToday,
+                txtBarberInProgressBookingsToday,
+                txtBarberCancelledBookingsToday,
+                txtBarberUpcomingBookingsTotal,
+                txtBarberInProgressBookingsTotal,
+                txtBarberCompletedBookingsTotal
+        };
+
+        for (TextView textView : statistics) {
+            textView.setText(TEXT_NOT_LOADED);
+        }
+
+        txtBarberEstimatedRevenueToday.setText(
+                "— ₫"
+        );
+
+        txtBarberWorkStatus.setText(
+                "Đang tải lịch làm việc..."
+        );
+
+        txtBarberShiftTime.setText(
+                "Ca làm việc: —"
+        );
 
         txtBarberUpcomingCount.setText(
-                "Chưa kết nối dữ liệu lịch hẹn Barber"
+                "Đang tải lịch hẹn..."
         );
 
         containerBarberUpcomingBookings.removeAllViews();
@@ -667,35 +1361,40 @@ public class BarberMainActivity extends AppCompatActivity {
         );
 
         txtBarberUpcomingEmptyTitle.setText(
-                "Chưa kết nối dữ liệu lịch hẹn"
+                "Đang tải lịch hẹn"
         );
 
         txtBarberUpcomingEmptyMessage.setText(
-                "Danh sách lịch hẹn sẽ được hiển thị "
-                        + "sau khi hoàn thiện Booking "
-                        + "Repository dành cho Barber."
+                "Đang kết nối dữ liệu Backend."
         );
-
-        // ========================================
-        // 18.4. THÔNG BÁO CHƯA ĐỌC
-        // ========================================
-
-        // Chưa có Notification Repository
-        // dành cho Barber.
-        //
-        // Không tự hiển thị số 0 vì chưa
-        // thực hiện truy vấn thông báo.
-
-        txtBarberNotificationCount.setText("0");
 
         cardBarberNotificationBadge.setVisibility(
                 View.GONE
         );
+
+        txtBarberNotificationCount.setText(
+                TEXT_NOT_LOADED
+        );
+
+        btnBarberNotifications.setContentDescription(
+                "Thông báo. Đang tải số lượng chưa đọc."
+        );
     }
 
-    // ========================================
-    // 19. HIỂN THỊ NỘI DUNG DASHBOARD
-    // ========================================
+    private void showDashboardLoading() {
+
+        scrollBarberDashboardContent.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberDashboardError.setVisibility(
+                View.GONE
+        );
+
+        progressBarberDashboard.setVisibility(
+                View.VISIBLE
+        );
+    }
 
     private void showDashboardContent() {
 
@@ -712,390 +1411,253 @@ public class BarberMainActivity extends AppCompatActivity {
         );
     }
 
-    // ========================================
-    // 20. THIẾT LẬP CÁC NÚT DASHBOARD
-    // ========================================
+    private void showDashboardError(
+            @NonNull String message
+    ) {
+        progressBarberDashboard.setVisibility(
+                View.GONE
+        );
+
+        scrollBarberDashboardContent.setVisibility(
+                View.GONE
+        );
+
+        txtBarberDashboardError.setText(message);
+
+        layoutBarberDashboardError.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void showUpcomingError(
+            @NonNull String message
+    ) {
+        containerBarberUpcomingBookings.removeAllViews();
+
+        containerBarberUpcomingBookings.setVisibility(
+                View.GONE
+        );
+
+        layoutBarberUpcomingEmpty.setVisibility(
+                View.VISIBLE
+        );
+
+        txtBarberUpcomingCount.setText(
+                "Không thể tải danh sách lịch hẹn"
+        );
+
+        txtBarberUpcomingEmptyTitle.setText(
+                "Tải lịch hẹn thất bại"
+        );
+
+        txtBarberUpcomingEmptyMessage.setText(
+                message
+                        + "\nNhấn lại tab Trang chủ để tải lại."
+        );
+    }
+
+    private void showWorkScheduleError(
+            @NonNull String message
+    ) {
+        txtBarberWorkStatus.setText(
+                "Không thể tải lịch làm việc"
+        );
+
+        txtBarberShiftTime.setText(
+                message
+        );
+    }
+
+    private boolean canApplyResult(
+            long generation,
+            SessionManager.SessionSnapshot snapshot
+    ) {
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || generation != requestGeneration) {
+            return false;
+        }
+
+        if (!hasValidBarberSession()) {
+            openLogin();
+            return false;
+        }
+
+        if (!sessionManager.isCurrentSession(snapshot)) {
+
+            setupBarberHeader();
+            loadDashboard();
+
+            return false;
+        }
+
+        return true;
+    }
 
     private void setupListeners() {
 
-        // ========================================
-        // 20.1. NÚT THÔNG BÁO HEADER
-        // ========================================
-
         btnBarberNotifications.setOnClickListener(
-                v -> openNotifications()
+                v -> openScreen(
+                        BarberNotificationActivity.class
+                )
         );
-
-        // ========================================
-        // 20.2. NÚT XEM LỊCH LÀM VIỆC
-        // ========================================
 
         btnBarberViewSchedule.setOnClickListener(
-                v -> openSchedule()
+                v -> openScreen(
+                        BarberScheduleActivity.class
+                )
         );
-
-        // ========================================
-        // 20.3. NÚT XEM TẤT CẢ BOOKING
-        // ========================================
 
         btnBarberSeeAllBookings.setOnClickListener(
-                v -> openAllBookings()
+                v -> openScreen(
+                        BarberBookingActivity.class
+                )
         );
-
-        // ========================================
-        // 20.4. LỊCH HẸN HÔM NAY
-        // ========================================
 
         cardBarberTodayBookings.setOnClickListener(
-                v -> openTodayBookings()
+                v -> openScreen(
+                        BarberTodayBookingActivity.class
+                )
         );
-
-        // ========================================
-        // 20.5. TẤT CẢ LỊCH HẸN
-        // ========================================
 
         cardBarberAllBookings.setOnClickListener(
-                v -> openAllBookings()
+                v -> openScreen(
+                        BarberBookingActivity.class
+                )
         );
-
-        // ========================================
-        // 20.6. QUẢN LÝ THỜI GIAN RẢNH
-        // ========================================
 
         cardBarberAvailability.setOnClickListener(
-                v -> openAvailability()
+                v -> openScreen(
+                        BarberAvailabilityActivity.class
+                )
         );
-
-        // ========================================
-        // 20.7. DỊCH VỤ CỦA TÔI
-        // ========================================
 
         cardBarberServices.setOnClickListener(
-                v -> openServices()
+                v -> openScreen(
+                        BarberServiceActivity.class
+                )
         );
-
-        // ========================================
-        // 20.8. ĐÁNH GIÁ
-        // ========================================
 
         cardBarberReviews.setOnClickListener(
-                v -> openReviews()
+                v -> openScreen(
+                        BarberReviewActivity.class
+                )
         );
-
-        // ========================================
-        // 20.9. THỐNG KÊ
-        // ========================================
 
         cardBarberStatistics.setOnClickListener(
-                v -> openStatistics()
+                v -> openScreen(
+                        BarberStatisticsActivity.class
+                )
         );
-
-        // ========================================
-        // 20.10. ĐĂNG KÝ NGHỈ
-        // ========================================
 
         cardBarberTimeOff.setOnClickListener(
-                v -> openTimeOff()
+                v -> openScreen(
+                        BarberTimeOffActivity.class
+                )
         );
-
-        // ========================================
-        // 20.11. ĐỀ XUẤT ĐỔI LỊCH
-        // ========================================
 
         cardBarberReschedule.setOnClickListener(
-                v -> openRescheduleRequest()
+                v -> openScreen(
+                        BarberRescheduleRequestActivity.class
+                )
         );
-
-        // ========================================
-        // 20.12. THỬ TẢI LẠI DASHBOARD
-        // ========================================
 
         btnBarberDashboardRetry.setOnClickListener(
                 v -> loadDashboard()
         );
     }
 
-    // ========================================
-    // 21. THIẾT LẬP BOTTOM NAVIGATION
-    // ========================================
-
     private void setupBottomNavigation() {
 
-        // ========================================
-        // 21.1. TRANG CHỦ
-        // ========================================
-
-        navBarberHome.setOnClickListener(v -> {
+        barberBottomNav.setOnItemSelectedListener(item -> {
 
             if (!ensureBarberSession()) {
-                return;
+                return false;
             }
 
-            // Đang ở Dashboard:
-            // Cuộn trở lại đầu trang.
+            int itemId = item.getItemId();
 
-            scrollBarberDashboardContent.smoothScrollTo(
-                    0,
-                    0
-            );
+            if (itemId == R.id.navBarberHome) {
 
-            setupBarberHeader();
+                scrollBarberDashboardContent.smoothScrollTo(
+                        0,
+                        0
+                );
+
+                return true;
+            }
+
+            if (itemId == R.id.navBarberBookings) {
+
+                openScreen(BarberBookingActivity.class);
+                return false;
+            }
+
+            if (itemId == R.id.navBarberSchedule) {
+
+                openScreen(BarberScheduleActivity.class);
+                return false;
+            }
+
+            if (itemId == R.id.navBarberNotifications) {
+
+                openScreen(BarberNotificationActivity.class);
+                return false;
+            }
+
+            if (itemId == R.id.navBarberProfile) {
+
+                openScreen(BarberProfileActivity.class);
+                return false;
+            }
+
+            return false;
         });
 
-        // ========================================
-        // 21.2. LỊCH HẸN
-        // ========================================
-
-        navBarberBookings.setOnClickListener(
-                v -> openAllBookings()
+        barberBottomNav.setSelectedItemId(
+                R.id.navBarberHome
         );
 
-        // ========================================
-        // 21.3. LỊCH LÀM VIỆC
-        // ========================================
+        barberBottomNav.setOnItemReselectedListener(
+                item -> {
 
-        navBarberSchedule.setOnClickListener(
-                v -> openSchedule()
-        );
+                    if (item.getItemId()
+                            == R.id.navBarberHome
+                            && isScreenActive) {
 
-        // ========================================
-        // 21.4. THÔNG BÁO
-        // ========================================
+                        scrollBarberDashboardContent
+                                .smoothScrollTo(0, 0);
 
-        navBarberNotifications.setOnClickListener(
-                v -> openNotifications()
-        );
-
-        // ========================================
-        // 21.5. HỒ SƠ BARBER
-        // ========================================
-
-        navBarberProfile.setOnClickListener(
-                v -> openProfile()
+                        loadDashboard();
+                    }
+                }
         );
     }
 
-    // ========================================
-    // 22. MỞ LỊCH HẸN HÔM NAY
-    // ========================================
-
-    private void openTodayBookings() {
-
-        openPendingScreen(
-                "Lịch hẹn hôm nay"
-        );
-
-        // Kết nối BarberTodayBookingActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 23. MỞ TẤT CẢ LỊCH HẸN
-    // ========================================
-
-    private void openAllBookings() {
-
-        openPendingScreen(
-                "Tất cả lịch hẹn"
-        );
-
-        // Kết nối BarberBookingActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 24. MỞ LỊCH LÀM VIỆC
-    // ========================================
-
-    private void openSchedule() {
-
-        openPendingScreen(
-                "Lịch làm việc"
-        );
-
-        // Kết nối BarberScheduleActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 25. MỞ QUẢN LÝ THỜI GIAN RẢNH
-    // ========================================
-
-    private void openAvailability() {
-
-        openPendingScreen(
-                "Quản lý thời gian rảnh"
-        );
-
-        // Kết nối BarberAvailabilityActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 26. MỞ DỊCH VỤ CỦA TÔI
-    // ========================================
-
-    private void openServices() {
-
-        openPendingScreen(
-                "Dịch vụ của tôi"
-        );
-
-        // Kết nối BarberServiceActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 27. MỞ ĐÁNH GIÁ
-    // ========================================
-
-    private void openReviews() {
-
-        openPendingScreen(
-                "Đánh giá khách hàng"
-        );
-
-        // Kết nối BarberReviewActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 28. MỞ THỐNG KÊ
-    // ========================================
-
-    private void openStatistics() {
-
-        openPendingScreen(
-                "Thống kê cá nhân"
-        );
-
-        // Kết nối BarberStatisticsActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 29. MỞ ĐĂNG KÝ NGHỈ
-    // ========================================
-
-    private void openTimeOff() {
-
-        openPendingScreen(
-                "Đăng ký nghỉ"
-        );
-
-        // Kết nối BarberTimeOffActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 30. MỞ ĐỀ XUẤT ĐỔI LỊCH
-    // ========================================
-
-    private void openRescheduleRequest() {
-
-        openPendingScreen(
-                "Đề xuất đổi lịch"
-        );
-
-        // Kết nối BarberRescheduleRequestActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 31. MỞ THÔNG BÁO
-    // ========================================
-
-    private void openNotifications() {
-
-        openPendingScreen(
-                "Thông báo Barber"
-        );
-
-        // Kết nối BarberNotificationActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 32. MỞ HỒ SƠ BARBER
-    // ========================================
-
-    private void openProfile() {
-
-        openPendingScreen(
-                "Hồ sơ Barber"
-        );
-
-        // Kết nối BarberProfileActivity
-        // khi Activity này được tạo.
-    }
-
-    // ========================================
-    // 33. XỬ LÝ MÀN HÌNH CHƯA TRIỂN KHAI
-    // ========================================
-
-    private void openPendingScreen(String screenName) {
-
-        // ========================================
-        // 33.1. KIỂM TRA PHÂN QUYỀN
-        // ========================================
-
+    private void openScreen(
+            Class<?> activityClass
+    ) {
         if (!ensureBarberSession()) {
             return;
         }
 
-        // ========================================
-        // 33.2. THÔNG BÁO TẠM THỜI
-        // ========================================
-
-        // Các Activity Barber khác chưa được tạo.
-        //
-        // Không tham chiếu trực tiếp đến class
-        // chưa tồn tại để tránh lỗi biên dịch.
-        //
-        // Khi xây dựng màn hình tương ứng,
-        // thay lời gọi này bằng Intent.
-
-        Toast.makeText(
+        Intent intent = new Intent(
                 this,
-                screenName
-                        + " sẽ được triển khai ở bước tiếp theo.",
-                Toast.LENGTH_SHORT
-        ).show();
-    }
+                activityClass
+        );
 
-    // ========================================
-    // 34. KIỂM TRA PHIÊN BARBER
-    // ========================================
+        startActivity(intent);
+    }
 
     private boolean hasValidBarberSession() {
 
-        // ========================================
-        // 34.1. KIỂM TRA ROLE
-        // ========================================
-
-        if (!sessionManager.isBarber()) {
-            return false;
-        }
-
-        // ========================================
-        // 34.2. KIỂM TRA USER ID
-        // ========================================
-
-        // Một phiên Barber phải có User ID.
-        //
-        // Sau này, Backend sẽ xác thực
-        // và xác định Barber ID tương ứng.
-
-        String userId =
-                sessionManager.getUserId();
-
-        return userId != null
-                && !userId.trim().isEmpty();
+        return sessionManager != null
+                && sessionManager.isBarber()
+                && sessionManager.hasAuthenticatedSession()
+                && !isBlank(sessionManager.getUserId());
     }
-
-    // ========================================
-    // 35. ĐẢM BẢO QUYỀN TRUY CẬP
-    // ========================================
 
     private boolean ensureBarberSession() {
 
@@ -1104,49 +1666,211 @@ public class BarberMainActivity extends AppCompatActivity {
         }
 
         openLogin();
+
         return false;
     }
 
-    // ========================================
-    // 36. CHUYỂN VỀ LOGIN
-    // ========================================
-
     private void openLogin() {
-
-        // ========================================
-        // 36.1. TRÁNH ĐIỀU HƯỚNG TRÙNG
-        // ========================================
 
         if (isRedirectingToLogin) {
             return;
         }
 
         isRedirectingToLogin = true;
+        isScreenActive = false;
 
-        // ========================================
-        // 36.2. TẠO INTENT
-        // ========================================
+        requestGeneration++;
 
         Intent intent = new Intent(
-                BarberMainActivity.this,
-                com.example.barber_shop.ui.auth.login.LoginActivity.class
+                this,
+                LoginActivity.class
         );
-
-        // ========================================
-        // 36.3. XÓA BACK STACK
-        // ========================================
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
 
-        // ========================================
-        // 36.4. MỞ LOGIN
-        // ========================================
-
         startActivity(intent);
 
         finish();
+    }
+
+    private void setCount(
+            TextView textView,
+            int value
+    ) {
+        textView.setText(
+                NumberFormat.getIntegerInstance(
+                        VIETNAM_LOCALE
+                ).format(value)
+        );
+    }
+
+    private String formatCurrency(long amount) {
+
+        return NumberFormat.getIntegerInstance(
+                VIETNAM_LOCALE
+        ).format(amount) + " ₫";
+    }
+
+    private String getBookingStatusText(
+            BookingResponse booking
+    ) {
+        if (booking.isConfirmed()) {
+            return "Đã xác nhận";
+        }
+
+        if (booking.isPending()) {
+            return "Chờ xác nhận";
+        }
+
+        return "Trạng thái khác";
+    }
+
+    private String shortenId(String id) {
+
+        if (isBlank(id)) {
+            return TEXT_NOT_LOADED;
+        }
+
+        return id.substring(
+                0,
+                Math.min(id.length(), 8)
+        ).toUpperCase(Locale.US);
+    }
+
+    private Date parseIsoDate(String value) {
+
+        if (isBlank(value)) {
+            return null;
+        }
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+        };
+
+        for (String pattern : patterns) {
+
+            Date date = parseDate(
+                    value,
+                    pattern,
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            if (date != null) {
+                return date;
+            }
+        }
+
+        return null;
+    }
+
+    private Date parseDate(
+            String value,
+            String pattern,
+            TimeZone timeZone
+    ) {
+        if (isBlank(value)) {
+            return null;
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        Locale.US
+                );
+
+        formatter.setTimeZone(timeZone);
+
+        formatter.setLenient(false);
+
+        ParsePosition position = new ParsePosition(0);
+
+        Date result = formatter.parse(
+                value,
+                position
+        );
+
+        if (result == null
+                || position.getIndex() != value.length()) {
+            return null;
+        }
+
+        return result;
+    }
+
+    private String formatVietnamDate(
+            Date date,
+            String pattern
+    ) {
+        if (date == null) {
+            return TEXT_NOT_LOADED;
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(date);
+    }
+
+    private String getRequiredString(
+            JsonObject object,
+            String field
+    ) {
+        JsonElement element = object.get(field);
+
+        if (element == null
+                || element.isJsonNull()
+                || !element.isJsonPrimitive()
+                || !element.getAsJsonPrimitive().isString()
+                || isBlank(element.getAsString())) {
+
+            throw new IllegalArgumentException(
+                    "Invalid field: " + field
+            );
+        }
+
+        return element.getAsString().trim();
+    }
+
+    private boolean isValidClockTime(String value) {
+
+        return value != null
+                && value.matches(
+                "([01][0-9]|2[0-3]):[0-5][0-9]"
+        );
+    }
+
+    private boolean isBlank(String value) {
+
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private int getColorValue(int resourceId) {
+
+        return ContextCompat.getColor(
+                this,
+                resourceId
+        );
+    }
+
+    private int dp(float value) {
+
+        return Math.round(
+                value
+                        * getResources()
+                        .getDisplayMetrics()
+                        .density
+        );
     }
 }

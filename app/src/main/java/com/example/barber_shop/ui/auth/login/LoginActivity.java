@@ -1,9 +1,7 @@
-
 package com.example.barber_shop.ui.auth.login;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.Log;
 import android.util.Patterns;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -11,60 +9,28 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.barber_shop.R;
-
 import com.example.barber_shop.core.session.SessionManager;
-
-import com.example.barber_shop.data.model.User;
-import com.example.barber_shop.data.repository.UserRepository;
-
+import com.example.barber_shop.core.session.SessionManager.SessionSnapshot;
+import com.example.barber_shop.data.remote.dto.response.LoginResponse;
+import com.example.barber_shop.data.repository.AuthRepository;
+import com.example.barber_shop.ui.admin.dashboard.AdminMainActivity;
 import com.example.barber_shop.ui.auth.forgotpassword.ForgotPasswordActivity;
 import com.example.barber_shop.ui.auth.register.RegisterActivity;
-
+import com.example.barber_shop.ui.barber.home.BarberMainActivity;
 import com.example.barber_shop.ui.customer.home.CustomerHomeActivity;
 import com.example.barber_shop.ui.guest.home.GuestHomeActivity;
-
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 public class LoginActivity extends AppCompatActivity {
 
-    // ========================================
-    // 1. KHAI BÁO HẰNG SỐ
-    // ========================================
-
-    private static final String TAG =
-            "LoginActivity";
-
-    // ========================================
-    // 1.1. TÀI KHOẢN DEMO
-    // ========================================
-
-    // Tài khoản này chỉ phục vụ giai đoạn FE.
-    //
-    // Khi tích hợp Backend:
-    // - Không xác thực bằng thông tin hardcode.
-    // - Không lưu mật khẩu trong source code.
-    // - Đăng nhập sẽ thông qua API.
-
-    private static final String DEMO_CUSTOMER_ID =
-            "CUS_DEMO_001";
-
-    private static final String DEMO_CUSTOMER_NAME =
-            "Khách hàng demo";
-
-    private static final String DEMO_CUSTOMER_EMAIL =
-            "customer.demo@example.com";
-
-    private static final String DEMO_CUSTOMER_PASSWORD =
-            "Demo@123";
-
-    // ========================================
-    // 2. KHAI BÁO CÁC VIEW
-    // ========================================
+    private static final int MAX_EMAIL_LENGTH = 255;
+    private static final int MAX_PASSWORD_LENGTH = 128;
 
     private TextInputLayout tilEmail;
     private TextInputLayout tilPassword;
@@ -78,128 +44,44 @@ public class LoginActivity extends AppCompatActivity {
     private TextView txtForgotPassword;
     private TextView txtContinueGuest;
 
-    // ========================================
-    // 3. KHAI BÁO DỮ LIỆU
-    // ========================================
-
-    // Quản lý phiên đăng nhập
     private SessionManager sessionManager;
 
-    // Xử lý thao tác Repository trên luồng nền
-    private final ExecutorService loginExecutor =
+    private final ExecutorService sessionExecutor =
             Executors.newSingleThreadExecutor();
 
-    // Ngăn nhấn nút đăng nhập nhiều lần
     private boolean isLoggingIn = false;
-
-    // ========================================
-    // 4. KHỞI TẠO ACTIVITY
-    // ========================================
+    private volatile boolean screenDestroyed = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-
         super.onCreate(savedInstanceState);
 
-        // ========================================
-        // 4.1. HIỂN THỊ GIAO DIỆN
-        // ========================================
+        setContentView(R.layout.activity_login);
 
-        setContentView(
-                R.layout.activity_login
-        );
-
-        // ========================================
-        // 4.2. KHỞI TẠO SESSION
-        // ========================================
-
-        sessionManager =
-                new SessionManager(this);
-
-        // ========================================
-        // 4.3. KHỞI TẠO CÁC THÀNH PHẦN
-        // ========================================
+        sessionManager = new SessionManager(this);
 
         initViews();
-
         setupListeners();
     }
 
-    // ========================================
-    // 5. ÁNH XẠ VIEW
-    // ========================================
-
     private void initViews() {
+        tilEmail = findViewById(R.id.tilEmail);
+        tilPassword = findViewById(R.id.tilPassword);
 
-        // ========================================
-        // 5.1. TEXT INPUT LAYOUT
-        // ========================================
+        edtEmail = findViewById(R.id.edtEmail);
+        edtPassword = findViewById(R.id.edtPassword);
 
-        tilEmail = findViewById(
-                R.id.tilEmail
-        );
+        btnLogin = findViewById(R.id.btnLogin);
 
-        tilPassword = findViewById(
-                R.id.tilPassword
-        );
-
-        // ========================================
-        // 5.2. EDIT TEXT
-        // ========================================
-
-        edtEmail = findViewById(
-                R.id.edtEmail
-        );
-
-        edtPassword = findViewById(
-                R.id.edtPassword
-        );
-
-        // ========================================
-        // 5.3. NÚT ĐĂNG NHẬP
-        // ========================================
-
-        btnLogin = findViewById(
-                R.id.btnLogin
-        );
-
-        // ========================================
-        // 5.4. CÁC NÚT ĐIỀU HƯỚNG
-        // ========================================
-
-        txtRegister = findViewById(
-                R.id.txtRegister
-        );
-
-        txtForgotPassword = findViewById(
-                R.id.txtForgotPassword
-        );
-
-        txtContinueGuest = findViewById(
-                R.id.txtContinueGuest
-        );
+        txtRegister = findViewById(R.id.txtRegister);
+        txtForgotPassword = findViewById(R.id.txtForgotPassword);
+        txtContinueGuest = findViewById(R.id.txtContinueGuest);
     }
 
-    // ========================================
-    // 6. THIẾT LẬP SỰ KIỆN
-    // ========================================
-
     private void setupListeners() {
-
-        // ========================================
-        // 6.1. ĐĂNG NHẬP
-        // ========================================
-
-        btnLogin.setOnClickListener(
-                v -> validateLogin()
-        );
-
-        // ========================================
-        // 6.2. CHUYỂN SANG REGISTER
-        // ========================================
+        btnLogin.setOnClickListener(v -> validateLogin());
 
         txtRegister.setOnClickListener(v -> {
-
             if (isLoggingIn) {
                 return;
             }
@@ -212,12 +94,7 @@ public class LoginActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // ========================================
-        // 6.3. CHUYỂN SANG FORGOT PASSWORD
-        // ========================================
-
         txtForgotPassword.setOnClickListener(v -> {
-
             if (isLoggingIn) {
                 return;
             }
@@ -230,12 +107,7 @@ public class LoginActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // ========================================
-        // 6.4. TIẾP TỤC VỚI TƯ CÁCH GUEST
-        // ========================================
-
         txtContinueGuest.setOnClickListener(v -> {
-
             if (isLoggingIn) {
                 return;
             }
@@ -244,373 +116,362 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
-    // ========================================
-    // 7. KIỂM TRA DỮ LIỆU ĐĂNG NHẬP
-    // ========================================
-
     private void validateLogin() {
-
-        // ========================================
-        // 7.1. NGĂN ĐĂNG NHẬP LIÊN TIẾP
-        // ========================================
-
-        if (isLoggingIn) {
+        if (isLoggingIn || !canUpdateUi()) {
             return;
         }
 
-        // ========================================
-        // 7.2. LẤY EMAIL
-        // ========================================
+        String email = edtEmail.getText() == null
+                ? ""
+                : edtEmail.getText().toString().trim();
 
-        String email =
-                edtEmail.getText() == null
-                        ? ""
-                        : edtEmail.getText()
-                        .toString()
-                        .trim();
-
-        // ========================================
-        // 7.3. LẤY MẬT KHẨU
-        // ========================================
-
-        String password =
-                edtPassword.getText() == null
-                        ? ""
-                        : edtPassword.getText()
-                        .toString();
-
-        // ========================================
-        // 7.4. XÓA THÔNG BÁO LỖI CŨ
-        // ========================================
+        String password = edtPassword.getText() == null
+                ? ""
+                : edtPassword.getText().toString();
 
         tilEmail.setError(null);
         tilPassword.setError(null);
 
         boolean isValid = true;
 
-        // ========================================
-        // 7.5. KIỂM TRA EMAIL
-        // ========================================
-
         if (email.isEmpty()) {
-
-            tilEmail.setError(
-                    "Vui lòng nhập email"
-            );
-
+            tilEmail.setError("Vui lòng nhập email");
             isValid = false;
-
-        } else if (!Patterns.EMAIL_ADDRESS
-                .matcher(email)
-                .matches()) {
-
-            tilEmail.setError(
-                    "Email không hợp lệ"
-            );
-
+        } else if (email.length() > MAX_EMAIL_LENGTH
+                || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            tilEmail.setError("Email không hợp lệ");
             isValid = false;
         }
-
-        // ========================================
-        // 7.6. KIỂM TRA MẬT KHẨU
-        // ========================================
 
         if (password.isEmpty()) {
-
+            tilPassword.setError("Vui lòng nhập mật khẩu");
+            isValid = false;
+        } else if (password.length() > MAX_PASSWORD_LENGTH) {
             tilPassword.setError(
-                    "Vui lòng nhập mật khẩu"
+                    "Mật khẩu không được vượt quá 128 ký tự"
             );
-
             isValid = false;
         }
-
-        // ========================================
-        // 7.7. DỪNG NẾU KHÔNG HỢP LỆ
-        // ========================================
 
         if (!isValid) {
             return;
         }
 
-        // ========================================
-        // 7.8. XỬ LÝ ĐĂNG NHẬP DEMO
-        // ========================================
-
-        handleDemoLogin(
-                email,
-                password
-        );
+        performLogin(email, password);
     }
 
-    // ========================================
-    // 8. KIỂM TRA TÀI KHOẢN DEMO
-    // ========================================
-
-    private void handleDemoLogin(
-            String email,
-            String password
-    ) {
-
-        // ========================================
-        // 8.1. KIỂM TRA THÔNG TIN DEMO
-        // ========================================
-
-        boolean isDemoCustomer =
-                DEMO_CUSTOMER_EMAIL.equalsIgnoreCase(
-                        email
-                )
-                        && DEMO_CUSTOMER_PASSWORD.equals(
-                        password
-                );
-
-        // ========================================
-        // 8.2. THÔNG TIN KHÔNG KHỚP
-        // ========================================
-
-        if (!isDemoCustomer) {
-
-            Toast.makeText(
-                    this,
-                    "Chưa kết nối Backend. Hãy sử dụng "
-                            + "tài khoản demo để kiểm thử.",
-                    Toast.LENGTH_LONG
-            ).show();
-
+    private void performLogin(String email, String password) {
+        if (isLoggingIn || !canUpdateUi()) {
             return;
         }
 
-        // ========================================
-        // 8.3. BẮT ĐẦU ĐĂNG NHẬP
-        // ========================================
+        final SessionSnapshot expectedSession;
 
-        performDemoLogin();
-    }
-
-    // ========================================
-    // 9. THỰC HIỆN ĐĂNG NHẬP DEMO
-    // ========================================
-
-    private void performDemoLogin() {
-
-        // ========================================
-        // 9.1. KIỂM TRA TRẠNG THÁI
-        // ========================================
-
-        if (isLoggingIn || loginExecutor.isShutdown()) {
+        try {
+            expectedSession =
+                    sessionManager.getSessionSnapshot();
+        } catch (RuntimeException exception) {
+            handleLoginFailure(
+                    "Không thể đọc thông tin phiên đăng nhập hiện tại."
+            );
             return;
         }
-
-        // ========================================
-        // 9.2. KHÓA CÁC NÚT THAO TÁC
-        // ========================================
 
         setLoginLoading(true);
 
-        // ========================================
-        // 9.3. LƯU SESSION DEMO BAN ĐẦU
-        // ========================================
+        AuthRepository.login(
+                email,
+                password,
+                result -> runOnUiThread(() -> {
 
-        // Đây là phiên tạm dùng để xác định
-        // Customer đang đăng nhập.
-        //
-        // Nếu UserRepository đã lưu hồ sơ
-        // chỉnh sửa, thông tin này sẽ được
-        // đồng bộ lại ngay sau đó.
+                    if (!canUpdateUi()) {
+                        return;
+                    }
 
-        boolean isSaved =
-                sessionManager.saveSession(
-                        DEMO_CUSTOMER_ID,
-                        DEMO_CUSTOMER_NAME,
-                        DEMO_CUSTOMER_EMAIL,
-                        SessionManager.ROLE_CUSTOMER
-                );
+                    if (!isExpectedSession(expectedSession)) {
+                        handleLoginFailure(
+                                "Phiên đăng nhập đã thay đổi. "
+                                        + "Vui lòng thử lại."
+                        );
+                        return;
+                    }
 
-        // ========================================
-        // 9.4. KIỂM TRA SESSION
-        // ========================================
+                    if (result == null || !result.isSuccess()) {
+                        String message = result == null
+                                ? "Không nhận được kết quả đăng nhập."
+                                : result.getMessage();
 
-        if (!isSaved || !sessionManager.isCustomer()) {
+                        handleLoginFailure(message);
+                        return;
+                    }
 
-            setLoginLoading(false);
+                    LoginResponse loginResponse =
+                            result.getLoginResponse();
 
-            Toast.makeText(
-                    this,
-                    "Không thể tạo phiên đăng nhập.",
-                    Toast.LENGTH_SHORT
-            ).show();
+                    if (!isValidLoginResponse(loginResponse)) {
+                        handleLoginFailure(
+                                "Thông tin đăng nhập không đầy đủ hoặc không hợp lệ."
+                        );
+                        return;
+                    }
+
+                    saveLoginSession(
+                            loginResponse,
+                            expectedSession
+                    );
+                })
+        );
+    }
+
+    private boolean isValidLoginResponse(
+            LoginResponse response
+    ) {
+        if (response == null
+                || response.getUser() == null
+                || isBlank(response.getAccessToken())
+                || isBlank(response.getRefreshToken())
+                || !"Bearer".equalsIgnoreCase(
+                response.getTokenType()
+        )
+                || response.getRefreshTokenExpiresInSeconds() <= 0) {
+            return false;
+        }
+
+        LoginResponse.LoginUser user =
+                response.getUser();
+
+        return !isBlank(user.getId())
+                && !isBlank(user.getEmail())
+                && hasSupportedRole(user.getRole());
+    }
+
+    private boolean hasSupportedRole(String role) {
+        return SessionManager.ROLE_ADMIN.equals(role)
+                || SessionManager.ROLE_BARBER.equals(role)
+                || SessionManager.ROLE_CUSTOMER.equals(role);
+    }
+
+    private boolean isExpectedSession(
+            SessionSnapshot expectedSession
+    ) {
+        if (expectedSession == null) {
+            return !sessionManager.isLoggedIn();
+        }
+
+        return sessionManager.isCurrentSession(
+                expectedSession
+        );
+    }
+
+    private void saveLoginSession(
+            LoginResponse loginResponse,
+            SessionSnapshot expectedSession
+    ) {
+        if (!canUpdateUi()
+                || sessionExecutor.isShutdown()) {
+            return;
+        }
+
+        LoginResponse.LoginUser user =
+                loginResponse.getUser();
+
+        try {
+            sessionExecutor.execute(() -> {
+
+                if (screenDestroyed
+                        || Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+
+                SessionSnapshot savedSnapshot = null;
+
+                String failureMessage =
+                        "Không thể lưu phiên đăng nhập. "
+                                + "Vui lòng thử lại.";
+
+                try {
+                    if (!isExpectedSession(expectedSession)) {
+                        runOnUiThread(() -> {
+
+                            if (!canUpdateUi()) {
+                                return;
+                            }
+
+                            handleLoginFailure(
+                                    "Phiên đăng nhập đã thay đổi. "
+                                            + "Vui lòng thử lại."
+                            );
+                        });
+
+                        return;
+                    }
+
+                    boolean isSaved =
+                            sessionManager.saveAuthenticatedSession(
+                                    user.getId(),
+                                    user.getFullName(),
+                                    user.getEmail(),
+                                    user.getRole(),
+                                    loginResponse.getAccessToken(),
+                                    loginResponse.getRefreshToken(),
+                                    loginResponse.getTokenType(),
+                                    loginResponse.getRefreshTokenExpiresInSeconds()
+                            );
+
+                    SessionSnapshot currentSnapshot =
+                            sessionManager.getSessionSnapshot();
+
+                    boolean belongsToLogin =
+                            belongsToLoginAttempt(
+                                    currentSnapshot,
+                                    expectedSession,
+                                    loginResponse
+                            );
+
+                    if (isSaved
+                            && belongsToLogin
+                            && currentSnapshot.isAuthenticated()) {
+
+                        savedSnapshot = currentSnapshot;
+
+                    } else if (belongsToLogin) {
+
+                        sessionManager.logoutIfCurrent(
+                                currentSnapshot
+                        );
+
+                    } else if (isSaved) {
+
+                        failureMessage =
+                                "Phiên đăng nhập đã thay đổi trong quá trình lưu. "
+                                        + "Vui lòng thử lại.";
+                    }
+
+                } catch (RuntimeException exception) {
+
+                    failureMessage =
+                            "Đã xảy ra lỗi khi lưu phiên đăng nhập. "
+                                    + "Vui lòng thử lại.";
+                }
+
+                final SessionSnapshot finalSnapshot =
+                        savedSnapshot;
+
+                final String finalFailureMessage =
+                        failureMessage;
+
+                runOnUiThread(() -> {
+
+                    if (!canUpdateUi()) {
+                        return;
+                    }
+
+                    if (finalSnapshot == null) {
+                        handleLoginFailure(
+                                finalFailureMessage
+                        );
+                        return;
+                    }
+
+                    if (!sessionManager.isCurrentSession(
+                            finalSnapshot
+                    )) {
+                        handleLoginFailure(
+                                "Phiên đăng nhập không còn hợp lệ. "
+                                        + "Vui lòng thử lại."
+                        );
+                        return;
+                    }
+
+                    handleLoginSuccess(finalSnapshot);
+                });
+            });
+
+        } catch (RejectedExecutionException exception) {
+            handleLoginFailure(
+                    "Không thể xử lý phiên đăng nhập."
+            );
+        }
+    }
+
+    private boolean belongsToLoginAttempt(
+            SessionSnapshot currentSnapshot,
+            SessionSnapshot expectedSession,
+            LoginResponse loginResponse
+    ) {
+        if (currentSnapshot == null
+                || loginResponse == null
+                || loginResponse.getUser() == null
+                || isBlank(currentSnapshot.getGeneration())) {
+            return false;
+        }
+
+        if (expectedSession != null
+                && expectedSession.getGeneration().equals(
+                currentSnapshot.getGeneration()
+        )) {
+            return false;
+        }
+
+        LoginResponse.LoginUser user =
+                loginResponse.getUser();
+
+        return user.getId().equals(
+                currentSnapshot.getUserId()
+        )
+                && user.getRole().equals(
+                currentSnapshot.getUserRole()
+        )
+                && loginResponse.getAccessToken().equals(
+                currentSnapshot.getAccessToken()
+        )
+                && loginResponse.getRefreshToken().equals(
+                currentSnapshot.getRefreshToken()
+        );
+    }
+
+    private void handleLoginSuccess(
+            SessionSnapshot savedSnapshot
+    ) {
+        if (!canUpdateUi()) {
+            return;
+        }
+
+        if (savedSnapshot == null
+                || !savedSnapshot.isAuthenticated()
+                || !sessionManager.isCurrentSession(
+                savedSnapshot
+        )) {
+
+            handleLoginFailure(
+                    "Phiên đăng nhập không hợp lệ."
+            );
 
             return;
         }
 
-        // ========================================
-        // 9.5. ĐỌC HỒ SƠ TRÊN LUỒNG NỀN
-        // ========================================
+        if (edtPassword.getText() != null) {
+            edtPassword.getText().clear();
+        }
 
-        // Không chuyển ngay đến Customer Home.
-        //
-        // Trước tiên phải lấy thông tin hồ sơ
-        // đã lưu từ UserRepository để tránh
-        // hiển thị tên/email demo cũ.
+        Toast.makeText(
+                this,
+                "Đăng nhập thành công",
+                Toast.LENGTH_SHORT
+        ).show();
 
-        loginExecutor.execute(() -> {
-
-            UserRepository.UserResult result;
-
-            try {
-
-                // ========================================
-                // 9.6. LẤY HOẶC KHỞI TẠO HỒ SƠ
-                // ========================================
-
-                // Repository sẽ:
-                //
-                // 1. Đọc Customer ID từ Session.
-                // 2. Tìm hồ sơ đã lưu theo ID.
-                // 3. Tạo hồ sơ nếu chưa có.
-                // 4. Đồng bộ tên/email vào Session.
-
-                result =
-                        UserRepository.getOrCreateCurrentCustomer(
-                                getApplicationContext()
-                        );
-
-            } catch (RuntimeException exception) {
-
-                // ========================================
-                // 9.7. XỬ LÝ LỖI ĐỌC REPOSITORY
-                // ========================================
-
-                Log.e(
-                        TAG,
-                        "Lỗi khi đồng bộ hồ sơ đăng nhập.",
-                        exception
-                );
-
-                runOnUiThread(() -> {
-
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
-
-                    handleLoginFailure(
-                            "Không thể tải hồ sơ Customer."
-                    );
-                });
-
-                return;
-            }
-
-            // ========================================
-            // 9.8. XỬ LÝ KẾT QUẢ TRÊN MAIN THREAD
-            // ========================================
-
-            runOnUiThread(() -> {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                // ========================================
-                // 9.9. KIỂM TRA REPOSITORY
-                // ========================================
-
-                if (!result.isSuccess()
-                        || result.getUser() == null) {
-
-                    handleLoginFailure(
-                            result.getMessage()
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 9.10. KIỂM TRA USER
-                // ========================================
-
-                User user = result.getUser();
-
-                // Chỉ chấp nhận đúng Customer demo.
-                //
-                // Không cho phép hồ sơ thuộc
-                // User ID hoặc vai trò khác.
-
-                if (!DEMO_CUSTOMER_ID.equals(
-                        user.getUserId()
-                ) || !user.isCustomer()) {
-
-                    handleLoginFailure(
-                            "Hồ sơ Customer không hợp lệ."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 9.11. KIỂM TRA SESSION SAU ĐỒNG BỘ
-                // ========================================
-
-                if (!sessionManager.isCustomer()
-                        || !DEMO_CUSTOMER_ID.equals(
-                        sessionManager.getUserId()
-                )) {
-
-                    handleLoginFailure(
-                            "Phiên đăng nhập không hợp lệ."
-                    );
-
-                    return;
-                }
-
-                // ========================================
-                // 9.12. ĐĂNG NHẬP THÀNH CÔNG
-                // ========================================
-
-                Toast.makeText(
-                        this,
-                        "Đăng nhập Customer demo thành công",
-                        Toast.LENGTH_SHORT
-                ).show();
-
-                // ========================================
-                // 9.13. ĐIỀU HƯỚNG THEO VAI TRÒ
-                // ========================================
-
-                navigateAfterLogin();
-            });
-        });
+        navigateAfterLogin(savedSnapshot);
     }
 
-    // ========================================
-    // 10. XỬ LÝ ĐĂNG NHẬP THẤT BẠI
-    // ========================================
-
-    private void handleLoginFailure(
-            String message
-    ) {
-
-        // ========================================
-        // 10.1. XÓA SESSION TẠM
-        // ========================================
-
-        // Nếu không thể tải hồ sơ,
-        // không giữ phiên Customer chưa hoàn tất.
-
-        sessionManager.logout();
-
-        // ========================================
-        // 10.2. MỞ KHÓA CÁC NÚT
-        // ========================================
+    private void handleLoginFailure(String message) {
+        if (!canUpdateUi()) {
+            return;
+        }
 
         setLoginLoading(false);
 
-        // ========================================
-        // 10.3. HIỂN THỊ THÔNG BÁO
-        // ========================================
-
         if (message == null
                 || message.trim().isEmpty()) {
-
             message = "Đăng nhập không thành công.";
         }
 
@@ -621,23 +482,8 @@ public class LoginActivity extends AppCompatActivity {
         ).show();
     }
 
-    // ========================================
-    // 11. CẬP NHẬT TRẠNG THÁI ĐĂNG NHẬP
-    // ========================================
-
-    private void setLoginLoading(
-            boolean loading
-    ) {
-
-        // ========================================
-        // 11.1. LƯU TRẠNG THÁI
-        // ========================================
-
+    private void setLoginLoading(boolean loading) {
         isLoggingIn = loading;
-
-        // ========================================
-        // 11.2. NÚT ĐĂNG NHẬP
-        // ========================================
 
         btnLogin.setEnabled(!loading);
 
@@ -647,178 +493,147 @@ public class LoginActivity extends AppCompatActivity {
                         : "Đăng nhập"
         );
 
-        // ========================================
-        // 11.3. CÁC NÚT ĐIỀU HƯỚNG
-        // ========================================
-
         txtRegister.setEnabled(!loading);
-
         txtForgotPassword.setEnabled(!loading);
-
         txtContinueGuest.setEnabled(!loading);
+
+        edtEmail.setEnabled(!loading);
+        edtPassword.setEnabled(!loading);
     }
 
-    // ========================================
-    // 12. ĐIỀU HƯỚNG THEO SESSION
-    // ========================================
-
-    private void navigateAfterLogin() {
-
-        // ========================================
-        // 12.1. KIỂM TRA ĐĂNG NHẬP
-        // ========================================
-
-        if (!sessionManager.isLoggedIn()) {
-
-            setLoginLoading(false);
+    private void navigateAfterLogin(
+            SessionSnapshot savedSnapshot
+    ) {
+        if (!canUpdateUi()) {
             return;
         }
 
-        // ========================================
-        // 12.2. TÀI KHOẢN CUSTOMER
-        // ========================================
+        if (savedSnapshot == null
+                || !savedSnapshot.isAuthenticated()
+                || !sessionManager.isCurrentSession(
+                savedSnapshot
+        )) {
 
-        if (sessionManager.isCustomer()) {
+            handleLoginFailure(
+                    "Không tìm thấy phiên đăng nhập hợp lệ."
+            );
 
-            openCustomerHome();
             return;
         }
 
-        // ========================================
-        // 12.3. CÁC VAI TRÒ CHƯA HỖ TRỢ
-        // ========================================
+        String role = savedSnapshot.getUserRole();
 
-        setLoginLoading(false);
+        if (SessionManager.ROLE_ADMIN.equals(role)) {
+            openAdminHome();
+            return;
+        }
 
-        Toast.makeText(
-                this,
-                "Vai trò tài khoản chưa được hỗ trợ.",
-                Toast.LENGTH_SHORT
-        ).show();
+        if (SessionManager.ROLE_BARBER.equals(role)) {
+            openBarberHome();
+            return;
+        }
+
+        if (SessionManager.ROLE_CUSTOMER.equals(role)) {
+            openCustomerHome(savedSnapshot);
+            return;
+        }
+
+        sessionManager.logoutIfCurrent(savedSnapshot);
+
+        handleLoginFailure(
+                "Vai trò tài khoản chưa được hỗ trợ."
+        );
     }
 
-    // ========================================
-    // 13. ĐIỀU HƯỚNG ĐẾN CUSTOMER HOME
-    // ========================================
-
-    private void openCustomerHome() {
-
-        // ========================================
-        // 13.1. TẠO INTENT
-        // ========================================
-
+    private void openAdminHome() {
         Intent intent = new Intent(
                 LoginActivity.this,
-                CustomerHomeActivity.class
+                AdminMainActivity.class
         );
-
-        // ========================================
-        // 13.2. LẤY TÊN TỪ SESSION ĐÃ ĐỒNG BỘ
-        // ========================================
-
-        // Lúc này, UserRepository đã tải
-        // hồ sơ và đồng bộ Session.
-        //
-        // Nếu Customer đã chỉnh sửa họ tên
-        // thì đây là tên mới nhất.
-
-        String customerName =
-                sessionManager.getUserName();
-
-        // ========================================
-        // 13.3. GIỮ TƯƠNG THÍCH CUSTOMER HOME
-        // ========================================
-
-        intent.putExtra(
-                CustomerHomeActivity.EXTRA_CUSTOMER_NAME,
-                customerName
-        );
-
-        // ========================================
-        // 13.4. XÓA BACK STACK
-        // ========================================
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
 
-        // ========================================
-        // 13.5. MỞ CUSTOMER HOME
-        // ========================================
-
         startActivity(intent);
-
         finish();
     }
 
-    // ========================================
-    // 14. ĐIỀU HƯỚNG ĐẾN GUEST HOME
-    // ========================================
+    private void openBarberHome() {
+        Intent intent = new Intent(
+                LoginActivity.this,
+                BarberMainActivity.class
+        );
+
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
+        startActivity(intent);
+        finish();
+    }
+
+    private void openCustomerHome(
+            SessionSnapshot savedSnapshot
+    ) {
+        Intent intent = new Intent(
+                LoginActivity.this,
+                CustomerHomeActivity.class
+        );
+
+        intent.putExtra(
+                CustomerHomeActivity.EXTRA_CUSTOMER_NAME,
+                savedSnapshot.getUserName()
+        );
+
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
+        startActivity(intent);
+        finish();
+    }
 
     private void openGuestHome() {
-
-        // ========================================
-        // 14.1. KHÔNG CHUYỂN KHI ĐANG ĐĂNG NHẬP
-        // ========================================
-
-        if (isLoggingIn) {
+        if (isLoggingIn || !canUpdateUi()) {
             return;
         }
 
-        // ========================================
-        // 14.2. XÓA SESSION CŨ
-        // ========================================
-
-        // Chỉ xóa dữ liệu phiên đăng nhập.
-        //
-        // Hồ sơ đã lưu trong UserRepository
-        // vẫn được giữ nguyên trên thiết bị.
-
         sessionManager.logout();
-
-        // ========================================
-        // 14.3. TẠO INTENT
-        // ========================================
 
         Intent intent = new Intent(
                 LoginActivity.this,
                 GuestHomeActivity.class
         );
 
-        // ========================================
-        // 14.4. GIỮ NGUYÊN CỜ ĐIỀU HƯỚNG
-        // ========================================
-
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP
         );
 
-        // ========================================
-        // 14.5. MỞ GUEST HOME
-        // ========================================
-
         startActivity(intent);
-
         finish();
     }
 
-    // ========================================
-    // 15. GIẢI PHÓNG TÀI NGUYÊN
-    // ========================================
+    private boolean canUpdateUi() {
+        return !screenDestroyed
+                && !isFinishing()
+                && !isDestroyed();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null
+                || value.trim().isEmpty();
+    }
 
     @Override
     protected void onDestroy() {
+        screenDestroyed = true;
 
-        // Không nhận thêm công việc mới.
-        //
-        // Lưu ý:
-        // Session và Repository là dữ liệu
-        // của ứng dụng, không phụ thuộc vào
-        // vòng đời của riêng Activity.
-
-        loginExecutor.shutdownNow();
+        sessionExecutor.shutdownNow();
 
         super.onDestroy();
     }

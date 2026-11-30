@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Internet -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -11,7 +14,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BarberUpdate">
-        <!--Splash-->
+
+        <!-- Common - Splash -->
         <activity
             android:name=".ui.common.splash.SplashActivity"
             android:theme="@style/Theme.BarberUpdate.Splash"
@@ -23,157 +27,401 @@
             </intent-filter>
 
         </activity>
-        <!--Login-->
+
+        <!-- ==================== AUTH ==================== -->
+
+        <!-- Login -->
         <activity
             android:name=".ui.auth.login.LoginActivity"
             android:exported="false" />
-        <!--Register-->
+
+        <!-- Register -->
         <activity
             android:name=".ui.auth.register.RegisterActivity"
             android:exported="false" />
-        <!--OTP-->
+
+        <!-- Verify OTP -->
         <activity
             android:name=".ui.auth.otp.VerifyOtpActivity"
             android:exported="false" />
-        <!--Forgot Password-->
+
+        <!-- Forgot Password -->
         <activity
             android:name=".ui.auth.forgotpassword.ForgotPasswordActivity"
             android:exported="false" />
-        <!--Reset Password-->
+
+        <!-- Reset Password -->
         <activity
             android:name=".ui.auth.resetpassword.ResetPasswordActivity"
             android:exported="false" />
-        <!--Guest Home-->
+
+        <!-- ==================== GUEST ==================== -->
+
+        <!-- Guest Home -->
         <activity
             android:name=".ui.guest.home.GuestHomeActivity"
             android:exported="false" />
+
         <!-- Branch List -->
         <activity
             android:name=".ui.guest.branch.BranchListActivity"
             android:exported="false" />
-        <!--Branch Detail-->
+
+        <!-- Branch Detail -->
         <activity
             android:name=".ui.guest.branch.BranchDetailActivity"
             android:exported="false" />
+
         <!-- Service List -->
         <activity
             android:name=".ui.guest.service.ServiceListActivity"
             android:exported="false" />
-        <!--Service Detail-->
+
+        <!-- Service Detail -->
         <activity
             android:name=".ui.guest.service.ServiceDetailActivity"
             android:exported="false" />
-        <!--Barber List-->
+
+        <!-- Barber List -->
         <activity
             android:name=".ui.guest.barber.BarberListActivity"
             android:exported="false" />
+
         <!-- Barber Detail -->
         <activity
             android:name=".ui.guest.barber.BarberDetailActivity"
             android:exported="false" />
-        <!--Search Activity-->
+
+        <!-- Search -->
         <activity
             android:name=".ui.guest.search.SearchActivity"
             android:exported="false" />
-        <!-- Customer -->
+
+        <!-- ==================== CUSTOMER ==================== -->
+
         <!-- Customer Home -->
         <activity
             android:name=".ui.customer.home.CustomerHomeActivity"
             android:exported="false" />
-        <!--Branch List-->
+
+        <!-- Branch List -->
         <activity
             android:name=".ui.customer.branch.CustomerBranchListActivity"
             android:exported="false" />
-        <!--Branch Detail-->
+
+        <!-- Branch Detail -->
         <activity
             android:name=".ui.customer.branch.CustomerBranchDetailActivity"
             android:exported="false" />
+
         <!-- Service List -->
         <activity
             android:name=".ui.customer.service.CustomerServiceListActivity"
             android:exported="false" />
+
         <!-- Service Detail -->
         <activity
             android:name=".ui.customer.service.CustomerServiceDetailActivity"
             android:exported="false" />
+
         <!-- Barber List -->
         <activity
             android:name=".ui.customer.barber.CustomerBarberListActivity"
             android:exported="false" />
+
         <!-- Barber Detail -->
         <activity
             android:name=".ui.customer.barber.CustomerBarberDetailActivity"
             android:exported="false" />
-        <!-- Customer Search & Filter -->
+
+        <!-- Search and Filter -->
         <activity
             android:name=".ui.customer.search.CustomerSearchActivity"
             android:exported="false" />
-        <!-- Customer - Chọn ngày và giờ đặt lịch -->
+
+        <!-- Select Date and Time -->
         <activity
             android:name=".ui.customer.booking.CustomerSelectDateTimeActivity"
             android:exported="false" />
-        <!-- Customer - Xác nhận đặt lịch -->
+
+        <!-- Booking Confirmation -->
         <activity
             android:name=".ui.customer.booking.CustomerBookingConfirmationActivity"
             android:exported="false" />
-        <!-- Customer Booking Success -->
+
+        <!-- Booking Success -->
         <activity
             android:name=".ui.customer.booking.CustomerBookingSuccessActivity"
             android:exported="false" />
-        <!-- Customer - Lịch hẹn của tôi -->
+
+        <!-- My Bookings -->
         <activity
             android:name=".ui.customer.booking.CustomerMyBookingsActivity"
             android:exported="false" />
-        <!-- Customer Booking Detail -->
+
+        <!-- Booking Detail -->
         <activity
             android:name=".ui.customer.booking.CustomerBookingDetailActivity"
             android:exported="false" />
-        <!--reschedule booking-->
+
+        <!-- Reschedule Booking -->
         <activity
             android:name=".ui.customer.booking.CustomerRescheduleBookingActivity"
             android:exported="false" />
-        <!--Booking History-->
+
+        <!-- Booking History -->
         <activity
             android:name=".ui.customer.booking.CustomerBookingHistoryActivity"
             android:exported="false" />
-        <!-- Favourite Barber -->
+
+        <!-- Favorite Barbers -->
         <activity
             android:name=".ui.customer.barber.CustomerFavoriteBarbersActivity"
             android:exported="false" />
+
         <!-- Review -->
         <activity
             android:name=".ui.customer.review.CustomerReviewActivity"
             android:exported="false" />
-        <!-- Customer Notifications -->
+
+        <!-- Notifications -->
         <activity
             android:name=".ui.customer.notification.CustomerNotificationsActivity"
             android:exported="false" />
-        <!--Customer profile-->
+
+        <!-- Profile -->
         <activity
             android:name=".ui.customer.profile.CustomerProfileActivity"
             android:exported="false" />
-        <!-- Customer edit profile -->
+
+        <!-- Edit Profile -->
         <activity
             android:name=".ui.customer.profile.CustomerEditProfileActivity"
             android:exported="false" />
-        <!-- Barber -->>
-        <!--Main-Home-->
+
+        <!-- Change Password -->
+        <activity
+            android:name=".ui.customer.profile.CustomerChangePasswordActivity"
+            android:exported="false" />
+
+        <!-- Salon Information -->
+        <activity
+            android:name=".ui.customer.profile.CustomerSalonInformationActivity"
+            android:exported="false" />
+
+        <!-- ==================== BARBER ==================== -->
+
+        <!-- Barber 01 - Dashboard -->
         <activity
             android:name=".ui.barber.home.BarberMainActivity"
             android:exported="false" />
-        <!--Today Booking-->
+
+        <!-- Barber 02 - Lịch hẹn hôm nay -->
         <activity
             android:name=".ui.barber.booking.BarberTodayBookingActivity"
             android:exported="false" />
-        <!--TẤT CẢ LỊCH HẸN -->
+
+        <!-- Barber 03 - Tất cả lịch hẹn -->
         <activity
             android:name=".ui.barber.booking.BarberBookingActivity"
             android:exported="false" />
-        <!--CHI TIẾT LỊCH HẸN -->
+
+        <!-- Barber 04 - Chi tiết lịch hẹn -->
         <activity
             android:name=".ui.barber.booking.BarberBookingDetailActivity"
             android:exported="false" />
 
+        <!-- Barber 05 - Lịch làm việc -->
+        <activity
+            android:name=".ui.barber.schedule.BarberScheduleActivity"
+            android:exported="false" />
+
+        <!-- Barber 06 - Quản lý thời gian rảnh -->
+        <activity
+            android:name=".ui.barber.availability.BarberAvailabilityActivity"
+            android:exported="false" />
+
+        <!-- Barber 07 - Dịch vụ của tôi -->
+        <activity
+            android:name=".ui.barber.service.BarberServiceActivity"
+            android:exported="false" />
+
+        <!-- Barber 08 - Danh sách thông báo -->
+        <activity
+            android:name=".ui.barber.notification.BarberNotificationActivity"
+            android:exported="false" />
+
+        <!-- Barber 09 - Chi tiết thông báo -->
+        <activity
+            android:name=".ui.barber.notification.BarberNotificationDetailActivity"
+            android:exported="false" />
+
+        <!-- Barber 10 - Danh sách đánh giá -->
+        <activity
+            android:name=".ui.barber.review.BarberReviewActivity"
+            android:exported="false" />
+
+        <!-- Barber 11 - Chi tiết đánh giá -->
+        <activity
+            android:name=".ui.barber.review.BarberReviewDetailActivity"
+            android:exported="false" />
+
+        <!-- Barber 12 - Thống kê cá nhân -->
+        <activity
+            android:name=".ui.barber.statistics.BarberStatisticsActivity"
+            android:exported="false" />
+
+        <!-- Barber 13 - Hồ sơ cá nhân -->
+        <activity
+            android:name=".ui.barber.profile.BarberProfileActivity"
+            android:exported="false" />
+
+        <!-- Barber 14 - Chỉnh sửa hồ sơ -->
+        <activity
+            android:name=".ui.barber.profile.BarberEditProfileActivity"
+            android:exported="false" />
+
+        <!-- Barber 15 - Đăng ký nghỉ làm -->
+        <activity
+            android:name=".ui.barber.timeoff.BarberTimeOffActivity"
+            android:exported="false" />
+
+        <!-- Barber 16 - Đề xuất đổi lịch hẹn -->
+        <activity
+            android:name=".ui.barber.reschedule.BarberRescheduleRequestActivity"
+            android:exported="false" />
+
+        <!-- ==================== ADMIN ==================== -->
+
+        <!-- Admin 01 - Dashboard -->
+        <activity
+            android:name=".ui.admin.dashboard.AdminMainActivity"
+            android:exported="false" />
+
+        <!-- Admin 02 - Danh sách chi nhánh -->
+        <activity
+            android:name=".ui.admin.branch.AdminBranchListActivity"
+            android:exported="false" />
+
+        <!-- Admin 03 - Chi tiết chi nhánh -->
+        <activity
+            android:name=".ui.admin.branch.AdminBranchDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 04 - Thêm và chỉnh sửa chi nhánh -->
+        <activity
+            android:name=".ui.admin.branch.AdminBranchFormActivity"
+            android:exported="false" />
+
+        <!-- Admin 05 - Danh sách Barber -->
+        <activity
+            android:name=".ui.admin.barber.AdminBarberListActivity"
+            android:exported="false" />
+
+        <!-- Admin 06 - Chi tiết Barber -->
+        <activity
+            android:name=".ui.admin.barber.AdminBarberDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 07 - Thêm và chỉnh sửa Barber -->
+        <activity
+            android:name=".ui.admin.barber.AdminBarberFormActivity"
+            android:exported="false" />
+
+        <!-- Admin 08 - Danh sách dịch vụ -->
+        <activity
+            android:name=".ui.admin.service.AdminServiceListActivity"
+            android:exported="false" />
+
+        <!-- Admin 09 - Chi tiết dịch vụ -->
+        <activity
+            android:name=".ui.admin.service.AdminServiceDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 10 - Thêm và chỉnh sửa dịch vụ -->
+        <activity
+            android:name=".ui.admin.service.AdminServiceFormActivity"
+            android:exported="false" />
+
+        <!-- Admin 11 - Phân công dịch vụ -->
+        <activity
+            android:name=".ui.admin.service.AdminBarberServiceAssignmentActivity"
+            android:exported="false" />
+
+        <!-- Admin 12 - Quản lý lịch làm việc -->
+        <activity
+            android:name=".ui.admin.schedule.AdminScheduleActivity"
+            android:exported="false" />
+
+        <!-- Admin 13 - Thêm và chỉnh sửa ca làm -->
+        <activity
+            android:name=".ui.admin.schedule.AdminShiftFormActivity"
+            android:exported="false" />
+
+        <!-- Admin 14 - Quản lý yêu cầu nghỉ -->
+        <activity
+            android:name=".ui.admin.schedule.AdminTimeOffApprovalActivity"
+            android:exported="false" />
+
+        <!-- Admin 15 - Danh sách lịch hẹn -->
+        <activity
+            android:name=".ui.admin.booking.AdminBookingListActivity"
+            android:exported="false" />
+
+        <!-- Admin 16 - Chi tiết lịch hẹn -->
+        <activity
+            android:name=".ui.admin.booking.AdminBookingDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 17 - Theo dõi đề xuất đổi lịch -->
+        <activity
+            android:name=".ui.admin.booking.AdminRescheduleMonitoringActivity"
+            android:exported="false" />
+
+        <!-- Admin 18 - Danh sách khách hàng -->
+        <activity
+            android:name=".ui.admin.customer.AdminCustomerListActivity"
+            android:exported="false" />
+
+        <!-- Admin 19 - Chi tiết khách hàng -->
+        <activity
+            android:name=".ui.admin.customer.AdminCustomerDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 20 - Quản lý đánh giá -->
+        <activity
+            android:name=".ui.admin.review.AdminReviewActivity"
+            android:exported="false" />
+
+        <!-- Admin 21 - Thống kê và báo cáo -->
+        <activity
+            android:name=".ui.admin.statistics.AdminStatisticsActivity"
+            android:exported="false" />
+
+        <!-- Admin 22 - Quản lý thông báo -->
+        <activity
+            android:name=".ui.admin.notification.AdminNotificationActivity"
+            android:exported="false" />
+
+        <!-- Admin 23 - Hồ sơ quản trị viên -->
+        <activity
+            android:name=".ui.admin.profile.AdminProfileActivity"
+            android:exported="false" />
+
+        <!-- Admin 24 - Chỉnh sửa hồ sơ -->
+        <activity
+            android:name=".ui.admin.profile.AdminEditProfileActivity"
+            android:exported="false" />
+
+        <!-- Admin 25 - Đổi mật khẩu -->
+        <activity
+            android:name=".ui.admin.profile.AdminChangePasswordActivity"
+            android:exported="false" />
+
+        <!-- Admin 26 - Thiết lập Salon -->
+        <activity
+            android:name=".ui.admin.settings.AdminSettingsActivity"
+            android:exported="false" />
 
     </application>
 
