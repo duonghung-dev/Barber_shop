@@ -1,28 +1,53 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-/.idea/deploymentTargetSelector.xml
-/.idea/deviceManager.xml
-/.idea/androidTestResultsUserPreferences.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# Environment variables
+.env
+.env.*
+!.env.example
+*.env
+
+# Node.js dependencies
+node_modules/
+
+# Android and Gradle
+.gradle/
 local.properties
+*.iml
+.externalNativeBuild/
+.cxx/
+captures/
 
 # Build outputs
-**/build/
+build/
+dist/
+coverage/
+
+# IDE local settings
+.vscode/
+.idea/workspace.xml
+.idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
+.idea/androidTestResultsUserPreferences.xml
+
+# Logs
+logs/
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp/
+temp/
+*.tmp
 
 # Secrets and signing keys
 *.jks
 *.keystore
-*.env
-.env
-.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Database backups
+*.dump
+*.backup
