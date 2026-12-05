@@ -40,6 +40,9 @@ public class SalonSettingsResponse {
     @SerializedName("updatedAt")
     private String updatedAt;
 
+    @SerializedName("updatedByUserId")
+    private String updatedByUserId;
+
     public String getId() {
         return id;
     }
@@ -88,6 +91,10 @@ public class SalonSettingsResponse {
         return updatedAt;
     }
 
+    public String getUpdatedByUserId() {
+        return updatedByUserId;
+    }
+
     public boolean hasDescription() {
         return hasValue(description);
     }
@@ -126,6 +133,10 @@ public class SalonSettingsResponse {
 
     public boolean hasUpdatedAt() {
         return hasValue(updatedAt);
+    }
+
+    public boolean hasUpdatedByUserId() {
+        return hasValue(updatedByUserId);
     }
 
     public boolean hasContactInformation() {

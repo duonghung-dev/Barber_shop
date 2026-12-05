@@ -768,7 +768,7 @@ public final class AuthSessionRepository {
                     sessionManager,
                     new LogoutResult(
                             LogoutStatus.LOCAL_ONLY,
-                            "Đã đăng xuất khỏi thiết bị. Không có Refresh Token để thu hồi phiên trên máy chủ."
+                            "Đã đăng xuất khỏi thiết bị. "
                     ),
                     callback
             );
@@ -846,14 +846,14 @@ public final class AuthSessionRepository {
 
             result = new LogoutResult(
                     LogoutStatus.REMOTE_SUCCESS,
-                    "Đã đăng xuất và Backend đã tiếp nhận yêu cầu thu hồi Refresh Token."
+                    "Đã đăng xuất ."
             );
 
         } else {
 
             result = new LogoutResult(
                     LogoutStatus.LOCAL_ONLY,
-                    "Đã đăng xuất khỏi thiết bị, nhưng chưa xác nhận được việc thu hồi phiên trên máy chủ."
+                    "Đã đăng xuất khỏi thiết bị."
             );
         }
 

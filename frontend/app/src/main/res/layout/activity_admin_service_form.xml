@@ -14,7 +14,8 @@
         android:background="@color/surface"
         app:navigationIcon="?attr/homeAsUpIndicator"
         app:navigationIconTint="@color/primary"
-        app:title="Thông tin dịch vụ"
+        app:navigationContentDescription="Quay lại"
+        app:title="Thêm dịch vụ"
         app:titleTextColor="@color/text_primary" />
 
     <View
@@ -31,8 +32,9 @@
             android:id="@+id/scrollAdminServiceFormContent"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipToPadding="false"
             android:fillViewport="true"
-            android:overScrollMode="ifContentScrolls"
+            android:scrollbars="none"
             android:visibility="gone">
 
             <LinearLayout
@@ -42,7 +44,7 @@
                 android:paddingStart="16dp"
                 android:paddingTop="20dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="24dp">
+                android:paddingBottom="28dp">
 
                 <TextView
                     android:id="@+id/txtAdminServiceFormHeading"
@@ -59,43 +61,142 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="4dp"
-                    android:text="Nhập thông tin dịch vụ để lưu vào hệ thống quản trị."
+                    android:text="Nhập thông tin, giá và thời lượng dịch vụ."
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="112dp"
-                    android:layout_height="112dp"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="24dp"
-                    app:cardBackgroundColor="@color/primary_light"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp">
-
-                    <ImageView
-                        android:id="@+id/imgAdminServiceFormImage"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="Hình đại diện dịch vụ"
-                        android:padding="24dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_splash_scissors" />
-
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:text="Hình đại diện mặc định"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="20dp"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/border_default"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="112dp"
+                            android:layout_height="112dp"
+                            app:cardBackgroundColor="@color/primary_light"
+                            app:cardCornerRadius="20dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <ImageView
+                                android:id="@+id/imgAdminServiceFormImage"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Hình ảnh dịch vụ"
+                                android:padding="24dp"
+                                android:scaleType="fitCenter"
+                                app:srcCompat="@drawable/ic_splash_scissors" />
+
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:gravity="center"
+                            android:text="Hình ảnh dịch vụ"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:lineSpacingExtra="3dp"
+                            android:text="Sử dụng hình ảnh mặc định nếu chưa có URL hình ảnh."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminServiceFormImageUrl"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:hint="URL hình ảnh"
+                            app:boxBackgroundColor="@color/surface"
+                            app:boxCornerRadiusTopStart="12dp"
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeColor="@color/primary"
+                            app:errorEnabled="true"
+                            app:helperText="Sử dụng đường dẫn HTTP hoặc HTTPS.">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminServiceFormImageUrl"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="56dp"
+                                android:imeOptions="actionNext"
+                                android:inputType="textUri"
+                                android:maxLength="2048"
+                                android:maxLines="1"
+                                android:singleLine="true"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAdminServiceFormPreviewImage"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:minHeight="48dp"
+                            android:enabled="false"
+                            android:text="Xem trước hình ảnh"
+                            android:textAllCaps="false"
+                            android:textColor="@color/primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/primary"
+                            app:strokeWidth="1dp" />
+
+                        <ProgressBar
+                            android:id="@+id/progressAdminServiceFormImage"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginTop="12dp"
+                            android:indeterminateTint="@color/primary"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/txtAdminServiceFormImageMessage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:gravity="center"
+                            android:lineSpacingExtra="3dp"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
+                    android:layout_marginTop="16dp"
                     app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
@@ -106,51 +207,23 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="18dp">
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="THÔNG TIN CƠ BẢN"
-                            android:textColor="@color/primary_dark"
-                            android:textSize="13sp"
+                            android:text="Thông tin dịch vụ"
+                            android:textColor="@color/text_primary"
+                            android:textSize="17sp"
                             android:textStyle="bold" />
 
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminServiceFormCode"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
-                            android:hint="Mã dịch vụ"
-                            app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminServiceFormCode"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:imeOptions="actionNext"
-                                android:inputType="textCapCharacters"
-                                android:maxLength="30"
-                                android:maxLines="1"
-                                android:singleLine="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="Mã gồm 3–30 ký tự chữ, số, dấu gạch dưới hoặc gạch ngang."
+                            android:layout_marginTop="6dp"
+                            android:text="Các trường có dấu * là bắt buộc."
                             android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilAdminServiceFormName"
@@ -158,110 +231,58 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="18dp"
-                            android:hint="Tên dịch vụ"
+                            android:hint="Tên dịch vụ *"
                             app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
                             app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeColor="@color/primary"
+                            app:errorEnabled="true"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="120">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminServiceFormName"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:minHeight="56dp"
                                 android:imeOptions="actionNext"
                                 android:inputType="textCapSentences"
+                                android:maxLength="120"
                                 android:maxLines="1"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminServiceFormCategory"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Danh mục dịch vụ"
-                            app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminServiceFormCategory"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:imeOptions="actionNext"
-                                android:inputType="textCapSentences"
-                                android:maxLines="1"
-                                android:singleLine="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="Ví dụ: Cắt tóc, Tạo kiểu, Chăm sóc."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-
-                    </LinearLayout>
-
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="GIÁ VÀ THỜI LƯỢNG"
-                            android:textColor="@color/primary_dark"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilAdminServiceFormPrice"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
-                            android:hint="Giá dịch vụ (VNĐ)"
+                            android:layout_marginTop="14dp"
+                            android:hint="Giá dịch vụ *"
                             app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
                             app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeColor="@color/primary"
+                            app:errorEnabled="true"
+                            app:helperText="Từ 0 đến 1.000.000.000 VNĐ."
+                            app:suffixText="VNĐ"
+                            app:suffixTextColor="@color/text_secondary">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminServiceFormPrice"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:minHeight="56dp"
                                 android:imeOptions="actionNext"
                                 android:inputType="number"
+                                android:maxLength="10"
                                 android:maxLines="1"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
@@ -270,33 +291,42 @@
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <TextView
+                            android:id="@+id/txtAdminServiceFormPricePreview"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="Nhập giá bằng số nguyên, ví dụ: 100000."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
+                            android:layout_marginTop="6dp"
+                            android:gravity="end"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilAdminServiceFormDuration"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
-                            android:hint="Thời lượng thực hiện (phút)"
+                            android:layout_marginTop="14dp"
+                            android:hint="Thời lượng *"
                             app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
                             app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeColor="@color/primary"
+                            app:errorEnabled="true"
+                            app:helperText="Nhập số nguyên từ 1 đến 480 phút."
+                            app:suffixText="phút"
+                            app:suffixTextColor="@color/text_secondary">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminServiceFormDuration"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:minHeight="56dp"
                                 android:imeOptions="actionNext"
                                 android:inputType="number"
+                                android:maxLength="3"
                                 android:maxLines="1"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
@@ -304,55 +334,22 @@
 
                         </com.google.android.material.textfield.TextInputLayout>
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="Thời lượng phải lớn hơn 0 phút."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-
-                    </LinearLayout>
-
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="MÔ TẢ DỊCH VỤ"
-                            android:textColor="@color/primary_dark"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilAdminServiceFormDescription"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Mô tả chi tiết"
+                            android:layout_marginTop="14dp"
+                            android:hint="Mô tả dịch vụ"
                             app:boxBackgroundColor="@color/surface"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
                             app:boxCornerRadiusTopStart="12dp"
-                            app:boxStrokeColor="@color/primary">
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeColor="@color/primary"
+                            app:errorEnabled="true"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="1000">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminServiceFormDescription"
@@ -360,111 +357,109 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="top|start"
                                 android:inputType="textCapSentences|textMultiLine"
-                                android:maxLines="6"
+                                android:maxLength="1000"
                                 android:minLines="4"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="Mô tả có thể để trống nếu chưa có nội dung."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-
                     </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminServiceFormBookingNote"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="16dp"
+                    android:layout_marginTop="16dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/primary_light"
+                    app:cardCornerRadius="14dp"
                     app:cardElevation="0dp"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
+                    app:strokeWidth="0dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
+                        android:gravity="top"
+                        android:orientation="horizontal"
                         android:padding="16dp">
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="TRẠNG THÁI DỊCH VỤ"
-                            android:textColor="@color/primary_dark"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:importantForAccessibility="no"
+                            app:srcCompat="@drawable/ic_barber_warning"
+                            app:tint="@color/primary_dark" />
 
                         <LinearLayout
-                            android:id="@+id/layoutAdminServiceFormCreateStatus"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="vertical"
-                            android:visibility="gone">
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Chọn trạng thái ban đầu cho dịch vụ."
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
+                                android:text="Lưu ý khi thay đổi giá và thời lượng"
+                                android:textColor="@color/primary_dark"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                            <com.google.android.material.chip.ChipGroup
-                                android:id="@+id/chipGroupAdminServiceFormStatus"
+                            <TextView
+                                android:id="@+id/txtAdminServiceFormBookingNote"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                app:chipSpacingHorizontal="8dp"
-                                app:chipSpacingVertical="6dp"
-                                app:selectionRequired="true"
-                                app:singleSelection="true">
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipAdminServiceFormActive"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:checkable="true"
-                                    android:checked="true"
-                                    android:text="Đang hoạt động"
-                                    android:textSize="12sp"
-                                    app:chipMinHeight="38dp" />
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipAdminServiceFormInactive"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:checkable="true"
-                                    android:text="Ngừng hoạt động"
-                                    android:textSize="12sp"
-                                    app:chipMinHeight="38dp" />
-
-                            </com.google.android.material.chip.ChipGroup>
+                                android:layout_marginTop="8dp"
+                                android:lineSpacingExtra="4dp"
+                                android:text="Hệ thống sẽ kiểm tra các lịch hẹn chưa hoàn thành liên quan trước khi cho phép thay đổi giá hoặc thời lượng dịch vụ."
+                                android:textColor="@color/primary_dark"
+                                android:textSize="12sp" />
 
                         </LinearLayout>
 
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:id="@+id/layoutAdminServiceFormEditStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="@color/surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/border_default"
+                        app:strokeWidth="1dp">
+
                         <LinearLayout
-                            android:id="@+id/layoutAdminServiceFormEditStatus"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
                             android:orientation="vertical"
-                            android:visibility="gone">
+                            android:padding="18dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Trạng thái hiện tại"
+                                android:textColor="@color/text_primary"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
 
                             <TextView
                                 android:id="@+id/txtAdminServiceFormCurrentStatus"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
                                 android:text="Chưa xác định"
                                 android:textColor="@color/primary_dark"
                                 android:textSize="15sp"
@@ -474,12 +469,50 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:lineSpacingExtra="3dp"
-                                android:text="Để thay đổi trạng thái, hãy sử dụng chức năng kích hoạt hoặc ngừng hoạt động tại màn hình chi tiết dịch vụ."
+                                android:lineSpacingExtra="4dp"
+                                android:text="Để thay đổi trạng thái, vui lòng sử dụng chức năng kích hoạt hoặc ngừng hoạt động tại màn hình chi tiết dịch vụ."
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
                         </LinearLayout>
+
+                    </com.google.android.material.card.MaterialCardView>
+
+                </LinearLayout>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminServiceFormNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardBackgroundColor="@color/primary_light"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Lưu ý về dịch vụ"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtAdminServiceFormNote"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingExtra="4dp"
+                            android:text="Mã dịch vụ được hệ thống tự động tạo. Sau khi lưu dịch vụ, Admin có thể phân công dịch vụ cho các Barber tại chức năng phân công dịch vụ."
+                            android:textColor="@color/primary_dark"
+                            android:textSize="12sp" />
 
                     </LinearLayout>
 
@@ -490,10 +523,78 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:accessibilityLiveRegion="polite"
                     android:lineSpacingExtra="4dp"
-                    android:textColor="@color/status_cancelled"
+                    android:textColor="@color/error"
                     android:textSize="13sp"
                     android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilAdminServiceFormCode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/edtAdminServiceFormCode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilAdminServiceFormCategory"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/edtAdminServiceFormCategory"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutAdminServiceFormCreateStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupAdminServiceFormStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:singleSelection="true"
+                            app:selectionRequired="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipAdminServiceFormActive"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checkable="true"
+                                android:checked="true"
+                                android:text="Đang hoạt động" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipAdminServiceFormInactive"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checkable="true"
+                                android:text="Ngừng hoạt động" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </LinearLayout>
+
+                </LinearLayout>
 
             </LinearLayout>
 
@@ -509,18 +610,18 @@
             android:visibility="visible">
 
             <ProgressBar
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:indeterminateTint="@color/primary" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="16dp"
                 android:gravity="center"
                 android:text="Đang chuẩn bị biểu mẫu dịch vụ..."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
         </LinearLayout>
 
@@ -530,12 +631,31 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="24dp"
+            android:padding="28dp"
             android:visibility="gone">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="22dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_barber_warning"
+                    app:tint="@color/error" />
+
+            </com.google.android.material.card.MaterialCardView>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Không thể mở biểu mẫu"
                 android:textColor="@color/text_primary"
@@ -549,9 +669,9 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
-                android:text="Không thể tải thông tin dịch vụ. Vui lòng thử lại."
+                android:text="Không thể tải thông tin dịch vụ. Vui lòng kiểm tra kết nối và thử lại."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminServiceFormRetry"
@@ -560,8 +680,9 @@
                 android:layout_marginTop="20dp"
                 android:text="Thử lại"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
                 android:textSize="14sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
                 app:cornerRadius="12dp" />
 
@@ -584,16 +705,17 @@
 
         <ProgressBar
             android:id="@+id/progressAdminServiceFormSaving"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:indeterminateTint="@color/primary"
             android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="16dp"
@@ -605,27 +727,31 @@
                 android:id="@+id/btnAdminServiceFormCancel"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:text="Hủy"
                 android:textAllCaps="false"
-                android:textColor="@color/primary_dark"
+                android:textColor="@color/primary"
                 android:textSize="14sp"
-                app:cornerRadius="12dp"
-                app:strokeColor="@color/primary" />
+                android:textStyle="bold"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/primary"
+                app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminServiceFormSave"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_marginStart="12dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="Lưu dịch vụ"
+                android:text="Thêm dịch vụ"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
                 android:textSize="14sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
-                app:cornerRadius="12dp" />
+                app:cornerRadius="14dp" />
 
         </LinearLayout>
 

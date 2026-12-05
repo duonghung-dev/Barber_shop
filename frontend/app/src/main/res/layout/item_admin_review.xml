@@ -9,10 +9,10 @@
     android:layout_marginBottom="12dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground"
     app:cardBackgroundColor="@color/surface"
     app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
+    app:rippleColor="@color/primary_light"
     app:strokeColor="@color/border_default"
     app:strokeWidth="1dp">
 
@@ -31,15 +31,18 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="44dp"
                 android:layout_height="44dp"
+                android:layout_marginEnd="12dp"
                 app:cardBackgroundColor="@color/primary_light"
                 app:cardCornerRadius="22dp"
-                app:cardElevation="0dp">
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <TextView
                     android:id="@+id/txtAdminReviewItemAvatar"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center"
+                    android:importantForAccessibility="no"
                     android:text="KH"
                     android:textColor="@color/primary_dark"
                     android:textSize="15sp"
@@ -51,7 +54,6 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -60,54 +62,104 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:text="Khách hàng"
                     android:textColor="@color/text_primary"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:textStyle="bold"
                     tools:text="Nguyễn Văn An" />
 
                 <TextView
-                    android:id="@+id/txtAdminReviewItemCustomerId"
+                    android:id="@+id/txtAdminReviewItemCreatedAt"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Mã KH: —"
+                    android:layout_marginTop="5dp"
+                    android:text="—"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
-                    tools:text="Mã KH: CUS_DEMO_001" />
+                    tools:text="08:30 15/11/2026" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminReviewItemStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/primary_light"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:id="@+id/txtAdminReviewItemStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="5dp"
+                        android:text="Chưa xác định"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        tools:text="Đang công khai" />
+
+                </com.google.android.material.card.MaterialCardView>
 
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/txtAdminReviewItemCreatedAt"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:gravity="end"
-                android:text="—"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                tools:text="08/11/2026" />
-
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtAdminReviewItemCustomerId"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Mã KH: —"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            tools:text="Mã KH: 8e91a2f4-12ab-45cd-89ef-123456789abc" />
+
+        <TextView
+            android:id="@+id/txtAdminReviewItemReviewId"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Mã đánh giá: —"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            tools:text="Mã đánh giá: 7e2b12fa-15ac-43cd-89ab-123456789abc" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="14dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@color/border_default" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Thông tin lịch hẹn"
+            android:textColor="@color/primary_dark"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="top"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="82dp"
+                android:layout_width="84dp"
                 android:layout_height="wrap_content"
                 android:text="Mã Booking"
                 android:textColor="@color/text_secondary"
@@ -121,8 +173,7 @@
                 android:text="—"
                 android:textColor="@color/primary_dark"
                 android:textSize="13sp"
-                android:textStyle="bold"
-                tools:text="BK000123" />
+                tools:text="9d102e8a-12ab-45cd-89ef-123456789abc" />
 
         </LinearLayout>
 
@@ -130,14 +181,41 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:gravity="top"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="82dp"
+                android:layout_width="84dp"
+                android:layout_height="wrap_content"
+                android:text="Chi nhánh"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/txtAdminReviewItemBranchName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="—"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                tools:text="Chi nhánh Quận 1" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="top"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="84dp"
                 android:layout_height="wrap_content"
                 android:text="Barber"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/txtAdminReviewItemBarberName"
@@ -155,14 +233,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:gravity="top"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="82dp"
+                android:layout_width="84dp"
                 android:layout_height="wrap_content"
                 android:text="Dịch vụ"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/txtAdminReviewItemServiceName"
@@ -176,106 +255,115 @@
 
         </LinearLayout>
 
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Đánh giá Barber"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+            android:layout_marginTop="14dp"
+            app:cardBackgroundColor="@color/background"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/border_default"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <RatingBar
-                    android:id="@+id/ratingAdminReviewItemBarber"
-                    style="@android:style/Widget.Material.RatingBar.Small"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:isIndicator="true"
-                    android:numStars="5"
-                    android:progressBackgroundTint="@color/border_default"
-                    android:progressTint="@color/status_pending"
-                    android:rating="0"
-                    android:secondaryProgressTint="@color/status_pending"
-                    android:stepSize="1"
-                    tools:rating="5" />
+                android:orientation="vertical"
+                android:padding="12dp">
 
                 <TextView
-                    android:id="@+id/txtAdminReviewItemBarberRating"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:text="—/5"
-                    android:textColor="@color/status_pending"
+                    android:text="Điểm đánh giá"
+                    android:textColor="@color/text_primary"
                     android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <RatingBar
+                        android:id="@+id/ratingAdminReviewItemBarber"
+                        style="@android:style/Widget.Material.RatingBar.Small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:importantForAccessibility="no"
+                        android:isIndicator="true"
+                        android:numStars="5"
+                        android:progressBackgroundTint="@color/border_default"
+                        android:progressTint="@color/status_pending"
+                        android:rating="0"
+                        android:secondaryProgressTint="@color/status_pending"
+                        android:stepSize="1"
+                        tools:rating="5" />
+
+                    <TextView
+                        android:id="@+id/txtAdminReviewItemBarberRating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="—/5"
+                        android:textColor="@color/status_pending"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        tools:text="5/5" />
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txtAdminReviewItemRatingLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Chưa xác định"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
                     android:textStyle="bold"
-                    tools:text="5/5" />
+                    android:visibility="gone"
+                    tools:text="Rất hài lòng"
+                    tools:visibility="visible" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <RatingBar
+                        android:id="@+id/ratingAdminReviewItemService"
+                        style="@android:style/Widget.Material.RatingBar.Small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:isIndicator="true"
+                        android:numStars="5"
+                        android:rating="0"
+                        android:stepSize="1" />
+
+                    <TextView
+                        android:id="@+id/txtAdminReviewItemServiceRating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—/5" />
+
+                </LinearLayout>
 
             </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="15dp"
-                android:text="Đánh giá dịch vụ"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <RatingBar
-                    android:id="@+id/ratingAdminReviewItemService"
-                    style="@android:style/Widget.Material.RatingBar.Small"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:isIndicator="true"
-                    android:numStars="5"
-                    android:progressBackgroundTint="@color/border_default"
-                    android:progressTint="@color/primary"
-                    android:rating="0"
-                    android:secondaryProgressTint="@color/primary"
-                    android:stepSize="1"
-                    tools:rating="4" />
-
-                <TextView
-                    android:id="@+id/txtAdminReviewItemServiceRating"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:text="—/5"
-                    android:textColor="@color/primary_dark"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    tools:text="4/5" />
-
-            </LinearLayout>
-
-        </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             app:cardBackgroundColor="@color/background"
             app:cardCornerRadius="12dp"
-            app:cardElevation="0dp">
+            app:cardElevation="0dp"
+            app:strokeColor="@color/border_default"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -287,8 +375,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Nhận xét của khách hàng"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -296,11 +384,106 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:ellipsize="end"
                     android:lineSpacingExtra="3dp"
-                    android:text="Không có nhận xét."
+                    android:maxLines="5"
+                    android:text="Khách hàng không để lại nhận xét."
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
-                    tools:text="Barber tư vấn rất nhiệt tình, cắt tóc đẹp và dịch vụ chu đáo. Mình rất hài lòng." />
+                    tools:text="Barber tư vấn rất nhiệt tình, cắt tóc đẹp và phục vụ chu đáo. Mình rất hài lòng." />
+
+            </LinearLayout>
+
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardAdminReviewItemModeration"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/primary_light"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Thông tin kiểm duyệt gần nhất"
+                    android:textColor="@color/primary_dark"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Lý do kiểm duyệt"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtAdminReviewItemModerationReason"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:ellipsize="end"
+                    android:lineSpacingExtra="2dp"
+                    android:maxLines="3"
+                    android:text="Không có lý do."
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    tools:text="Nội dung nhận xét không phù hợp." />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/border_default" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Thời gian kiểm duyệt"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtAdminReviewItemModeratedAt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:text="—"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    tools:text="14:30 01/12/2026" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Người kiểm duyệt"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtAdminReviewItemModeratedBy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="—"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
 
             </LinearLayout>
 
@@ -309,39 +492,50 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:layout_marginBottom="8dp"
             android:background="@color/border_default" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/txtAdminReviewItemReviewId"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Mã đánh giá: —"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                tools:text="Mã đánh giá: RV-8c2d..." />
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminReviewItemBookingDetail"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:minWidth="0dp"
                 android:minHeight="48dp"
                 android:text="Xem lịch hẹn"
                 android:textAllCaps="false"
-                android:textColor="@color/primary"
-                android:textSize="12sp" />
+                android:textColor="@color/primary_dark"
+                android:textSize="12sp"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/primary" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAdminReviewItemReviewDetail"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:layout_weight="1"
+                android:minWidth="0dp"
+                android:minHeight="48dp"
+                android:enabled="false"
+                android:text="Xem đánh giá"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:backgroundTint="@color/primary"
+                app:cornerRadius="10dp"
+                tools:visibility="visible" />
 
         </LinearLayout>
 

@@ -423,6 +423,32 @@
             android:name=".ui.admin.settings.AdminSettingsActivity"
             android:exported="false" />
 
+        <!-- Admin 27 - Danh sách khuyến mãi -->
+        <activity
+            android:name=".ui.admin.promotion.AdminPromotionListActivity"
+            android:exported="false" />
+
+        <!-- Admin 28 - Chi tiết khuyến mãi -->
+        <activity
+            android:name=".ui.admin.promotion.AdminPromotionDetailActivity"
+            android:exported="false" />
+
+        <!-- Admin 29 - Thêm và chỉnh sửa khuyến mãi -->
+        <activity
+            android:name=".ui.admin.promotion.AdminPromotionFormActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <!-- Admin 30 - Danh sách nhật ký hoạt động -->
+        <activity
+            android:name=".ui.admin.audit.AdminAuditLogListActivity"
+            android:exported="false" />
+
+        <!-- Admin 31 - Chi tiết nhật ký hoạt động -->
+        <activity
+            android:name=".ui.admin.audit.AdminAuditLogDetailActivity"
+            android:exported="false" />
+
     </application>
 
 </manifest>

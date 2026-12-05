@@ -1,3 +1,4 @@
+
 package com.example.barber_shop.data.remote.api;
 
 import com.example.barber_shop.data.remote.dto.request.CreateTimeOffRequest;
@@ -53,5 +54,33 @@ public interface ScheduleApi {
             @Query("barberId") String barberId,
             @Query("serviceId") String serviceId,
             @Query("date") String date
+    );
+
+    @GET("schedules/manage/{barberId}/weekly")
+    Call<ApiResponse<WeeklyScheduleResponse>> getAdminWeeklySchedule(
+            @Path("barberId") String barberId
+    );
+
+    @PUT("schedules/manage/{barberId}/weekly")
+    Call<ApiResponse<WeeklyScheduleResponse>> replaceAdminWeeklySchedule(
+            @Path("barberId") String barberId,
+            @Body WeeklyScheduleRequest request
+    );
+
+    @GET("schedules/manage/{barberId}/time-off")
+    Call<ApiResponse<List<TimeOffResponse>>> getAdminTimeOff(
+            @Path("barberId") String barberId
+    );
+
+    @POST("schedules/manage/{barberId}/time-off")
+    Call<ApiResponse<TimeOffResponse>> createAdminTimeOff(
+            @Path("barberId") String barberId,
+            @Body CreateTimeOffRequest request
+    );
+
+    @DELETE("schedules/manage/{barberId}/time-off/{id}")
+    Call<ApiResponse<TimeOffResponse>> deleteAdminTimeOff(
+            @Path("barberId") String barberId,
+            @Path("id") String timeOffId
     );
 }

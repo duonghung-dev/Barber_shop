@@ -1,15 +1,12 @@
 
 package com.example.barber_shop.ui.admin.service;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,6 +15,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -26,1039 +24,2968 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.model.SalonService;
-import com.example.barber_shop.data.repository.BarberRepository;
-import com.example.barber_shop.data.repository.BarberServiceAssignmentRepository;
-import com.example.barber_shop.data.repository.BranchRepository;
-import com.example.barber_shop.data.repository.ServiceRepository;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.AdminBarberRemoteRepository;
+import com.example.barber_shop.data.repository.AdminBranchRemoteRepository;
+import com.example.barber_shop.data.repository.AdminServiceRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
-public class AdminBarberServiceAssignmentActivity extends AppCompatActivity {
+public class AdminBarberServiceAssignmentActivity
+        extends AppCompatActivity {
 
-    public static final String EXTRA_BARBER_ID = "extra_admin_barber_id";
+    public static final String EXTRA_BARBER_ID =
+            "extra_admin_barber_id";
 
-    private static final String TAG = "AdminBarberServiceAssignment";
-    private static final String STATE_BRANCH_ID = "state_assignment_branch_id";
-    private static final String STATE_BARBER_ID = "state_assignment_barber_id";
-    private static final String STATE_DRAFT_IDS = "state_assignment_draft_ids";
-    private static final Locale VIETNAM_LOCALE = new Locale("vi", "VN");
+    private static final String STATE_SESSION =
+            "state_assignment_session";
 
-    private MaterialToolbar toolbarAdminAssignment;
-    private MaterialAutoCompleteTextView actAdminAssignmentBranch;
-    private MaterialAutoCompleteTextView actAdminAssignmentBarber;
-    private TextInputEditText edtAdminAssignmentSearch;
-    private ChipGroup chipGroupAdminAssignmentServiceStatus;
-    private RecyclerView recyclerAdminAssignmentServices;
-    private TextView txtAdminAssignmentBarberName;
-    private TextView txtAdminAssignmentBarberBranch;
-    private TextView txtAdminAssignmentBarberStatus;
-    private TextView txtAdminAssignmentSelectedCount;
-    private TextView txtAdminAssignmentResultCount;
-    private TextView txtAdminAssignmentNoBarberMessage;
-    private TextView txtAdminAssignmentEmptyTitle;
-    private TextView txtAdminAssignmentEmptyMessage;
-    private TextView txtAdminAssignmentErrorMessage;
-    private TextView txtAdminAssignmentError;
-    private ProgressBar progressAdminAssignmentHeader;
-    private ProgressBar progressAdminAssignmentSaving;
-    private View layoutAdminAssignmentBarberInfo;
-    private View layoutAdminAssignmentNoBarber;
-    private View layoutAdminAssignmentLoading;
-    private View layoutAdminAssignmentEmpty;
-    private View layoutAdminAssignmentError;
-    private View layoutAdminAssignmentActions;
-    private View btnAdminAssignmentRetry;
-    private View btnAdminAssignmentCancel;
-    private View btnAdminAssignmentSave;
+    private static final String STATE_BRANCH_ID =
+            "state_assignment_branch_id";
+
+    private static final String STATE_BARBER_ID =
+            "state_assignment_barber_id";
+
+    private static final String STATE_SAVED_IDS =
+            "state_assignment_saved_ids";
+
+    private static final String STATE_DRAFT_IDS =
+            "state_assignment_draft_ids";
+
+    private static final String STATE_SEARCH =
+            "state_assignment_search";
+
+    private static final String STATE_STATUS =
+            "state_assignment_status";
+
+    private static final String STATE_SELECTION =
+            "state_assignment_selection";
+
+    private static final String STATE_UNCONFIRMED =
+            "state_assignment_unconfirmed";
+
+    private static final int MAX_SERVICES =
+            AdminServiceAssignmentAdapter.MAX_ASSIGNED_SERVICES;
+
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile(
+                    "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    Pattern.CASE_INSENSITIVE
+            );
+
+    private MaterialToolbar toolbar;
+
+    private MaterialAutoCompleteTextView branchDropdown;
+    private MaterialAutoCompleteTextView barberDropdown;
+
+    private TextInputEditText searchInput;
+
+    private ChipGroup statusGroup;
+    private ChipGroup selectionGroup;
+
+    private RecyclerView recyclerServices;
+
+    private MaterialButton btnSave;
+    private MaterialButton btnCancel;
+    private MaterialButton btnReset;
 
     private SessionManager sessionManager;
-    private AdminServiceAssignmentAdapter serviceAdapter;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private final List<Branch> allBranches = new ArrayList<>();
-    private final List<Barber> allBarbers = new ArrayList<>();
-    private final List<SalonService> allServices = new ArrayList<>();
-    private final List<BranchOption> branchOptions = new ArrayList<>();
-    private final List<BarberOption> barberOptions = new ArrayList<>();
-    private final Set<String> savedServiceIds = new HashSet<>();
 
-    private String selectedBranchId = "";
-    private String selectedBarberId = "";
+    private SessionManager.SessionSnapshot screenSession;
+
+    private AdminServiceAssignmentAdapter serviceAdapter;
+
+    private final Map<String, BranchResponse> branches =
+            new LinkedHashMap<>();
+
+    private final Map<String, BarberResponse> barbers =
+            new LinkedHashMap<>();
+
+    private final Map<String, ServiceResponse> services =
+            new LinkedHashMap<>();
+
+    private final List<DropdownOption> branchOptions =
+            new ArrayList<>();
+
+    private final List<DropdownOption> barberOptions =
+            new ArrayList<>();
 
     @Nullable
-    private Barber selectedBarber;
+    private BarberResponse selectedBarber;
+
+    @Nullable
+    private ArrayList<String> restoredSavedIds;
 
     @Nullable
     private ArrayList<String> restoredDraftIds;
 
-    private boolean isDataReady = false;
-    private boolean isAssignmentReady = false;
-    private boolean isSaving = false;
-    private boolean isRedirectingToLogin = false;
-    private int loadRequestVersion = 0;
-    private int assignmentRequestVersion = 0;
-    private int unavailableAssignmentCount = 0;
+    private String selectedBranchId = "";
+    private String selectedBarberId = "";
+
+    private boolean dataReady;
+    private boolean assignmentReady;
+    private boolean loading;
+    private boolean loadingBarbers;
+    private boolean saving;
+    private boolean redirectingToLogin;
+    private boolean concurrentConflict;
+    private boolean saveResultUnconfirmed;
+
+    private int requestVersion;
 
     private enum ContentState {
-        NO_BARBER,
         LOADING,
+        NO_BARBER,
         LIST,
         EMPTY,
         ERROR
     }
 
-    private static final class BranchOption {
+    private static final class DropdownOption {
+
         private final String id;
         private final String label;
 
-        private BranchOption(@NonNull String id, @NonNull String label) {
-            this.id = id;
-            this.label = label;
-        }
-    }
-
-    private static final class BarberOption {
-        private final String id;
-        private final String label;
-
-        private BarberOption(@NonNull String id, @NonNull String label) {
+        private DropdownOption(
+                @NonNull String id,
+                @NonNull String label
+        ) {
             this.id = id;
             this.label = label;
         }
     }
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
+    protected void onCreate(
+            @Nullable Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
 
         sessionManager = new SessionManager(this);
+
+        screenSession =
+                sessionManager.getSessionSnapshot();
+
         if (!hasValidAdminSession()) {
             openLogin();
             return;
         }
 
-        if (savedInstanceState != null) {
-            selectedBranchId = savedInstanceState.getString(STATE_BRANCH_ID, "");
-            selectedBarberId = savedInstanceState.getString(STATE_BARBER_ID, "");
-            restoredDraftIds = savedInstanceState.getStringArrayList(STATE_DRAFT_IDS);
-        } else if (getIntent() != null) {
-            String incomingBarberId = getIntent().getStringExtra(EXTRA_BARBER_ID);
-            if (incomingBarberId != null) {
-                selectedBarberId = incomingBarberId.trim();
-            }
-        }
-
         EdgeToEdge.enable(this);
-        setContentView(R.layout.activity_admin_barber_service_assignment);
+
+        setContentView(
+                R.layout.activity_admin_barber_service_assignment
+        );
 
         setupWindowInsets();
         initViews();
         setupRecyclerView();
+        restoreState(savedInstanceState);
         setupListeners();
         setupBackNavigation();
+
         loadAllData();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (!isFinishing() && !isRedirectingToLogin) {
+
+        if (!isFinishing()
+                && !isDestroyed()
+                && !redirectingToLogin) {
+
             ensureAdminSession();
         }
     }
 
     private void setupWindowInsets() {
-        View root = findViewById(R.id.adminAssignmentRoot);
-        final int left = root.getPaddingLeft();
-        final int top = root.getPaddingTop();
-        final int right = root.getPaddingRight();
-        final int bottom = root.getPaddingBottom();
 
-        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(
-                    left + bars.left,
-                    top + bars.top,
-                    right + bars.right,
-                    bottom + bars.bottom
-            );
-            return windowInsets;
-        });
+        View root = view(R.id.adminAssignmentRoot);
+
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+
+        ViewCompat.setOnApplyWindowInsetsListener(
+                root,
+                (v, windowInsets) -> {
+
+                    Insets insets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                                    | WindowInsetsCompat.Type.ime()
+                    );
+
+                    v.setPadding(
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
+                    );
+
+                    return windowInsets;
+                }
+        );
+
         ViewCompat.requestApplyInsets(root);
     }
 
     private void initViews() {
-        toolbarAdminAssignment = findViewById(R.id.toolbarAdminAssignment);
-        actAdminAssignmentBranch = findViewById(R.id.actAdminAssignmentBranch);
-        actAdminAssignmentBarber = findViewById(R.id.actAdminAssignmentBarber);
-        edtAdminAssignmentSearch = findViewById(R.id.edtAdminAssignmentSearch);
-        chipGroupAdminAssignmentServiceStatus = findViewById(R.id.chipGroupAdminAssignmentServiceStatus);
-        recyclerAdminAssignmentServices = findViewById(R.id.recyclerAdminAssignmentServices);
-        txtAdminAssignmentBarberName = findViewById(R.id.txtAdminAssignmentBarberName);
-        txtAdminAssignmentBarberBranch = findViewById(R.id.txtAdminAssignmentBarberBranch);
-        txtAdminAssignmentBarberStatus = findViewById(R.id.txtAdminAssignmentBarberStatus);
-        txtAdminAssignmentSelectedCount = findViewById(R.id.txtAdminAssignmentSelectedCount);
-        txtAdminAssignmentResultCount = findViewById(R.id.txtAdminAssignmentResultCount);
-        txtAdminAssignmentNoBarberMessage = findViewById(R.id.txtAdminAssignmentNoBarberMessage);
-        txtAdminAssignmentEmptyTitle = findViewById(R.id.txtAdminAssignmentEmptyTitle);
-        txtAdminAssignmentEmptyMessage = findViewById(R.id.txtAdminAssignmentEmptyMessage);
-        txtAdminAssignmentErrorMessage = findViewById(R.id.txtAdminAssignmentErrorMessage);
-        txtAdminAssignmentError = findViewById(R.id.txtAdminAssignmentError);
-        progressAdminAssignmentHeader = findViewById(R.id.progressAdminAssignmentHeader);
-        progressAdminAssignmentSaving = findViewById(R.id.progressAdminAssignmentSaving);
-        layoutAdminAssignmentBarberInfo = findViewById(R.id.layoutAdminAssignmentBarberInfo);
-        layoutAdminAssignmentNoBarber = findViewById(R.id.layoutAdminAssignmentNoBarber);
-        layoutAdminAssignmentLoading = findViewById(R.id.layoutAdminAssignmentLoading);
-        layoutAdminAssignmentEmpty = findViewById(R.id.layoutAdminAssignmentEmpty);
-        layoutAdminAssignmentError = findViewById(R.id.layoutAdminAssignmentError);
-        layoutAdminAssignmentActions = findViewById(R.id.layoutAdminAssignmentActions);
-        btnAdminAssignmentRetry = findViewById(R.id.btnAdminAssignmentRetry);
-        btnAdminAssignmentCancel = findViewById(R.id.btnAdminAssignmentCancel);
-        btnAdminAssignmentSave = findViewById(R.id.btnAdminAssignmentSave);
+
+        toolbar = findViewById(
+                R.id.toolbarAdminAssignment
+        );
+
+        branchDropdown = findViewById(
+                R.id.actAdminAssignmentBranch
+        );
+
+        barberDropdown = findViewById(
+                R.id.actAdminAssignmentBarber
+        );
+
+        searchInput = findViewById(
+                R.id.edtAdminAssignmentSearch
+        );
+
+        statusGroup = findViewById(
+                R.id.chipGroupAdminAssignmentServiceStatus
+        );
+
+        selectionGroup = findViewById(
+                R.id.chipGroupAdminAssignmentSelection
+        );
+
+        recyclerServices = findViewById(
+                R.id.recyclerAdminAssignmentServices
+        );
+
+        btnSave = findViewById(
+                R.id.btnAdminAssignmentSave
+        );
+
+        btnCancel = findViewById(
+                R.id.btnAdminAssignmentCancel
+        );
+
+        btnReset = findViewById(
+                R.id.btnAdminAssignmentReset
+        );
+
+        branchDropdown.setSaveEnabled(false);
+        barberDropdown.setSaveEnabled(false);
+        searchInput.setSaveEnabled(false);
+
+        disableAutomaticChipState(statusGroup);
+        disableAutomaticChipState(selectionGroup);
+    }
+
+    private void disableAutomaticChipState(
+            @NonNull ChipGroup group
+    ) {
+        group.setSaveEnabled(false);
+
+        for (int i = 0; i < group.getChildCount(); i++) {
+
+            group.getChildAt(i).setSaveEnabled(false);
+        }
     }
 
     private void setupRecyclerView() {
-        serviceAdapter = new AdminServiceAssignmentAdapter(
-                selectedIds -> {
-                    updateSelectedCount();
-                    updateSaveAvailability();
-                }
+
+        serviceAdapter =
+                new AdminServiceAssignmentAdapter(
+                        this::onSelectionChanged
+                );
+
+        recyclerServices.setLayoutManager(
+                new LinearLayoutManager(this)
         );
-        recyclerAdminAssignmentServices.setLayoutManager(new LinearLayoutManager(this));
-        recyclerAdminAssignmentServices.setHasFixedSize(false);
-        recyclerAdminAssignmentServices.setAdapter(serviceAdapter);
-        serviceAdapter.setInteractionEnabled(false);
+
+        recyclerServices.setHasFixedSize(false);
+
+        recyclerServices.setItemAnimator(null);
+
+        recyclerServices.setAdapter(serviceAdapter);
     }
 
     private void setupListeners() {
-        toolbarAdminAssignment.setNavigationOnClickListener(view -> requestExit());
-        btnAdminAssignmentCancel.setOnClickListener(view -> requestExit());
-        btnAdminAssignmentSave.setOnClickListener(view -> confirmSave());
-        btnAdminAssignmentRetry.setOnClickListener(view -> {
-            if (!isDataReady) {
-                loadAllData();
-            } else if (!selectedBarberId.isEmpty()) {
-                loadAssignments();
-            } else {
-                loadAllData();
-            }
-        });
 
-        actAdminAssignmentBranch.setOnItemClickListener((parent, view, position, id) -> {
-            if (!isDataReady || position < 0 || position >= branchOptions.size()) {
-                restoreDropdownLabels();
-                return;
-            }
-            String nextBranchId = branchOptions.get(position).id;
-            if (nextBranchId.equalsIgnoreCase(selectedBranchId)) {
-                restoreDropdownLabels();
-                return;
-            }
-            confirmDiscardChanges(
-                    () -> changeBranch(nextBranchId),
-                    this::restoreDropdownLabels
-            );
-        });
+        toolbar.setNavigationOnClickListener(
+                v -> attemptToLeave()
+        );
 
-        actAdminAssignmentBarber.setOnItemClickListener((parent, view, position, id) -> {
-            if (!isDataReady || position < 0 || position >= barberOptions.size()) {
-                restoreDropdownLabels();
-                return;
-            }
-            String nextBarberId = barberOptions.get(position).id;
-            if (nextBarberId.equalsIgnoreCase(selectedBarberId)) {
-                restoreDropdownLabels();
-                return;
-            }
-            confirmDiscardChanges(
-                    () -> changeBarber(nextBarberId),
-                    this::restoreDropdownLabels
-            );
-        });
+        btnCancel.setOnClickListener(
+                v -> attemptToLeave()
+        );
 
-        edtAdminAssignmentSearch.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+        btnSave.setOnClickListener(
+                v -> confirmSave()
+        );
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (isAssignmentReady) {
-                    applyServiceFilters();
+        btnReset.setOnClickListener(
+                v -> confirmReset()
+        );
+
+        view(R.id.btnAdminAssignmentRetry)
+                .setOnClickListener(v -> loadAllData());
+
+        branchDropdown.setOnItemClickListener(
+                (parent, v, position, id) -> {
+
+                    if (position < 0
+                            || position >= branchOptions.size()) {
+                        restoreDropdownLabels();
+                        return;
+                    }
+
+                    String targetId =
+                            branchOptions.get(position).id;
+
+                    restoreDropdownLabels();
+
+                    requestBranchChange(targetId);
                 }
-            }
+        );
 
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-        });
+        barberDropdown.setOnItemClickListener(
+                (parent, v, position, id) -> {
 
-        chipGroupAdminAssignmentServiceStatus.setOnCheckedStateChangeListener(
-                (group, checkedIds) -> {
-                    if (isAssignmentReady) {
+                    if (position < 0
+                            || position >= barberOptions.size()) {
+                        restoreDropdownLabels();
+                        return;
+                    }
+
+                    String targetId =
+                            barberOptions.get(position).id;
+
+                    restoreDropdownLabels();
+
+                    requestBarberChange(targetId);
+                }
+        );
+
+        searchInput.addTextChangedListener(
+                new TextWatcher() {
+
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s,
+                            int start,
+                            int count,
+                            int after
+                    ) {
+                    }
+
+                    @Override
+                    public void onTextChanged(
+                            CharSequence s,
+                            int start,
+                            int before,
+                            int count
+                    ) {
                         applyServiceFilters();
                     }
+
+                    @Override
+                    public void afterTextChanged(
+                            Editable editable
+                    ) {
+                    }
                 }
+        );
+
+        statusGroup.setOnCheckedStateChangeListener(
+                (group, checkedIds) -> applyServiceFilters()
+        );
+
+        selectionGroup.setOnCheckedStateChangeListener(
+                (group, checkedIds) -> applyServiceFilters()
         );
     }
 
     private void setupBackNavigation() {
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                requestExit();
-            }
-        });
+
+        getOnBackPressedDispatcher().addCallback(
+                this,
+                new OnBackPressedCallback(true) {
+
+                    @Override
+                    public void handleOnBackPressed() {
+
+                        attemptToLeave();
+                    }
+                }
+        );
     }
 
     private void loadAllData() {
-        if (!ensureAdminSession() || executor.isShutdown() || isSaving) {
+
+        if (loading || saving
+                || !ensureAdminSession()) {
             return;
         }
 
-        isDataReady = false;
-        isAssignmentReady = false;
-        int requestVersion = ++loadRequestVersion;
-        ++assignmentRequestVersion;
-        updateSaveAvailability();
-        showContentState(ContentState.LOADING);
-        txtAdminAssignmentResultCount.setText("Đang tải dữ liệu quản trị...");
+        if (assignmentReady) {
+
+            restoredSavedIds = new ArrayList<>(
+                    serviceAdapter.getSavedServiceIds()
+            );
+
+            restoredDraftIds = new ArrayList<>(
+                    serviceAdapter.getSelectedServiceIds()
+            );
+        }
+
+        int version = ++requestVersion;
+
+        dataReady = false;
+        assignmentReady = false;
+        selectedBarber = null;
+        concurrentConflict = false;
+
+        branches.clear();
+        barbers.clear();
+        services.clear();
+
+        branchOptions.clear();
+        barberOptions.clear();
+
+        serviceAdapter.clearAssignmentState();
+        serviceAdapter.clearServices();
+
+        setLoading(true, false);
+
         hideInlineError();
+        updateBarberInfo();
+        updateSummary();
 
-        executor.execute(() -> {
-            try {
-                List<Branch> branches = BranchRepository.getManagedBranches(
-                        getApplicationContext()
-                );
-                List<Barber> barbers = BarberRepository.getManagedBarbers(
-                        getApplicationContext()
-                );
-                List<SalonService> services = ServiceRepository.getManagedServices(
-                        getApplicationContext()
-                );
+        showContentState(ContentState.LOADING);
 
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(requestVersion)) {
-                        return;
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText("Đang tải dữ liệu quản trị...");
+
+        AdminBranchRemoteRepository.getBranches(
+                this,
+                null,
+                AdminBranchRemoteRepository.STATUS_ALL,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<List<BranchResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> result
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        for (BranchResponse branch : result) {
+
+                            String id = normalizeId(
+                                    branch.getId()
+                            );
+
+                            if (id.isEmpty()) {
+
+                                showLoadError(
+                                        "Dữ liệu chi nhánh không hợp lệ."
+                                );
+
+                                return;
+                            }
+
+                            branches.put(id, branch);
+                        }
+
+                        if (!selectedBranchId.isEmpty()
+                                && !branches.containsKey(
+                                selectedBranchId
+                        )) {
+
+                            selectedBranchId = "";
+                        }
+
+                        buildBranchOptions();
+
+                        loadServiceCatalog(version);
                     }
 
-                    allBranches.clear();
-                    allBranches.addAll(branches);
-                    allBarbers.clear();
-                    allBarbers.addAll(barbers);
-                    allServices.clear();
-                    allServices.addAll(services);
-                    isDataReady = true;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
 
-                    buildBranchOptions();
-                    updateSelectedBarberFromData();
-                    buildBarberOptions();
-                    restoreDropdownLabels();
-                    updateBarberInfo();
-
-                    if (selectedBarber == null) {
-                        clearCurrentAssignments();
-                        showNoBarberState();
-                    } else {
-                        loadAssignments();
+                            showLoadError(message);
+                        }
                     }
-                });
-            } catch (RuntimeException exception) {
-                Log.e(TAG, "Không thể tải dữ liệu quản trị.", exception);
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(requestVersion)) {
-                        return;
-                    }
-                    isDataReady = false;
-                    txtAdminAssignmentErrorMessage.setText(
-                            "Không thể tải chi nhánh, Barber hoặc dịch vụ. Vui lòng thử lại."
-                    );
-                    txtAdminAssignmentResultCount.setText("Không thể tải dữ liệu");
-                    showContentState(ContentState.ERROR);
-                });
-            }
-        });
+                }
+        );
     }
 
-    private boolean canHandleLoadResult(int requestVersion) {
-        return !isFinishing()
-                && !isDestroyed()
-                && !isRedirectingToLogin
-                && requestVersion == loadRequestVersion
-                && ensureAdminSession();
+    private void loadServiceCatalog(int version) {
+
+        AdminServiceRemoteRepository.getAllServices(
+                this,
+                new AdminServiceRemoteRepository
+                        .ResultCallback<List<ServiceResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<ServiceResponse> result
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        if (!replaceServiceCatalog(result)) {
+
+                            showLoadError(
+                                    "Danh mục dịch vụ trả về "
+                                            + "không hợp lệ."
+                            );
+
+                            return;
+                        }
+
+                        dataReady = true;
+
+                        loadBarbersInternal(version);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private boolean replaceServiceCatalog(
+            @NonNull List<ServiceResponse> result
+    ) {
+        Map<String, ServiceResponse> updated =
+                new LinkedHashMap<>();
+
+        for (ServiceResponse service : result) {
+
+            if (service == null) {
+                return false;
+            }
+
+            String id = normalizeId(
+                    service.getId()
+            );
+
+            if (id.isEmpty()
+                    || updated.containsKey(id)) {
+
+                return false;
+            }
+
+            if (!"ACTIVE".equals(service.getStatus())
+                    && !"INACTIVE".equals(service.getStatus())) {
+
+                return false;
+            }
+
+            updated.put(id, service);
+        }
+
+        services.clear();
+        services.putAll(updated);
+
+        return true;
+    }
+
+    private void loadBarbers() {
+
+        if (!dataReady
+                || saving
+                || !ensureAdminSession()) {
+            return;
+        }
+
+        int version = ++requestVersion;
+
+        setLoading(true, true);
+
+        showContentState(ContentState.LOADING);
+
+        loadBarbersInternal(version);
+    }
+
+    private void loadBarbersInternal(int version) {
+
+        loadingBarbers = true;
+
+        updateControls();
+
+        barbers.clear();
+        barberOptions.clear();
+
+        String requestedBranchId =
+                selectedBranchId;
+
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText("Đang tải danh sách Barber...");
+
+        AdminBarberRemoteRepository.getBarbers(
+                this,
+                null,
+                requestedBranchId.isEmpty()
+                        ? null
+                        : requestedBranchId,
+                null,
+                AdminBarberRemoteRepository.STATUS_ALL,
+                new AdminBarberRemoteRepository
+                        .ResultCallback<List<BarberResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BarberResponse> result
+                    ) {
+                        if (!canHandleResult(version)
+                                || !requestedBranchId.equals(
+                                selectedBranchId
+                        )) {
+                            return;
+                        }
+
+                        for (BarberResponse barber : result) {
+
+                            String id = normalizeId(
+                                    barber.getId()
+                            );
+
+                            if (id.isEmpty()) {
+
+                                showLoadError(
+                                        "Dữ liệu Barber không hợp lệ."
+                                );
+
+                                return;
+                            }
+
+                            if (!requestedBranchId.isEmpty()
+                                    && !requestedBranchId.equals(
+                                    normalizeId(
+                                            barber.getBranchId()
+                                    )
+                            )) {
+
+                                showLoadError(
+                                        "Danh sách Barber không đúng "
+                                                + "chi nhánh đã chọn."
+                                );
+
+                                return;
+                            }
+
+                            barbers.put(id, barber);
+                        }
+
+                        loadingBarbers = false;
+
+                        buildBarberOptions();
+
+                        restoreDropdownLabels();
+
+                        if (selectedBarberId.isEmpty()) {
+
+                            setLoading(false, false);
+
+                            showNoBarberState();
+
+                            return;
+                        }
+
+                        if (!barbers.containsKey(
+                                selectedBarberId
+                        )) {
+
+                            if (!selectedBranchId.isEmpty()) {
+
+                                selectedBranchId = "";
+
+                                restoreDropdownLabels();
+
+                                loadBarbersInternal(version);
+
+                                return;
+                            }
+
+                            showLoadError(
+                                    "Không tìm thấy Barber đã chọn. "
+                                            + "Vui lòng chọn Barber khác "
+                                            + "hoặc tải lại dữ liệu."
+                            );
+
+                            return;
+                        }
+
+                        loadAssignmentInternal(
+                                version,
+                                selectedBarberId
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
     }
 
     private void buildBranchOptions() {
-        branchOptions.clear();
-        branchOptions.add(new BranchOption("", "Tất cả chi nhánh"));
 
-        List<Branch> sortedBranches = new ArrayList<>(allBranches);
-        Collections.sort(sortedBranches, (first, second) ->
-                displayName(first.getName(), first.getId()).compareToIgnoreCase(
-                        displayName(second.getName(), second.getId())
+        branchOptions.clear();
+
+        branchOptions.add(
+                new DropdownOption(
+                        "",
+                        "Tất cả chi nhánh"
                 )
         );
 
-        boolean foundBranch = selectedBranchId.isEmpty();
-        for (Branch branch : sortedBranches) {
+        List<BranchResponse> sorted =
+                new ArrayList<>(branches.values());
+
+        sorted.sort(
+                (first, second) ->
+                        safeText(first.getName())
+                                .compareToIgnoreCase(
+                                        safeText(second.getName())
+                                )
+        );
+
+        for (BranchResponse branch : sorted) {
+
             String id = normalizeId(branch.getId());
-            if (id == null) {
-                continue;
+
+            String label = displayText(
+                    branch.getName(),
+                    id
+            );
+
+            if (!branch.isActive()) {
+
+                label += " · Ngừng hoạt động";
             }
-            String label = displayName(branch.getName(), id) + " (" + id + ")";
-            branchOptions.add(new BranchOption(id, label));
-            if (id.equalsIgnoreCase(selectedBranchId)) {
-                selectedBranchId = id;
-                foundBranch = true;
-            }
+
+            label += " (" + shortId(id) + ")";
+
+            branchOptions.add(
+                    new DropdownOption(id, label)
+            );
         }
 
-        if (!foundBranch) {
-            selectedBranchId = "";
-        }
-
-        List<String> labels = new ArrayList<>();
-        for (BranchOption option : branchOptions) {
-            labels.add(option.label);
-        }
-        actAdminAssignmentBranch.setAdapter(new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_list_item_1,
-                labels
-        ));
-    }
-
-    private void updateSelectedBarberFromData() {
-        selectedBarber = null;
-        for (Barber barber : allBarbers) {
-            String id = normalizeId(barber.getId());
-            if (id != null && id.equalsIgnoreCase(selectedBarberId)) {
-                selectedBarber = barber;
-                selectedBarberId = id;
-                break;
-            }
-        }
-
-        if (selectedBarber == null) {
-            selectedBarberId = "";
-            return;
-        }
-
-        if (!selectedBranchId.isEmpty()
-                && !selectedBranchId.equalsIgnoreCase(selectedBarber.getBranchId())) {
-            selectedBranchId = "";
-        }
+        bindDropdownOptions(
+                branchDropdown,
+                branchOptions
+        );
     }
 
     private void buildBarberOptions() {
+
         barberOptions.clear();
-        barberOptions.add(new BarberOption("", "Chọn Barber"));
 
-        List<Barber> matchingBarbers = new ArrayList<>();
-        for (Barber barber : allBarbers) {
-            String id = normalizeId(barber.getId());
-            if (id == null) {
-                continue;
-            }
-            if (!selectedBranchId.isEmpty()
-                    && !selectedBranchId.equalsIgnoreCase(barber.getBranchId())) {
-                continue;
-            }
-            matchingBarbers.add(barber);
-        }
-
-        Collections.sort(matchingBarbers, (first, second) ->
-                displayName(first.getName(), first.getId()).compareToIgnoreCase(
-                        displayName(second.getName(), second.getId())
+        barberOptions.add(
+                new DropdownOption(
+                        "",
+                        "Chọn Barber"
                 )
         );
 
-        List<String> labels = new ArrayList<>();
-        labels.add("Chọn Barber");
-        for (Barber barber : matchingBarbers) {
-            String id = barber.getId().trim();
-            String label = displayName(barber.getName(), id) + " (" + id + ")";
-            barberOptions.add(new BarberOption(id, label));
-            labels.add(label);
+        List<BarberResponse> sorted =
+                new ArrayList<>(barbers.values());
+
+        sorted.sort(
+                (first, second) ->
+                        safeText(first.getName())
+                                .compareToIgnoreCase(
+                                        safeText(second.getName())
+                                )
+        );
+
+        for (BarberResponse barber : sorted) {
+
+            String id = normalizeId(barber.getId());
+
+            String label = displayText(
+                    barber.getName(),
+                    id
+            );
+
+            if (selectedBranchId.isEmpty()) {
+
+                label += " · "
+                        + getBranchName(
+                        barber.getBranchId()
+                );
+            }
+
+            if (!barber.isActive()) {
+
+                label += " · Ngừng hoạt động";
+            }
+
+            label += " (" + shortId(id) + ")";
+
+            barberOptions.add(
+                    new DropdownOption(id, label)
+            );
         }
 
-        actAdminAssignmentBarber.setAdapter(new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_list_item_1,
-                labels
-        ));
+        bindDropdownOptions(
+                barberDropdown,
+                barberOptions
+        );
+    }
+
+    private void bindDropdownOptions(
+            @NonNull MaterialAutoCompleteTextView dropdown,
+            @NonNull List<DropdownOption> options
+    ) {
+        List<String> labels = new ArrayList<>();
+
+        for (DropdownOption option : options) {
+
+            labels.add(option.label);
+        }
+
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_dropdown_item_1line,
+                        labels
+                );
+
+        dropdown.setAdapter(adapter);
     }
 
     private void restoreDropdownLabels() {
-        String branchLabel = "Tất cả chi nhánh";
-        for (BranchOption option : branchOptions) {
-            if (option.id.equalsIgnoreCase(selectedBranchId)) {
-                branchLabel = option.label;
-                break;
-            }
-        }
-        actAdminAssignmentBranch.setText(branchLabel, false);
 
-        String barberLabel = "Chọn Barber";
-        for (BarberOption option : barberOptions) {
-            if (option.id.equalsIgnoreCase(selectedBarberId)) {
-                barberLabel = option.label;
-                break;
-            }
-        }
-        actAdminAssignmentBarber.setText(barberLabel, false);
-    }
-
-    private void changeBranch(@NonNull String branchId) {
-        if (!ensureAdminSession() || isSaving) {
-            restoreDropdownLabels();
-            return;
-        }
-        selectedBranchId = branchId;
-        selectedBarberId = "";
-        selectedBarber = null;
-        restoredDraftIds = null;
-        ++assignmentRequestVersion;
-        clearCurrentAssignments();
-        buildBarberOptions();
-        restoreDropdownLabels();
-        updateBarberInfo();
-        showNoBarberState();
-    }
-
-    private void changeBarber(@NonNull String barberId) {
-        if (!ensureAdminSession() || isSaving) {
-            restoreDropdownLabels();
-            return;
-        }
-        selectedBarberId = barberId;
-        selectedBarber = null;
-        for (Barber barber : allBarbers) {
-            if (barberId.equalsIgnoreCase(barber.getId())) {
-                selectedBarber = barber;
-                selectedBarberId = barber.getId().trim();
-                break;
-            }
-        }
-        restoredDraftIds = null;
-        ++assignmentRequestVersion;
-        clearCurrentAssignments();
-        restoreDropdownLabels();
-        updateBarberInfo();
-        if (selectedBarber == null) {
-            showNoBarberState();
-        } else {
-            loadAssignments();
-        }
-    }
-
-    private void updateBarberInfo() {
-        layoutAdminAssignmentBarberInfo.setVisibility(
-                selectedBarber == null ? View.GONE : View.VISIBLE
+        branchDropdown.setText(
+                findOptionLabel(
+                        branchOptions,
+                        selectedBranchId,
+                        "Tất cả chi nhánh"
+                ),
+                false
         );
-        if (selectedBarber == null) {
-            return;
-        }
 
-        txtAdminAssignmentBarberName.setText(
-                displayName(selectedBarber.getName(), "Barber " + selectedBarberId)
-        );
-        String branchId = normalizeId(selectedBarber.getBranchId());
-        String branchLabel = branchId == null ? "Chưa xác định chi nhánh" : branchId;
-        for (Branch branch : allBranches) {
-            if (branchId != null && branchId.equalsIgnoreCase(branch.getId())) {
-                branchLabel = displayName(branch.getName(), branchId) + " (" + branchId + ")";
-                break;
-            }
-        }
-        txtAdminAssignmentBarberBranch.setText("Chi nhánh: " + branchLabel);
-        txtAdminAssignmentBarberStatus.setText(
-                selectedBarber.isActive()
-                        ? "Đang hoạt động"
-                        : selectedBarber.isInactive() ? "Ngừng hoạt động" : "Chưa xác định"
-        );
-    }
-
-    private void loadAssignments() {
-        if (!ensureAdminSession() || !isDataReady || isSaving || executor.isShutdown()) {
-            return;
-        }
-        if (selectedBarber == null || selectedBarberId.isEmpty()) {
-            clearCurrentAssignments();
-            showNoBarberState();
-            return;
-        }
-
-        isAssignmentReady = false;
-        int currentVersion = ++assignmentRequestVersion;
-        String requestedBarberId = selectedBarberId;
-        serviceAdapter.setInteractionEnabled(false);
-        updateSaveAvailability();
-        txtAdminAssignmentResultCount.setText("Đang tải phân công...");
-        showContentState(ContentState.LOADING);
-        hideInlineError();
-
-        executor.execute(() -> {
-            try {
-                List<String> assignedIds =
-                        BarberServiceAssignmentRepository.getAssignedServiceIds(
-                                getApplicationContext(),
-                                requestedBarberId
-                        );
-
-                runOnUiThread(() -> {
-                    if (!canHandleAssignmentResult(currentVersion, requestedBarberId)) {
-                        return;
-                    }
-                    savedServiceIds.clear();
-                    for (String id : assignedIds) {
-                        String normalizedId = normalizeId(id);
-                        if (normalizedId != null) {
-                            savedServiceIds.add(normalizedId.toLowerCase(Locale.ROOT));
-                        }
-                    }
-
-                    List<String> validAssignedIds = new ArrayList<>();
-                    for (SalonService service : allServices) {
-                        String id = normalizeId(service.getId());
-                        if (id != null && savedServiceIds.contains(
-                                id.toLowerCase(Locale.ROOT)
-                        )) {
-                            validAssignedIds.add(id);
-                        }
-                    }
-
-                    unavailableAssignmentCount = Math.max(
-                            0,
-                            savedServiceIds.size() - normalizeSet(validAssignedIds).size()
-                    );
-
-                    if (restoredDraftIds != null) {
-                        List<String> validDraftIds = new ArrayList<>();
-                        Set<String> draftKeys = normalizeSet(restoredDraftIds);
-                        for (SalonService service : allServices) {
-                            String id = normalizeId(service.getId());
-                            if (id != null && draftKeys.contains(id.toLowerCase(Locale.ROOT))) {
-                                validDraftIds.add(id);
-                            }
-                        }
-                        serviceAdapter.setSelectedServiceIds(validDraftIds);
-                        restoredDraftIds = null;
-                    } else {
-                        serviceAdapter.setSelectedServiceIds(validAssignedIds);
-                    }
-
-                    isAssignmentReady = true;
-                    serviceAdapter.setInteractionEnabled(true);
-                    updateSelectedCount();
-                    applyServiceFilters();
-                    updateSaveAvailability();
-
-                    if (unavailableAssignmentCount > 0) {
-                        showInlineError(
-                                "Có " + unavailableAssignmentCount
-                                        + " phân công cũ không còn trong danh sách dịch vụ quản trị. "
-                                        + "Nếu lưu, các mã này sẽ được loại bỏ."
-                        );
-                    }
-                });
-            } catch (RuntimeException exception) {
-                Log.e(TAG, "Không thể tải phân công Barber.", exception);
-                runOnUiThread(() -> {
-                    if (!canHandleAssignmentResult(currentVersion, requestedBarberId)) {
-                        return;
-                    }
-                    isAssignmentReady = false;
-                    txtAdminAssignmentErrorMessage.setText(
-                            "Không thể đọc danh sách dịch vụ đã phân công. Vui lòng thử lại."
-                    );
-                    txtAdminAssignmentResultCount.setText("Không thể tải phân công");
-                    updateSaveAvailability();
-                    showContentState(ContentState.ERROR);
-                });
-            }
-        });
-    }
-
-    private boolean canHandleAssignmentResult(int requestVersion, @NonNull String barberId) {
-        return !isFinishing()
-                && !isDestroyed()
-                && !isRedirectingToLogin
-                && !isSaving
-                && requestVersion == assignmentRequestVersion
-                && barberId.equalsIgnoreCase(selectedBarberId)
-                && ensureAdminSession();
-    }
-
-    private void applyServiceFilters() {
-        if (!isAssignmentReady || selectedBarber == null) {
-            return;
-        }
-
-        String query = getSearchQuery();
-        int statusId = chipGroupAdminAssignmentServiceStatus.getCheckedChipId();
-        List<SalonService> filtered = new ArrayList<>();
-
-        for (SalonService service : allServices) {
-            String id = normalizeId(service.getId());
-            if (id == null) {
-                continue;
-            }
-
-            String searchText = (
-                    displayName(service.getName(), "") + " " + id
-            ).toLowerCase(VIETNAM_LOCALE);
-
-            if (!query.isEmpty() && !searchText.contains(query)) {
-                continue;
-            }
-            if (statusId == R.id.chipAdminAssignmentActive && !service.isActive()) {
-                continue;
-            }
-            if (statusId == R.id.chipAdminAssignmentInactive && !service.isInactive()) {
-                continue;
-            }
-            filtered.add(service);
-        }
-
-        serviceAdapter.updateServices(filtered);
-        if (filtered.isEmpty()) {
-            if (allServices.isEmpty()) {
-                txtAdminAssignmentEmptyTitle.setText("Chưa có dịch vụ quản trị");
-                txtAdminAssignmentEmptyMessage.setText(
-                        "Vui lòng tạo dịch vụ trong mục Quản lý dịch vụ trước khi phân công."
-                );
-            } else {
-                txtAdminAssignmentEmptyTitle.setText("Không tìm thấy dịch vụ");
-                txtAdminAssignmentEmptyMessage.setText(
-                        "Hãy thử từ khóa khác hoặc thay đổi bộ lọc trạng thái."
-                );
-            }
-            showContentState(ContentState.EMPTY);
-        } else {
-            showContentState(ContentState.LIST);
-        }
-
-        boolean filtering = !query.isEmpty()
-                || statusId == R.id.chipAdminAssignmentActive
-                || statusId == R.id.chipAdminAssignmentInactive;
-        txtAdminAssignmentResultCount.setText(
-                filtering
-                        ? String.format(
-                        VIETNAM_LOCALE,
-                        "Hiển thị %d/%d dịch vụ",
-                        filtered.size(),
-                        allServices.size()
-                )
-                        : String.format(VIETNAM_LOCALE, "%d dịch vụ", allServices.size())
+        barberDropdown.setText(
+                findOptionLabel(
+                        barberOptions,
+                        selectedBarberId,
+                        "Chọn Barber"
+                ),
+                false
         );
     }
 
     @NonNull
-    private String getSearchQuery() {
-        Editable value = edtAdminAssignmentSearch.getText();
-        return value == null ? "" : value.toString().trim().toLowerCase(VIETNAM_LOCALE);
+    private String findOptionLabel(
+            @NonNull List<DropdownOption> options,
+            @NonNull String targetId,
+            @NonNull String fallback
+    ) {
+        for (DropdownOption option : options) {
+
+            if (option.id.equals(targetId)) {
+
+                return option.label;
+            }
+        }
+
+        return fallback;
     }
 
-    private void updateSelectedCount() {
-        txtAdminAssignmentSelectedCount.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "Đã chọn: %d",
-                        serviceAdapter.getSelectedCount()
+    private void requestBranchChange(
+            @NonNull String branchId
+    ) {
+        if (loading || saving
+                || !dataReady
+                || !ensureAdminSession()
+                || selectedBranchId.equals(branchId)) {
+            return;
+        }
+
+        if (!branchId.isEmpty()
+                && !branches.containsKey(branchId)) {
+            return;
+        }
+
+        confirmDiscardChanges(
+                "Thay đổi chi nhánh?",
+                () -> {
+
+                    clearAssignmentContext();
+
+                    selectedBranchId = branchId;
+                    selectedBarberId = "";
+
+                    barbers.clear();
+                    barberOptions.clear();
+
+                    restoreDropdownLabels();
+
+                    loadBarbers();
+                }
+        );
+    }
+
+    private void requestBarberChange(
+            @NonNull String barberId
+    ) {
+        if (loading || saving
+                || !dataReady
+                || !ensureAdminSession()
+                || selectedBarberId.equals(barberId)) {
+            return;
+        }
+
+        if (!barberId.isEmpty()
+                && !barbers.containsKey(barberId)) {
+            return;
+        }
+
+        confirmDiscardChanges(
+                "Thay đổi Barber?",
+                () -> {
+
+                    clearAssignmentContext();
+
+                    selectedBarberId = barberId;
+
+                    restoreDropdownLabels();
+
+                    if (barberId.isEmpty()) {
+
+                        showNoBarberState();
+
+                    } else {
+
+                        loadAssignment();
+                    }
+                }
+        );
+    }
+
+    private void clearAssignmentContext() {
+
+        ++requestVersion;
+
+        assignmentReady = false;
+
+        selectedBarber = null;
+
+        restoredSavedIds = null;
+        restoredDraftIds = null;
+
+        concurrentConflict = false;
+        saveResultUnconfirmed = false;
+
+        serviceAdapter.clearAssignmentState();
+        serviceAdapter.clearServices();
+
+        hideInlineError();
+
+        updateBarberInfo();
+        updateSummary();
+        updateControls();
+    }
+
+    private void loadAssignment() {
+
+        if (loading || saving
+                || !dataReady
+                || !ensureAdminSession()) {
+            return;
+        }
+
+        if (selectedBarberId.isEmpty()) {
+
+            showNoBarberState();
+
+            return;
+        }
+
+        int version = ++requestVersion;
+
+        setLoading(true, false);
+
+        showContentState(ContentState.LOADING);
+
+        loadAssignmentInternal(
+                version,
+                selectedBarberId
+        );
+    }
+
+    private void loadAssignmentInternal(
+            int version,
+            @NonNull String requestedBarberId
+    ) {
+        assignmentReady = false;
+
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText("Đang tải phân công hiện tại...");
+
+        updateControls();
+
+        AdminBarberRemoteRepository.getBarberById(
+                this,
+                requestedBarberId,
+                new AdminBarberRemoteRepository
+                        .ResultCallback<BarberResponse>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse barber
+                    ) {
+                        if (!canHandleResult(version)
+                                || !requestedBarberId.equals(
+                                selectedBarberId
+                        )) {
+                            return;
+                        }
+
+                        if (!requestedBarberId.equals(
+                                normalizeId(barber.getId())
+                        )) {
+
+                            showLoadError(
+                                    "Thông tin Barber trả về "
+                                            + "không chính xác."
+                            );
+
+                            return;
+                        }
+
+                        if (!selectedBranchId.isEmpty()
+                                && !selectedBranchId.equals(
+                                normalizeId(
+                                        barber.getBranchId()
+                                )
+                        )) {
+
+                            selectedBranchId = "";
+
+                            restoreDropdownLabels();
+
+                            loadBarbersInternal(version);
+
+                            return;
+                        }
+
+                        prepareAssignment(barber);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            showLoadError(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void prepareAssignment(
+            @NonNull BarberResponse barber
+    ) {
+        Set<String> currentIds =
+                checkedIdSet(barber.getServiceIds());
+
+        if (currentIds == null) {
+
+            showLoadError(
+                    "Danh sách phân công từ Backend "
+                            + "không hợp lệ."
+            );
+
+            return;
+        }
+
+        selectedBarber = barber;
+
+        barbers.put(
+                selectedBarberId,
+                barber
+        );
+
+        Set<String> savedIds =
+                new LinkedHashSet<>(currentIds);
+
+        Set<String> selectedIds =
+                new LinkedHashSet<>(currentIds);
+
+        concurrentConflict = false;
+
+        boolean restoredResultConfirmed = false;
+
+        if (restoredDraftIds != null
+                && restoredSavedIds != null) {
+
+            Set<String> previousSaved =
+                    checkedIdSet(restoredSavedIds);
+
+            Set<String> previousDraft =
+                    checkedIdSet(restoredDraftIds);
+
+            if (previousSaved == null
+                    || previousDraft == null) {
+
+                showLoadError(
+                        "Không thể khôi phục "
+                                + "lựa chọn đang chỉnh sửa."
+                );
+
+                return;
+            }
+
+            if (saveResultUnconfirmed
+                    && currentIds.equals(previousDraft)) {
+
+                saveResultUnconfirmed = false;
+
+                restoredResultConfirmed = true;
+
+            } else if (currentIds.equals(previousSaved)) {
+
+                selectedIds.clear();
+                selectedIds.addAll(previousDraft);
+
+            } else if (!previousSaved.equals(previousDraft)
+                    || saveResultUnconfirmed) {
+
+                savedIds.clear();
+                savedIds.addAll(previousSaved);
+
+                selectedIds.clear();
+                selectedIds.addAll(previousDraft);
+
+                concurrentConflict = true;
+
+            } else {
+
+                saveResultUnconfirmed = false;
+            }
+        }
+
+        restoredSavedIds = null;
+        restoredDraftIds = null;
+
+        serviceAdapter.setAssignmentState(
+                savedIds,
+                selectedIds
+        );
+
+        assignmentReady = true;
+
+        setLoading(false, false);
+
+        updateBarberInfo();
+
+        applyServiceFilters();
+
+        updateSummary();
+
+        if (concurrentConflict) {
+
+            showInlineError(
+                    "Phân công đã thay đổi trên hệ thống. "
+                            + "Lựa chọn cũ được giữ lại để đối chiếu. "
+                            + "Vui lòng tải lại phân công "
+                            + "trước khi chỉnh sửa tiếp."
+            );
+
+        } else if (saveResultUnconfirmed) {
+
+            showInlineError(
+                    "Yêu cầu lưu trước đó chưa được xác nhận. "
+                            + "Hệ thống sẽ kiểm tra lại dữ liệu "
+                            + "trước khi cho phép lưu."
+            );
+
+        } else if (restoredResultConfirmed) {
+
+            hideInlineError();
+
+            reportResult();
+
+            Toast.makeText(
+                    this,
+                    "Phân công hiện tại đã khớp "
+                            + "với lựa chọn trước đó.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+
+        updateControls();
+    }
+
+    private void updateBarberInfo() {
+
+        boolean available =
+                selectedBarber != null;
+
+        visible(
+                R.id.cardAdminAssignmentBarberInfo,
+                available
+        );
+
+        visible(
+                R.id.layoutAdminAssignmentBarberInfo,
+                available
+        );
+
+        if (!available) {
+            return;
+        }
+
+        text(R.id.txtAdminAssignmentBarberName)
+                .setText(
+                        displayText(
+                                selectedBarber.getName(),
+                                "Chưa có tên Barber"
+                        )
+                );
+
+        text(R.id.txtAdminAssignmentBarberBranch)
+                .setText(
+                        "Chi nhánh: "
+                                + getBranchName(
+                                selectedBarber.getBranchId()
+                        )
+                );
+
+        TextView statusText =
+                text(R.id.txtAdminAssignmentBarberStatus);
+
+        statusText.setText(
+                selectedBarber.isActive()
+                        ? "Đang hoạt động"
+                        : "Ngừng hoạt động"
+        );
+
+        statusText.setTextColor(
+                color(
+                        selectedBarber.isActive()
+                                ? R.color.status_completed
+                                : R.color.status_cancelled
                 )
+        );
+    }
+
+    @NonNull
+    private String getBranchName(
+            @Nullable String branchId
+    ) {
+        String id = normalizeId(branchId);
+
+        BranchResponse branch =
+                branches.get(id);
+
+        if (branch == null) {
+
+            return id.isEmpty()
+                    ? "Chưa xác định"
+                    : "Chi nhánh " + shortId(id);
+        }
+
+        return displayText(
+                branch.getName(),
+                id
+        );
+    }
+
+    private void applyServiceFilters() {
+
+        if (!assignmentReady
+                || serviceAdapter == null) {
+            return;
+        }
+
+        String keyword = safeText(
+                searchInput.getText() == null
+                        ? null
+                        : searchInput.getText().toString()
+        ).toLowerCase(Locale.ROOT);
+
+        int statusFilter =
+                statusGroup.getCheckedChipId();
+
+        int selectionFilter =
+                selectionGroup.getCheckedChipId();
+
+        List<ServiceResponse> filtered =
+                new ArrayList<>();
+
+        for (ServiceResponse service : services.values()) {
+
+            String name = safeText(
+                    service.getName()
+            ).toLowerCase(Locale.ROOT);
+
+            String description = safeText(
+                    service.getDescription()
+            ).toLowerCase(Locale.ROOT);
+
+            boolean matchesSearch =
+                    keyword.isEmpty()
+                            || name.contains(keyword)
+                            || description.contains(keyword);
+
+            if (!matchesSearch) {
+                continue;
+            }
+
+            if (statusFilter == R.id.chipAdminAssignmentActive
+                    && !service.isActive()) {
+                continue;
+            }
+
+            if (statusFilter == R.id.chipAdminAssignmentInactive
+                    && service.isActive()) {
+                continue;
+            }
+
+            boolean selected =
+                    serviceAdapter.isServiceSelected(
+                            service.getId()
+                    );
+
+            if (selectionFilter
+                    == R.id.chipAdminAssignmentSelected
+                    && !selected) {
+                continue;
+            }
+
+            if (selectionFilter
+                    == R.id.chipAdminAssignmentUnselected
+                    && selected) {
+                continue;
+            }
+
+            filtered.add(service);
+        }
+
+        filtered.sort(
+                (first, second) -> {
+
+                    boolean firstSelected =
+                            serviceAdapter.isServiceSelected(
+                                    first.getId()
+                            );
+
+                    boolean secondSelected =
+                            serviceAdapter.isServiceSelected(
+                                    second.getId()
+                            );
+
+                    if (firstSelected != secondSelected) {
+
+                        return firstSelected ? -1 : 1;
+                    }
+
+                    return safeText(first.getName())
+                            .compareToIgnoreCase(
+                                    safeText(second.getName())
+                            );
+                }
+        );
+
+        serviceAdapter.updateServices(filtered);
+
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText(
+                        filtered.size()
+                                + "/"
+                                + services.size()
+                                + " dịch vụ"
+                );
+
+        if (filtered.isEmpty()) {
+
+            text(R.id.txtAdminAssignmentEmptyTitle)
+                    .setText(
+                            services.isEmpty()
+                                    ? "Chưa có dịch vụ"
+                                    : "Không tìm thấy dịch vụ"
+                    );
+
+            text(R.id.txtAdminAssignmentEmptyMessage)
+                    .setText(
+                            services.isEmpty()
+                                    ? "Vui lòng tạo dịch vụ "
+                                      + "trong chức năng quản lý dịch vụ."
+                                    : "Không có dịch vụ phù hợp "
+                                      + "với điều kiện tìm kiếm hoặc bộ lọc."
+                    );
+
+            showContentState(ContentState.EMPTY);
+
+        } else {
+
+            showContentState(ContentState.LIST);
+        }
+
+        updateControls();
+    }
+
+    private void onSelectionChanged(
+            @NonNull List<String> selectedIds
+    ) {
+        if (!assignmentReady
+                || loading
+                || saving
+                || concurrentConflict
+                || !ensureAdminSession()) {
+            return;
+        }
+
+        if (!saveResultUnconfirmed) {
+
+            hideInlineError();
+        }
+
+        applyServiceFilters();
+
+        updateSummary();
+
+        updateControls();
+    }
+
+    private void updateSummary() {
+
+        if (serviceAdapter == null) {
+            return;
+        }
+
+        int selected =
+                serviceAdapter.getSelectedCount();
+
+        int added =
+                serviceAdapter.getAddedCount();
+
+        int removed =
+                serviceAdapter.getRemovedCount();
+
+        text(R.id.txtAdminAssignmentSelectedCount)
+                .setText(
+                        "Đã chọn: "
+                                + selected
+                                + "/"
+                                + MAX_SERVICES
+                );
+
+        text(R.id.txtAdminAssignmentSummaryCount)
+                .setText(
+                        selected + "/" + MAX_SERVICES
+                );
+
+        text(R.id.txtAdminAssignmentAddedCount)
+                .setText("+" + added);
+
+        text(R.id.txtAdminAssignmentRemovedCount)
+                .setText("−" + removed);
+
+        visible(
+                R.id.layoutAdminAssignmentSummary,
+                assignmentReady
+        );
+
+        visible(
+                R.id.btnAdminAssignmentReset,
+                assignmentReady
+        );
+
+        updateWarning();
+    }
+
+    private void updateWarning() {
+
+        if (!assignmentReady) {
+
+            visible(
+                    R.id.cardAdminAssignmentWarning,
+                    false
+            );
+
+            return;
+        }
+
+        List<String> selectedIds =
+                serviceAdapter.getSelectedServiceIds();
+
+        int inactiveCount = 0;
+
+        int missingCount = 0;
+
+        Set<String> allReferencedIds =
+                new LinkedHashSet<>(
+                        serviceAdapter.getSavedServiceIds()
+                );
+
+        allReferencedIds.addAll(selectedIds);
+
+        for (String id : allReferencedIds) {
+
+            if (!services.containsKey(id)) {
+
+                missingCount++;
+            }
+        }
+
+        for (String id : selectedIds) {
+
+            ServiceResponse service =
+                    services.get(id);
+
+            if (service != null
+                    && !service.isActive()) {
+
+                inactiveCount++;
+            }
+        }
+
+        StringBuilder warning =
+                new StringBuilder();
+
+        if (concurrentConflict) {
+
+            warning.append(
+                    "Phân công đã thay đổi. "
+                            + "Cần tải lại dữ liệu trước khi lưu."
+            );
+        }
+
+        if (missingCount > 0) {
+
+            appendWarning(
+                    warning,
+                    "Có " + missingCount
+                            + " dịch vụ không tìm thấy "
+                            + "trong danh mục hiện tại. "
+                            + "Cần tải lại và kiểm tra dữ liệu."
+            );
+        }
+
+        if (inactiveCount > 0) {
+
+            appendWarning(
+                    warning,
+                    "Còn " + inactiveCount
+                            + " dịch vụ ngừng hoạt động "
+                            + "trong danh sách đã chọn."
+            );
+        }
+
+        if (selectedIds.size() > MAX_SERVICES) {
+
+            appendWarning(
+                    warning,
+                    "Số lượng dịch vụ vượt quá "
+                            + MAX_SERVICES + "."
+            );
+        }
+
+        if (saveResultUnconfirmed) {
+
+            appendWarning(
+                    warning,
+                    "Kết quả lưu trước đó "
+                            + "chưa được xác nhận."
+            );
+        }
+
+        text(R.id.txtAdminAssignmentWarning)
+                .setText(warning.toString());
+
+        visible(
+                R.id.cardAdminAssignmentWarning,
+                warning.length() > 0
+        );
+    }
+
+    private void appendWarning(
+            @NonNull StringBuilder builder,
+            @NonNull String message
+    ) {
+        if (builder.length() > 0) {
+
+            builder.append("\n\n");
+        }
+
+        builder.append(message);
+    }
+
+    private boolean hasMissingServices() {
+
+        Set<String> ids =
+                new LinkedHashSet<>(
+                        serviceAdapter.getSavedServiceIds()
+                );
+
+        ids.addAll(
+                serviceAdapter.getSelectedServiceIds()
+        );
+
+        for (String id : ids) {
+
+            if (!services.containsKey(id)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    @Nullable
+    private String validateSelectedServices(
+            @NonNull Collection<String> ids
+    ) {
+        if (ids.size() > MAX_SERVICES) {
+
+            return "Mỗi Barber chỉ được phân công "
+                    + "tối đa " + MAX_SERVICES
+                    + " dịch vụ.";
+        }
+
+        if (checkedIdSet(ids) == null) {
+
+            return "Danh sách UUID dịch vụ "
+                    + "không hợp lệ hoặc bị trùng.";
+        }
+
+        for (String id : ids) {
+
+            ServiceResponse service =
+                    services.get(id);
+
+            if (service == null) {
+
+                return "Không tìm thấy dịch vụ "
+                        + "trong danh mục hiện tại.";
+            }
+
+            if (!service.isActive()) {
+
+                return "Dịch vụ \""
+                        + displayText(
+                        service.getName(),
+                        id
+                )
+                        + "\" đã ngừng hoạt động. "
+                        + "Vui lòng bỏ chọn trước khi lưu.";
+            }
+        }
+
+        return null;
+    }
+
+    private boolean canSaveAssignment() {
+
+        return assignmentReady
+                && selectedBarber != null
+                && !loading
+                && !saving
+                && !concurrentConflict
+                && (
+                serviceAdapter.hasSelectionChanges()
+                        || saveResultUnconfirmed
+        )
+                && !hasMissingServices()
+                && validateSelectedServices(
+                serviceAdapter.getSelectedServiceIds()
+        ) == null;
+    }
+
+    private void updateControls() {
+
+        if (serviceAdapter == null) {
+            return;
+        }
+
+        boolean idle =
+                !loading && !saving;
+
+        boolean canInteract =
+                idle
+                        && assignmentReady
+                        && !concurrentConflict;
+
+        branchDropdown.setEnabled(
+                idle
+                        && dataReady
+                        && !branchOptions.isEmpty()
+        );
+
+        barberDropdown.setEnabled(
+                idle
+                        && dataReady
+                        && !barberOptions.isEmpty()
+        );
+
+        searchInput.setEnabled(
+                idle && assignmentReady
+        );
+
+        setChipGroupEnabled(
+                statusGroup,
+                idle && assignmentReady
+        );
+
+        setChipGroupEnabled(
+                selectionGroup,
+                idle && assignmentReady
+        );
+
+        serviceAdapter.setInteractionEnabled(
+                canInteract
+        );
+
+        btnSave.setEnabled(
+                canSaveAssignment()
+        );
+
+        btnCancel.setEnabled(!saving);
+
+        boolean requiresReload =
+                concurrentConflict
+                        || saveResultUnconfirmed
+                        || hasMissingServices();
+
+        btnReset.setText(
+                requiresReload
+                        ? "Tải lại phân công"
+                        : "Khôi phục lựa chọn ban đầu"
+        );
+
+        btnReset.setEnabled(
+                idle
+                        && assignmentReady
+                        && (
+                        requiresReload
+                                || serviceAdapter.hasSelectionChanges()
+                )
+        );
+
+        btnSave.setText(
+                saving
+                        ? "Đang lưu..."
+                        : "Lưu phân công"
+        );
+
+        view(R.id.btnAdminAssignmentRetry)
+                .setEnabled(idle);
+
+        visible(
+                R.id.progressAdminAssignmentHeader,
+                loading
+        );
+
+        visible(
+                R.id.progressAdminAssignmentBarbers,
+                loadingBarbers
+        );
+
+        visible(
+                R.id.progressAdminAssignmentSaving,
+                saving
+        );
+    }
+
+    private void setChipGroupEnabled(
+            @NonNull ChipGroup group,
+            boolean enabled
+    ) {
+        group.setEnabled(enabled);
+
+        for (int i = 0; i < group.getChildCount(); i++) {
+
+            group.getChildAt(i).setEnabled(enabled);
+        }
+    }
+
+    private void confirmReset() {
+
+        if (!assignmentReady
+                || loading
+                || saving
+                || !ensureAdminSession()) {
+            return;
+        }
+
+        boolean reloadRequired =
+                concurrentConflict
+                        || saveResultUnconfirmed
+                        || hasMissingServices();
+
+        if (reloadRequired) {
+
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Tải lại phân công?")
+                    .setMessage(
+                            "Hệ thống sẽ lấy danh sách "
+                                    + "phân công mới nhất từ Backend. "
+                                    + "Các lựa chọn chưa lưu "
+                                    + "sẽ bị loại bỏ."
+                    )
+                    .setNegativeButton("Hủy", null)
+                    .setPositiveButton(
+                            "Tải lại",
+                            (dialog, which) -> {
+
+                                clearAssignmentContext();
+
+                                loadAllData();
+                            }
+                    )
+                    .show();
+
+            return;
+        }
+
+        if (!serviceAdapter.hasSelectionChanges()) {
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Khôi phục lựa chọn?")
+                .setMessage(
+                        "Danh sách lựa chọn sẽ trở về "
+                                + "phân công ban đầu từ Backend."
+                )
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(
+                        "Khôi phục",
+                        (dialog, which) -> {
+
+                            if (!loading && !saving) {
+
+                                serviceAdapter.resetSelection();
+                            }
+                        }
+                )
+                .show();
+    }
+
+    private void confirmSave() {
+
+        if (!ensureAdminSession()
+                || !canSaveAssignment()) {
+            return;
+        }
+
+        List<String> targetIds =
+                serviceAdapter.getSelectedServiceIds();
+
+        List<String> previousIds =
+                serviceAdapter.getSavedServiceIds();
+
+        int added =
+                serviceAdapter.getAddedCount();
+
+        int removed =
+                serviceAdapter.getRemovedCount();
+
+        String barberId =
+                selectedBarberId;
+
+        String barberName = displayText(
+                selectedBarber.getName(),
+                barberId
+        );
+
+        StringBuilder message =
+                new StringBuilder();
+
+        message.append("Barber: ")
+                .append(barberName)
+                .append("\n\nTổng số dịch vụ sau khi lưu: ")
+                .append(targetIds.size())
+                .append("\nThêm mới: ")
+                .append(added)
+                .append("\nGỡ bỏ: ")
+                .append(removed);
+
+        if (targetIds.isEmpty()) {
+
+            message.append(
+                    "\n\nBạn đang yêu cầu gỡ toàn bộ "
+                            + "dịch vụ của Barber này."
+            );
+        }
+
+        if (saveResultUnconfirmed) {
+
+            message.append(
+                    "\n\nKết quả lưu trước đó chưa được xác nhận. "
+                            + "Hệ thống sẽ kiểm tra lại phân công "
+                            + "trước khi gửi yêu cầu mới."
+            );
+        }
+
+        message.append(
+                "\n\nBackend sẽ kiểm tra "
+                        + "các lịch hẹn chưa hoàn thành "
+                        + "liên quan trước khi cập nhật."
+        );
+
+        int version = requestVersion;
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Xác nhận lưu phân công")
+                .setMessage(message.toString())
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(
+                        "Xác nhận lưu",
+                        (dialog, which) -> {
+
+                            if (!canHandleResult(version)
+                                    || !canSaveAssignment()
+                                    || !barberId.equals(
+                                    selectedBarberId
+                            )
+                                    || !sameIds(
+                                    targetIds,
+                                    serviceAdapter
+                                            .getSelectedServiceIds()
+                            )
+                                    || !sameIds(
+                                    previousIds,
+                                    serviceAdapter
+                                            .getSavedServiceIds()
+                            )) {
+                                return;
+                            }
+
+                            verifyBeforeSave(
+                                    barberId,
+                                    previousIds,
+                                    targetIds
+                            );
+                        }
+                )
+                .show();
+    }
+
+    private void verifyBeforeSave(
+            @NonNull String barberId,
+            @NonNull List<String> previousIds,
+            @NonNull List<String> targetIds
+    ) {
+        if (!canSaveAssignment()
+                || !ensureAdminSession()) {
+            return;
+        }
+
+        int version = ++requestVersion;
+
+        saving = true;
+
+        hideInlineError();
+
+        updateControls();
+
+        AdminServiceRemoteRepository.getAllServices(
+                this,
+                new AdminServiceRemoteRepository
+                        .ResultCallback<List<ServiceResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<ServiceResponse> result
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        if (!replaceServiceCatalog(result)) {
+
+                            handleSaveFailure(
+                                    "Danh mục dịch vụ "
+                                            + "không hợp lệ."
+                            );
+
+                            return;
+                        }
+
+                        verifyCurrentAssignment(
+                                version,
+                                barberId,
+                                previousIds,
+                                targetIds
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            handleSaveFailure(
+                                    "Không thể kiểm tra "
+                                            + "danh mục dịch vụ: "
+                                            + message
+                            );
+                        }
+                    }
+                }
+        );
+    }
+
+    private void verifyCurrentAssignment(
+            int version,
+            @NonNull String barberId,
+            @NonNull List<String> previousIds,
+            @NonNull List<String> targetIds
+    ) {
+        AdminBarberRemoteRepository.getBarberById(
+                this,
+                barberId,
+                new AdminBarberRemoteRepository
+                        .ResultCallback<BarberResponse>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse latestBarber
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        if (!barberId.equals(
+                                normalizeId(latestBarber.getId())
+                        )) {
+
+                            handleSaveFailure(
+                                    "Thông tin Barber trả về "
+                                            + "không chính xác."
+                            );
+
+                            return;
+                        }
+
+                        if (selectedBarber == null
+                                || !normalizeId(
+                                latestBarber.getBranchId()
+                        ).equals(
+                                normalizeId(
+                                        selectedBarber.getBranchId()
+                                )
+                        )) {
+
+                            concurrentConflict = true;
+
+                            handleSaveFailure(
+                                    "Chi nhánh của Barber đã thay đổi. "
+                                            + "Vui lòng tải lại dữ liệu."
+                            );
+
+                            return;
+                        }
+
+                        Set<String> latestIds =
+                                checkedIdSet(
+                                        latestBarber.getServiceIds()
+                                );
+
+                        if (latestIds == null) {
+
+                            handleSaveFailure(
+                                    "Danh sách phân công hiện tại "
+                                            + "không hợp lệ."
+                            );
+
+                            return;
+                        }
+
+                        if (latestIds.equals(
+                                checkedIdSet(targetIds)
+                        )) {
+
+                            handleSaveSuccess(
+                                    latestBarber,
+                                    false
+                            );
+
+                            return;
+                        }
+
+                        if (!latestIds.equals(
+                                checkedIdSet(previousIds)
+                        )) {
+
+                            concurrentConflict = true;
+
+                            handleSaveFailure(
+                                    "Phân công đã được thay đổi "
+                                            + "từ nơi khác. "
+                                            + "Hệ thống không ghi đè "
+                                            + "dữ liệu mới. "
+                                            + "Vui lòng tải lại phân công."
+                            );
+
+                            return;
+                        }
+
+                        selectedBarber =
+                                latestBarber;
+
+                        updateBarberInfo();
+
+                        if (hasMissingServices()) {
+
+                            handleSaveFailure(
+                                    "Có dịch vụ không còn xuất hiện "
+                                            + "trong danh mục. "
+                                            + "Vui lòng kiểm tra lại."
+                            );
+
+                            return;
+                        }
+
+                        String validationError =
+                                validateSelectedServices(
+                                        targetIds
+                                );
+
+                        if (validationError != null) {
+
+                            handleSaveFailure(
+                                    validationError
+                            );
+
+                            return;
+                        }
+
+                        if (!ensureAdminSession()) {
+                            return;
+                        }
+
+                        submitAssignment(
+                                version,
+                                barberId,
+                                targetIds
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            handleSaveFailure(
+                                    "Không thể kiểm tra "
+                                            + "phân công hiện tại: "
+                                            + message
+                            );
+                        }
+                    }
+                }
+        );
+    }
+
+    private void submitAssignment(
+            int version,
+            @NonNull String barberId,
+            @NonNull List<String> targetIds
+    ) {
+        if (!canHandleResult(version)
+                || !saving) {
+            return;
+        }
+
+        saveResultUnconfirmed = true;
+
+        AdminBarberRemoteRepository.replaceBarberServices(
+                this,
+                barberId,
+                new ArrayList<>(targetIds),
+                new AdminBarberRemoteRepository
+                        .ResultCallback<BarberResponse>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BarberResponse barber
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        if (!barberId.equals(
+                                normalizeId(barber.getId())
+                        )
+                                || !sameIds(
+                                targetIds,
+                                barber.getServiceIds()
+                        )) {
+
+                            handleSaveFailure(
+                                    "Backend trả về phân công "
+                                            + "không khớp yêu cầu. "
+                                            + "Vui lòng kiểm tra lại "
+                                            + "dữ liệu trước khi lưu tiếp."
+                            );
+
+                            return;
+                        }
+
+                        handleSaveSuccess(
+                                barber,
+                                true
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (canHandleResult(version)) {
+
+                            handleSaveFailure(message);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void handleSaveSuccess(
+            @NonNull BarberResponse barber,
+            boolean submitted
+    ) {
+        Set<String> ids =
+                checkedIdSet(barber.getServiceIds());
+
+        if (ids == null) {
+
+            handleSaveFailure(
+                    "Không thể xác nhận "
+                            + "danh sách phân công mới."
+            );
+
+            return;
+        }
+
+        selectedBarber = barber;
+
+        barbers.put(
+                selectedBarberId,
+                barber
+        );
+
+        serviceAdapter.setAssignmentState(
+                ids,
+                ids
+        );
+
+        saving = false;
+        concurrentConflict = false;
+        saveResultUnconfirmed = false;
+
+        restoredSavedIds = null;
+        restoredDraftIds = null;
+
+        hideInlineError();
+
+        updateBarberInfo();
+
+        applyServiceFilters();
+
+        updateSummary();
+
+        updateControls();
+
+        reportResult();
+
+        Toast.makeText(
+                this,
+                submitted
+                        ? "Đã lưu phân công dịch vụ thành công."
+                        : "Phân công hiện tại đã khớp "
+                          + "với lựa chọn của bạn.",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    private void reportResult() {
+
+        Intent resultIntent =
+                new Intent();
+
+        resultIntent.putExtra(
+                EXTRA_BARBER_ID,
+                selectedBarberId
+        );
+
+        setResult(
+                RESULT_OK,
+                resultIntent
+        );
+    }
+
+    private void handleSaveFailure(
+            @Nullable String message
+    ) {
+        saving = false;
+
+        String error = displayText(
+                message,
+                "Không thể lưu phân công dịch vụ."
+        );
+
+        if (saveResultUnconfirmed) {
+
+            error += "\n\nVui lòng kiểm tra "
+                    + "kết quả trên hệ thống. "
+                    + "Lần lưu tiếp theo sẽ kiểm tra lại "
+                    + "phân công trước khi gửi yêu cầu PUT.";
+        }
+
+        applyServiceFilters();
+
+        updateSummary();
+
+        updateControls();
+
+        showInlineError(error);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Không thể lưu phân công")
+                .setMessage(error)
+                .setPositiveButton("Đã hiểu", null)
+                .show();
+    }
+
+    private void setLoading(
+            boolean loading,
+            boolean loadingBarbers
+    ) {
+        this.loading = loading;
+
+        this.loadingBarbers =
+                loadingBarbers;
+
+        updateControls();
+    }
+
+    private void showContentState(
+            @NonNull ContentState state
+    ) {
+        visible(
+                R.id.layoutAdminAssignmentLoading,
+                state == ContentState.LOADING
+        );
+
+        visible(
+                R.id.layoutAdminAssignmentNoBarber,
+                state == ContentState.NO_BARBER
+        );
+
+        visible(
+                R.id.recyclerAdminAssignmentServices,
+                state == ContentState.LIST
+        );
+
+        visible(
+                R.id.layoutAdminAssignmentEmpty,
+                state == ContentState.EMPTY
+        );
+
+        visible(
+                R.id.layoutAdminAssignmentError,
+                state == ContentState.ERROR
+        );
+    }
+
+    private void showNoBarberState() {
+
+        assignmentReady = false;
+
+        selectedBarber = null;
+
+        serviceAdapter.clearAssignmentState();
+
+        serviceAdapter.clearServices();
+
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText("Chưa chọn Barber");
+
+        text(R.id.txtAdminAssignmentNoBarberMessage)
+                .setText(
+                        barbers.isEmpty()
+                                ? "Không có Barber phù hợp "
+                                  + "với chi nhánh hiện tại."
+                                : "Chọn Barber để xem "
+                                  + "và cập nhật danh sách "
+                                  + "dịch vụ được phân công."
+                );
+
+        showContentState(
+                ContentState.NO_BARBER
+        );
+
+        updateBarberInfo();
+
+        updateSummary();
+
+        updateControls();
+    }
+
+    private void showLoadError(
+            @Nullable String message
+    ) {
+        loading = false;
+        loadingBarbers = false;
+        assignmentReady = false;
+
+        selectedBarber = null;
+
+        serviceAdapter.setInteractionEnabled(false);
+
+        text(R.id.txtAdminAssignmentResultCount)
+                .setText("Không thể tải dữ liệu");
+
+        text(R.id.txtAdminAssignmentErrorMessage)
+                .setText(
+                        displayText(
+                                message,
+                                "Không thể tải dữ liệu phân công. "
+                                        + "Vui lòng thử lại."
+                        )
+                );
+
+        showContentState(ContentState.ERROR);
+
+        updateBarberInfo();
+
+        updateSummary();
+
+        updateControls();
+    }
+
+    private void showInlineError(
+            @NonNull String message
+    ) {
+        text(R.id.txtAdminAssignmentError)
+                .setText(message);
+
+        visible(
+                R.id.txtAdminAssignmentError,
+                true
+        );
+    }
+
+    private void hideInlineError() {
+
+        text(R.id.txtAdminAssignmentError)
+                .setText("");
+
+        visible(
+                R.id.txtAdminAssignmentError,
+                false
         );
     }
 
     private boolean hasUnsavedChanges() {
-        return isAssignmentReady
-                && !normalizeSet(serviceAdapter.getSelectedServiceIds()).equals(savedServiceIds);
-    }
 
-    @NonNull
-    private Set<String> normalizeSet(@NonNull List<String> ids) {
-        Set<String> result = new HashSet<>();
-        for (String id : ids) {
-            String value = normalizeId(id);
-            if (value != null) {
-                result.add(value.toLowerCase(Locale.ROOT));
-            }
-        }
-        return result;
-    }
+        if (assignmentReady) {
 
-    private void updateSaveAvailability() {
-        btnAdminAssignmentSave.setEnabled(
-                isDataReady
-                        && isAssignmentReady
-                        && selectedBarber != null
-                        && !isSaving
-                        && hasUnsavedChanges()
-        );
-    }
-
-    private void confirmSave() {
-        if (!ensureAdminSession() || !isAssignmentReady || isSaving
-                || selectedBarber == null || !hasUnsavedChanges()) {
-            return;
+            return serviceAdapter.hasSelectionChanges()
+                    || concurrentConflict
+                    || saveResultUnconfirmed;
         }
 
-        int selectedCount = serviceAdapter.getSelectedCount();
-        String barberName = displayName(selectedBarber.getName(), selectedBarberId);
-        String message = "Lưu " + selectedCount + " dịch vụ đã chọn cho Barber \""
-                + barberName + "\"?";
+        if (restoredDraftIds != null
+                && restoredSavedIds != null) {
 
-        if (unavailableAssignmentCount > 0) {
-            message += "\n\nLưu ý: " + unavailableAssignmentCount
-                    + " mã phân công cũ không còn trong danh sách quản trị "
-                    + "sẽ bị loại bỏ khi lưu.";
+            return !sameIds(
+                    restoredDraftIds,
+                    restoredSavedIds
+            ) || saveResultUnconfirmed;
         }
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Xác nhận phân công")
-                .setMessage(message)
-                .setNegativeButton("Hủy", (dialog, which) -> dialog.dismiss())
-                .setPositiveButton("Lưu", (dialog, which) -> saveAssignments())
-                .show();
-    }
-
-    private void saveAssignments() {
-        if (!ensureAdminSession() || isSaving || !isAssignmentReady
-                || selectedBarber == null || executor.isShutdown()) {
-            return;
-        }
-
-        String targetBarberId = selectedBarberId;
-        List<String> selectedIds = serviceAdapter.getSelectedServiceIds();
-        isSaving = true;
-        setSavingState(true);
-        hideInlineError();
-
-        executor.execute(() -> {
-            boolean success = false;
-            String errorMessage = "Không thể lưu phân công dịch vụ.";
-            try {
-                success = BarberServiceAssignmentRepository.saveAssignments(
-                        getApplicationContext(),
-                        targetBarberId,
-                        selectedIds
-                );
-            } catch (RuntimeException exception) {
-                Log.e(TAG, "Không thể lưu phân công dịch vụ.", exception);
-                if (exception.getMessage() != null
-                        && !exception.getMessage().trim().isEmpty()) {
-                    errorMessage = exception.getMessage();
-                }
-            }
-
-            boolean saved = success;
-            String failedMessage = errorMessage;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || isRedirectingToLogin) {
-                    return;
-                }
-                if (!ensureAdminSession()) {
-                    return;
-                }
-
-                isSaving = false;
-                setSavingState(false);
-
-                if (saved) {
-                    savedServiceIds.clear();
-                    savedServiceIds.addAll(normalizeSet(selectedIds));
-                    unavailableAssignmentCount = 0;
-                    updateSaveAvailability();
-                    setResult(Activity.RESULT_OK);
-                    Toast.makeText(
-                            this,
-                            "Đã lưu phân công dịch vụ trên thiết bị.",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                } else {
-                    showInlineError(failedMessage);
-                    updateSaveAvailability();
-                    Toast.makeText(this, failedMessage, Toast.LENGTH_LONG).show();
-                }
-            });
-        });
-    }
-
-    private void setSavingState(boolean saving) {
-        progressAdminAssignmentSaving.setVisibility(saving ? View.VISIBLE : View.GONE);
-        actAdminAssignmentBranch.setEnabled(!saving);
-        actAdminAssignmentBarber.setEnabled(!saving);
-        edtAdminAssignmentSearch.setEnabled(!saving);
-        chipGroupAdminAssignmentServiceStatus.setEnabled(!saving);
-        findViewById(R.id.chipAdminAssignmentAll).setEnabled(!saving);
-        findViewById(R.id.chipAdminAssignmentActive).setEnabled(!saving);
-        findViewById(R.id.chipAdminAssignmentInactive).setEnabled(!saving);
-        btnAdminAssignmentCancel.setEnabled(!saving);
-        serviceAdapter.setInteractionEnabled(!saving && isAssignmentReady);
-        updateSaveAvailability();
-    }
-
-    private void clearCurrentAssignments() {
-        isAssignmentReady = false;
-        unavailableAssignmentCount = 0;
-        savedServiceIds.clear();
-        serviceAdapter.clearSelection();
-        serviceAdapter.clearServices();
-        serviceAdapter.setInteractionEnabled(false);
-        updateSelectedCount();
-        updateSaveAvailability();
-        hideInlineError();
-    }
-
-    private void showNoBarberState() {
-        txtAdminAssignmentResultCount.setText("Chưa chọn Barber");
-        if (allBarbers.isEmpty()) {
-            txtAdminAssignmentNoBarberMessage.setText(
-                    "Chưa có Barber trong dữ liệu quản trị. Hãy thêm Barber trước khi phân công."
-            );
-        } else {
-            txtAdminAssignmentNoBarberMessage.setText(
-                    "Vui lòng chọn một Barber để xem và cập nhật danh sách dịch vụ được phân công."
-            );
-        }
-        showContentState(ContentState.NO_BARBER);
-    }
-
-    private void showContentState(@NonNull ContentState state) {
-        layoutAdminAssignmentNoBarber.setVisibility(
-                state == ContentState.NO_BARBER ? View.VISIBLE : View.GONE
-        );
-        layoutAdminAssignmentLoading.setVisibility(
-                state == ContentState.LOADING ? View.VISIBLE : View.GONE
-        );
-        recyclerAdminAssignmentServices.setVisibility(
-                state == ContentState.LIST ? View.VISIBLE : View.GONE
-        );
-        layoutAdminAssignmentEmpty.setVisibility(
-                state == ContentState.EMPTY ? View.VISIBLE : View.GONE
-        );
-        layoutAdminAssignmentError.setVisibility(
-                state == ContentState.ERROR ? View.VISIBLE : View.GONE
-        );
-        progressAdminAssignmentHeader.setVisibility(
-                state == ContentState.LOADING ? View.VISIBLE : View.GONE
-        );
-        layoutAdminAssignmentActions.setVisibility(View.VISIBLE);
-    }
-
-    private void showInlineError(@NonNull String message) {
-        txtAdminAssignmentError.setText(message);
-        txtAdminAssignmentError.setVisibility(View.VISIBLE);
-    }
-
-    private void hideInlineError() {
-        txtAdminAssignmentError.setText("");
-        txtAdminAssignmentError.setVisibility(View.GONE);
+        return saveResultUnconfirmed;
     }
 
     private void confirmDiscardChanges(
-            @NonNull Runnable onConfirm,
-            @NonNull Runnable onCancel
+            @NonNull String title,
+            @NonNull Runnable action
     ) {
-        if (isSaving) {
-            onCancel.run();
-            Toast.makeText(this, "Đang lưu phân công dịch vụ.", Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (!hasUnsavedChanges()) {
-            onConfirm.run();
+
+            action.run();
+
             return;
         }
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Bỏ thay đổi chưa lưu?")
+                .setTitle(title)
                 .setMessage(
-                        "Danh sách dịch vụ đã chọn chưa được lưu. "
-                                + "Bạn có muốn bỏ những thay đổi này không?"
+                        "Bạn có thay đổi phân công "
+                                + "chưa lưu hoặc chưa được xác nhận. "
+                                + "Bạn có muốn bỏ các lựa chọn "
+                                + "hiện tại không?"
                 )
-                .setNegativeButton("Tiếp tục chỉnh sửa", (dialog, which) -> onCancel.run())
-                .setPositiveButton("Bỏ thay đổi", (dialog, which) -> onConfirm.run())
-                .setOnCancelListener(dialog -> onCancel.run())
+                .setNegativeButton(
+                        "Tiếp tục chỉnh sửa",
+                        null
+                )
+                .setPositiveButton(
+                        "Bỏ thay đổi",
+                        (dialog, which) -> {
+
+                            if (!saving
+                                    && !isFinishing()
+                                    && ensureAdminSession()) {
+
+                                action.run();
+                            }
+                        }
+                )
                 .show();
     }
 
-    private void requestExit() {
-        confirmDiscardChanges(this::finish, () -> {
-        });
+    private void attemptToLeave() {
+
+        if (saving) {
+
+            Toast.makeText(
+                    this,
+                    "Đang xử lý yêu cầu phân công.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        confirmDiscardChanges(
+                "Rời khỏi màn hình?",
+                this::finish
+        );
+    }
+
+    private void restoreState(
+            @Nullable Bundle savedInstanceState
+    ) {
+        Intent intent = getIntent();
+
+        selectedBarberId =
+                intent == null
+                        ? ""
+                        : normalizeId(
+                        intent.getStringExtra(
+                                EXTRA_BARBER_ID
+                        )
+                );
+
+        statusGroup.check(
+                R.id.chipAdminAssignmentAll
+        );
+
+        selectionGroup.check(
+                R.id.chipAdminAssignmentSelectionAll
+        );
+
+        if (savedInstanceState == null
+                || !Objects.equals(
+                screenSession.getGeneration(),
+                savedInstanceState.getString(
+                        STATE_SESSION
+                )
+        )) {
+            return;
+        }
+
+        selectedBranchId = normalizeId(
+                savedInstanceState.getString(
+                        STATE_BRANCH_ID
+                )
+        );
+
+        selectedBarberId = normalizeId(
+                savedInstanceState.getString(
+                        STATE_BARBER_ID
+                )
+        );
+
+        restoredSavedIds =
+                savedInstanceState.getStringArrayList(
+                        STATE_SAVED_IDS
+                );
+
+        restoredDraftIds =
+                savedInstanceState.getStringArrayList(
+                        STATE_DRAFT_IDS
+                );
+
+        saveResultUnconfirmed =
+                savedInstanceState.getBoolean(
+                        STATE_UNCONFIRMED,
+                        false
+                );
+
+        searchInput.setText(
+                savedInstanceState.getString(
+                        STATE_SEARCH,
+                        ""
+                )
+        );
+
+        int statusId =
+                savedInstanceState.getInt(
+                        STATE_STATUS,
+                        R.id.chipAdminAssignmentAll
+                );
+
+        if (statusId
+                != R.id.chipAdminAssignmentActive
+                && statusId
+                != R.id.chipAdminAssignmentInactive) {
+
+            statusId =
+                    R.id.chipAdminAssignmentAll;
+        }
+
+        statusGroup.check(statusId);
+
+        int selectionId =
+                savedInstanceState.getInt(
+                        STATE_SELECTION,
+                        R.id.chipAdminAssignmentSelectionAll
+                );
+
+        if (selectionId
+                != R.id.chipAdminAssignmentSelected
+                && selectionId
+                != R.id.chipAdminAssignmentUnselected) {
+
+            selectionId =
+                    R.id.chipAdminAssignmentSelectionAll;
+        }
+
+        selectionGroup.check(selectionId);
     }
 
     @Nullable
-    private static String normalizeId(@Nullable String id) {
-        return id == null || id.trim().isEmpty() ? null : id.trim();
+    private Set<String> checkedIdSet(
+            @Nullable Collection<String> values
+    ) {
+        if (values == null) {
+            return null;
+        }
+
+        Set<String> ids =
+                new LinkedHashSet<>();
+
+        for (String value : values) {
+
+            String id = normalizeId(value);
+
+            if (id.isEmpty()
+                    || !ids.add(id)) {
+
+                return null;
+            }
+        }
+
+        return ids;
     }
 
-    @NonNull
-    private static String displayName(@Nullable String value, @Nullable String fallback) {
-        if (value == null || value.trim().isEmpty()) {
-            return fallback == null ? "" : fallback;
-        }
-        return value.trim();
+    private boolean sameIds(
+            @NonNull Collection<String> first,
+            @NonNull Collection<String> second
+    ) {
+        Set<String> firstIds =
+                checkedIdSet(first);
+
+        Set<String> secondIds =
+                checkedIdSet(second);
+
+        return firstIds != null
+                && secondIds != null
+                && firstIds.equals(secondIds);
+    }
+
+    private boolean canHandleResult(
+            int version
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !redirectingToLogin
+                && version == requestVersion
+                && ensureAdminSession();
     }
 
     private boolean hasValidAdminSession() {
-        if (sessionManager == null || !sessionManager.isAdmin()) {
-            return false;
-        }
-        return normalizeId(sessionManager.getUserId()) != null;
+
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        )
+                && !safeText(
+                sessionManager.getUserId()
+        ).isEmpty();
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
+
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
-        if (isRedirectingToLogin) {
+
+        if (redirectingToLogin) {
             return;
         }
-        isRedirectingToLogin = true;
-        Intent intent = new Intent(this, LoginActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+
+        redirectingToLogin = true;
+
+        ++requestVersion;
+
+        if (serviceAdapter != null) {
+
+            serviceAdapter.setInteractionEnabled(false);
+
+            serviceAdapter.clearAssignmentState();
+
+            serviceAdapter.clearServices();
+        }
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
+
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
         startActivity(intent);
+
         finish();
     }
 
+    @NonNull
+    private String normalizeId(
+            @Nullable String value
+    ) {
+        String normalized =
+                safeText(value);
+
+        return UUID_PATTERN.matcher(normalized).matches()
+                ? normalized.toLowerCase(Locale.ROOT)
+                : "";
+    }
+
+    @NonNull
+    private String shortId(
+            @NonNull String id
+    ) {
+        return id.length() > 8
+                ? id.substring(0, 8)
+                : id;
+    }
+
+    @NonNull
+    private String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
+    }
+
+    @NonNull
+    private String displayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        String normalized = safeText(value);
+
+        return normalized.isEmpty()
+                ? fallback
+                : normalized;
+    }
+
+    private View view(int resourceId) {
+
+        return findViewById(resourceId);
+    }
+
+    private TextView text(int resourceId) {
+
+        return findViewById(resourceId);
+    }
+
+    private void visible(
+            int resourceId,
+            boolean visible
+    ) {
+        view(resourceId).setVisibility(
+                visible
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private int color(int resourceId) {
+
+        return ContextCompat.getColor(
+                this,
+                resourceId
+        );
+    }
+
     @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        outState.putString(STATE_BRANCH_ID, selectedBranchId);
-        outState.putString(STATE_BARBER_ID, selectedBarberId);
-        if (isAssignmentReady) {
+    protected void onSaveInstanceState(
+            @NonNull Bundle outState
+    ) {
+        super.onSaveInstanceState(outState);
+
+        if (serviceAdapter == null
+                || !hasValidAdminSession()) {
+            return;
+        }
+
+        outState.putString(
+                STATE_SESSION,
+                screenSession.getGeneration()
+        );
+
+        outState.putString(
+                STATE_BRANCH_ID,
+                selectedBranchId
+        );
+
+        outState.putString(
+                STATE_BARBER_ID,
+                selectedBarberId
+        );
+
+        if (assignmentReady) {
+
+            outState.putStringArrayList(
+                    STATE_SAVED_IDS,
+                    new ArrayList<>(
+                            serviceAdapter.getSavedServiceIds()
+                    )
+            );
+
             outState.putStringArrayList(
                     STATE_DRAFT_IDS,
-                    new ArrayList<>(serviceAdapter.getSelectedServiceIds())
+                    new ArrayList<>(
+                            serviceAdapter.getSelectedServiceIds()
+                    )
             );
-        } else if (restoredDraftIds != null) {
-            outState.putStringArrayList(STATE_DRAFT_IDS, restoredDraftIds);
+
+        } else {
+
+            outState.putStringArrayList(
+                    STATE_SAVED_IDS,
+                    restoredSavedIds
+            );
+
+            outState.putStringArrayList(
+                    STATE_DRAFT_IDS,
+                    restoredDraftIds
+            );
         }
-        super.onSaveInstanceState(outState);
+
+        outState.putString(
+                STATE_SEARCH,
+                safeText(
+                        searchInput.getText() == null
+                                ? null
+                                : searchInput.getText().toString()
+                )
+        );
+
+        outState.putInt(
+                STATE_STATUS,
+                statusGroup.getCheckedChipId()
+        );
+
+        outState.putInt(
+                STATE_SELECTION,
+                selectionGroup.getCheckedChipId()
+        );
+
+        outState.putBoolean(
+                STATE_UNCONFIRMED,
+                saveResultUnconfirmed
+        );
     }
 
     @Override
     protected void onDestroy() {
-        executor.shutdownNow();
+
+        ++requestVersion;
+
+        if (recyclerServices != null) {
+
+            recyclerServices.setAdapter(null);
+        }
+
         super.onDestroy();
     }
 }

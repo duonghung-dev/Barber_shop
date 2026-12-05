@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/adminBranchListRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -31,14 +30,14 @@
         android:paddingStart="16dp"
         android:paddingTop="20dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="12dp">
+        android:paddingBottom="8dp">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Danh sách chi nhánh"
             android:textColor="@color/text_primary"
-            android:textSize="20sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
         <TextView
@@ -47,29 +46,35 @@
             android:layout_marginTop="6dp"
             android:text="Theo dõi và quản lý các cơ sở thuộc salon."
             android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:textSize="13sp"
+            android:lineSpacingExtra="3dp" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilAdminBranchSearch"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:hint="Tìm tên hoặc địa chỉ chi nhánh"
+            android:layout_marginTop="18dp"
+            android:hint="Tìm tên hoặc địa chỉ"
             app:boxBackgroundColor="@color/surface"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusTopStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusBottomEnd="14dp"
             app:boxStrokeColor="@color/primary"
-            app:endIconMode="clear_text">
+            app:startIconDrawable="@drawable/ic_guest_branch_search"
+            app:startIconTint="@color/primary"
+            app:endIconMode="clear_text"
+            app:endIconTint="@color/text_secondary">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/edtAdminBranchSearch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="54dp"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
+                android:maxLength="100"
                 android:maxLines="1"
                 android:singleLine="true"
                 android:textColor="@color/text_primary"
@@ -101,9 +106,13 @@
                     android:checkable="true"
                     android:checked="true"
                     android:text="Tất cả"
-                    android:textSize="12sp"
-                    app:checkedIconVisible="false"
-                    app:chipMinHeight="40dp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:checkedIconVisible="true"
+                    app:chipMinHeight="40dp"
+                    app:chipCornerRadius="12dp"
+                    app:chipStrokeColor="@color/border_default"
+                    app:chipStrokeWidth="1dp" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipAdminBranchActive"
@@ -112,9 +121,12 @@
                     android:layout_height="wrap_content"
                     android:checkable="true"
                     android:text="Đang hoạt động"
-                    android:textSize="12sp"
-                    app:checkedIconVisible="false"
-                    app:chipMinHeight="40dp" />
+                    android:textSize="13sp"
+                    app:checkedIconVisible="true"
+                    app:chipMinHeight="40dp"
+                    app:chipCornerRadius="12dp"
+                    app:chipStrokeColor="@color/border_default"
+                    app:chipStrokeWidth="1dp" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipAdminBranchInactive"
@@ -123,9 +135,12 @@
                     android:layout_height="wrap_content"
                     android:checkable="true"
                     android:text="Ngừng hoạt động"
-                    android:textSize="12sp"
-                    app:checkedIconVisible="false"
-                    app:chipMinHeight="40dp" />
+                    android:textSize="13sp"
+                    app:checkedIconVisible="true"
+                    app:chipMinHeight="40dp"
+                    app:chipCornerRadius="12dp"
+                    app:chipStrokeColor="@color/border_default"
+                    app:chipStrokeWidth="1dp" />
 
             </com.google.android.material.chip.ChipGroup>
 
@@ -134,7 +149,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -143,9 +158,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Chưa tải danh sách chi nhánh"
+                android:text="Đang tải danh sách chi nhánh..."
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <ProgressBar
                 android:id="@+id/progressAdminBranchHeader"
@@ -173,7 +188,7 @@
             android:paddingStart="16dp"
             android:paddingTop="8dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="20dp"
+            android:paddingBottom="16dp"
             android:scrollbars="vertical"
             android:visibility="gone" />
 
@@ -184,7 +199,7 @@
             android:gravity="center"
             android:orientation="vertical"
             android:padding="24dp"
-            android:visibility="gone">
+            android:visibility="visible">
 
             <ProgressBar
                 android:layout_width="40dp"
@@ -198,7 +213,7 @@
                 android:gravity="center"
                 android:text="Đang tải danh sách chi nhánh..."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
         </LinearLayout>
 
@@ -209,15 +224,23 @@
             android:gravity="center"
             android:orientation="vertical"
             android:padding="28dp"
-            android:visibility="visible">
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_barber_warning"
+                app:tint="@color/primary" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:gravity="center"
-                android:text="Chưa kết nối dữ liệu chi nhánh"
+                android:text="Dữ liệu chưa khả dụng"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -226,7 +249,7 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
-                android:text="Danh sách chi nhánh sẽ được hiển thị sau khi kết nối nguồn dữ liệu quản trị."
+                android:text="Hiện chưa thể hiển thị dữ liệu quản lý chi nhánh."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -241,14 +264,33 @@
             android:padding="28dp"
             android:visibility="gone">
 
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="22dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_guest_nav_branch"
+                    app:tint="@color/primary" />
+
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 android:id="@+id/txtAdminBranchEmptyTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Không tìm thấy chi nhánh"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -273,13 +315,32 @@
             android:padding="28dp"
             android:visibility="gone">
 
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="22dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_barber_warning"
+                    app:tint="@color/error" />
+
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Không thể tải danh sách"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -289,7 +350,7 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
-                android:text="Đã xảy ra lỗi khi tải dữ liệu chi nhánh."
+                android:text="Không thể tải dữ liệu chi nhánh. Vui lòng kiểm tra kết nối và thử lại."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -300,7 +361,9 @@
                 android:layout_marginTop="20dp"
                 android:text="Thử lại"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
                 app:cornerRadius="12dp" />
 
@@ -313,19 +376,28 @@
         android:layout_height="1dp"
         android:background="@color/border_default" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnAdminAddBranch"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="12dp"
-        android:text="Thêm chi nhánh"
-        android:textAllCaps="false"
-        android:textColor="@color/surface"
-        android:textSize="15sp"
-        app:backgroundTint="@color/primary"
-        app:cornerRadius="14dp" />
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAdminAddBranch"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="+ Thêm chi nhánh"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/primary"
+            app:cornerRadius="14dp" />
+
+    </LinearLayout>
 
 </LinearLayout>

@@ -1,31 +1,40 @@
-
 package com.example.barber_shop.ui.admin.profile;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.User;
-import com.example.barber_shop.data.repository.AdminProfileRepository;
+import com.example.barber_shop.data.repository.AdminProfileRemoteRepository;
+import com.example.barber_shop.data.repository.AuthSessionRepository;
 import com.example.barber_shop.ui.admin.settings.AdminSettingsActivity;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
 
 public final class AdminProfileActivity
         extends AppCompatActivity {
@@ -33,51 +42,47 @@ public final class AdminProfileActivity
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
-    private MaterialToolbar toolbarAdminProfile;
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
-    private NestedScrollView scrollAdminProfileContent;
-
-    private TextView txtAdminProfileAvatarInitial;
-    private TextView txtAdminProfileName;
-    private TextView txtAdminProfileRole;
-    private TextView txtAdminProfileAccountId;
-
-    private TextView txtAdminProfileFullName;
-    private TextView txtAdminProfileEmail;
-    private TextView txtAdminProfilePhone;
-    private TextView txtAdminProfileAccountRole;
-
-    private View cardAdminProfileEdit;
-    private View cardAdminProfileChangePassword;
-    private View cardAdminProfileSettings;
-
-    private View btnAdminProfileLogout;
-    private View btnAdminProfileRetry;
-
-    private View layoutAdminProfileLoading;
-    private View layoutAdminProfileError;
-
-    private TextView txtAdminProfileErrorTitle;
-    private TextView txtAdminProfileErrorMessage;
+    private static final String NOT_UPDATED =
+            "Chưa cập nhật";
 
     private SessionManager sessionManager;
 
-    private final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
+    private SessionManager.SessionSnapshot screenSession;
 
-    private int loadGeneration = 0;
+    @Nullable
+    private User currentAdmin;
+
+    @Nullable
+    private AlertDialog logoutDialog;
+
+    private MenuItem logoutMenuItem;
+
+    private int requestVersion = 0;
+
+    private boolean initialized = false;
 
     private boolean isLoading = false;
+
+    private boolean isLoggingOut = false;
+
     private boolean isRedirectingToLogin = false;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(
+            @Nullable Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
 
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+        screenSession =
+                sessionManager.getSessionSnapshot();
+
+        if (!ensureAdminSession()) {
             return;
         }
 
@@ -88,54 +93,70 @@ public final class AdminProfileActivity
         );
 
         setupWindowInsets();
-        initViews();
+
         setupToolbar();
+
         setupListeners();
+
+        setupBackHandler();
+
+        initialized = true;
+
+        showLoadingState(
+                "Đang tải thông tin tài khoản..."
+        );
+
+        updateActionButtons();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing()
-                || isRedirectingToLogin) {
+        if (!initialized
+                || !isActivityActive()
+                || isLoggingOut) {
+
             return;
         }
 
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+        if (!ensureAdminSession()) {
             return;
         }
 
-        if (scrollAdminProfileContent != null) {
+        if (!isLoading && logoutDialog == null) {
+
             loadAdminProfile();
         }
     }
 
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminProfileRoot
         );
 
-        final int initialLeft =
+        int initialLeft =
                 root.getPaddingLeft();
 
-        final int initialTop =
+        int initialTop =
                 root.getPaddingTop();
 
-        final int initialRight =
+        int initialRight =
                 root.getPaddingRight();
 
-        final int initialBottom =
+        int initialBottom =
                 root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -151,258 +172,365 @@ public final class AdminProfileActivity
         ViewCompat.requestApplyInsets(root);
     }
 
-    private void initViews() {
-        toolbarAdminProfile = findViewById(
+    private void setupToolbar() {
+
+        MaterialToolbar toolbar = findViewById(
                 R.id.toolbarAdminProfile
         );
 
-        scrollAdminProfileContent = findViewById(
-                R.id.scrollAdminProfileContent
+        toolbar.setNavigationOnClickListener(
+                view -> handleBack()
         );
 
-        txtAdminProfileAvatarInitial = findViewById(
-                R.id.txtAdminProfileAvatarInitial
+        logoutMenuItem =
+                toolbar.getMenu().add(
+                        "Đăng xuất"
+                );
+
+        logoutMenuItem.setShowAsAction(
+                MenuItem.SHOW_AS_ACTION_NEVER
         );
 
-        txtAdminProfileName = findViewById(
-                R.id.txtAdminProfileName
-        );
+        logoutMenuItem.setVisible(false);
 
-        txtAdminProfileRole = findViewById(
-                R.id.txtAdminProfileRole
-        );
+        logoutMenuItem.setOnMenuItemClickListener(
+                item -> {
 
-        txtAdminProfileAccountId = findViewById(
-                R.id.txtAdminProfileAccountId
-        );
+                    showLogoutConfirmation();
 
-        txtAdminProfileFullName = findViewById(
-                R.id.txtAdminProfileFullName
-        );
-
-        txtAdminProfileEmail = findViewById(
-                R.id.txtAdminProfileEmail
-        );
-
-        txtAdminProfilePhone = findViewById(
-                R.id.txtAdminProfilePhone
-        );
-
-        txtAdminProfileAccountRole = findViewById(
-                R.id.txtAdminProfileAccountRole
-        );
-
-        cardAdminProfileEdit = findViewById(
-                R.id.cardAdminProfileEdit
-        );
-
-        cardAdminProfileChangePassword = findViewById(
-                R.id.cardAdminProfileChangePassword
-        );
-
-        cardAdminProfileSettings = findViewById(
-                R.id.cardAdminProfileSettings
-        );
-
-        btnAdminProfileLogout = findViewById(
-                R.id.btnAdminProfileLogout
-        );
-
-        btnAdminProfileRetry = findViewById(
-                R.id.btnAdminProfileRetry
-        );
-
-        layoutAdminProfileLoading = findViewById(
-                R.id.layoutAdminProfileLoading
-        );
-
-        layoutAdminProfileError = findViewById(
-                R.id.layoutAdminProfileError
-        );
-
-        txtAdminProfileErrorTitle = findViewById(
-                R.id.txtAdminProfileErrorTitle
-        );
-
-        txtAdminProfileErrorMessage = findViewById(
-                R.id.txtAdminProfileErrorMessage
-        );
-    }
-
-    private void setupToolbar() {
-        toolbarAdminProfile.setNavigationOnClickListener(
-                view -> getOnBackPressedDispatcher()
-                        .onBackPressed()
+                    return true;
+                }
         );
     }
 
     private void setupListeners() {
-        cardAdminProfileEdit.setOnClickListener(
-                view -> openEditProfile()
-        );
 
-        cardAdminProfileChangePassword.setOnClickListener(
-                view -> openChangePassword()
-        );
+        view(R.id.cardAdminProfileEdit)
+                .setOnClickListener(
+                        v -> openEditProfile()
+                );
 
-        cardAdminProfileSettings.setOnClickListener(
-                view -> openSettings()
-        );
+        view(R.id.cardAdminProfileChangePassword)
+                .setOnClickListener(
+                        v -> openChangePassword()
+                );
 
-        btnAdminProfileLogout.setOnClickListener(
-                view -> showLogoutConfirmation()
-        );
+        view(R.id.cardAdminProfileSettings)
+                .setOnClickListener(
+                        v -> openSettings()
+                );
 
-        btnAdminProfileRetry.setOnClickListener(
-                view -> loadAdminProfile()
-        );
+        view(R.id.btnAdminProfileLogout)
+                .setOnClickListener(
+                        v -> showLogoutConfirmation()
+                );
+
+        view(R.id.btnAdminProfileRetry)
+                .setOnClickListener(
+                        v -> loadAdminProfile()
+                );
+
+        view(R.id.btnAdminProfileRefresh)
+                .setOnClickListener(
+                        v -> loadAdminProfile()
+                );
     }
 
-    private void loadAdminProfile() {
-        if (isLoading || isRedirectingToLogin) {
+    private void setupBackHandler() {
+
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+
+                            @Override
+                            public void handleOnBackPressed() {
+
+                                handleBack();
+                            }
+                        }
+                );
+    }
+
+    private void handleBack() {
+
+        if (isLoggingOut) {
+
+            showToast(
+                    "Đang xử lý yêu cầu đăng xuất."
+            );
+
             return;
         }
 
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+        finish();
+    }
+
+    private void loadAdminProfile() {
+
+        if (!initialized
+                || !isActivityActive()
+                || isLoading
+                || isLoggingOut
+                || logoutDialog != null
+                || !ensureAdminSession()) {
+
             return;
         }
 
         isLoading = true;
 
-        final int currentGeneration =
-                ++loadGeneration;
+        currentAdmin = null;
 
-        final String expectedAdminId =
-                sessionManager.getUserId().trim();
+        final int version =
+                ++requestVersion;
 
-        showLoadingState();
+        showLoadingState(
+                "Đang tải thông tin tài khoản..."
+        );
 
-        executor.execute(() -> {
-            User loadedUser = null;
-            RuntimeException loadError = null;
+        updateActionButtons();
 
-            try {
-                loadedUser =
-                        AdminProfileRepository.getCurrentAdmin(
-                                getApplicationContext()
-                        );
+        AdminProfileRemoteRepository.getMyProfile(
+                getApplicationContext(),
+                new AdminProfileRemoteRepository
+                        .ResultCallback<User>() {
 
-            } catch (RuntimeException exception) {
-                loadError = exception;
-            }
+                    @Override
+                    public void onSuccess(
+                            @NonNull User admin
+                    ) {
+                        runOnUiThread(() -> {
 
-            final User resultUser = loadedUser;
-            final RuntimeException resultError = loadError;
+                            if (!canHandleResult(version)) {
 
-            runOnUiThread(() -> {
-                if (!isActivityActive()
-                        || currentGeneration != loadGeneration) {
-                    return;
-                }
+                                return;
+                            }
 
-                isLoading = false;
+                            isLoading = false;
 
-                if (!hasValidAdminSession()
-                        || !expectedAdminId.equals(
-                        sessionManager.getUserId().trim()
-                )) {
+                            if (!isValidCurrentAdmin(admin)) {
 
-                    redirectToLogin();
-                    return;
-                }
+                                showErrorState(
+                                        "Thông tin hồ sơ ADMIN "
+                                                + "không hợp lệ."
+                                );
 
-                if (resultError instanceof SecurityException) {
-                    redirectToLogin();
-                    return;
-                }
+                                return;
+                            }
 
-                if (resultError != null) {
-                    String errorMessage =
-                            resultError.getMessage();
+                            currentAdmin = admin;
 
-                    if (errorMessage == null
-                            || errorMessage.trim().isEmpty()) {
+                            bindAdminProfile(admin);
 
-                        errorMessage =
-                                "Không thể tải thông tin hồ sơ Admin.";
+                            showContentState();
+                        });
                     }
 
-                    showErrorState(errorMessage);
-                    return;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        runOnUiThread(() -> {
+
+                            if (!canHandleResult(version)) {
+
+                                return;
+                            }
+
+                            isLoading = false;
+
+                            currentAdmin = null;
+
+                            showErrorState(message);
+                        });
+                    }
                 }
-
-                if (resultUser == null
-                        || !resultUser.isAdmin()
-                        || !expectedAdminId.equals(
-                        resultUser.getUserId()
-                )) {
-
-                    showErrorState(
-                            "Thông tin hồ sơ Admin không hợp lệ."
-                    );
-
-                    return;
-                }
-
-                bindAdminProfile(resultUser);
-                showContentState();
-            });
-        });
+        );
     }
 
     private void bindAdminProfile(
-            User admin
+            @NonNull User admin
     ) {
         String fullName =
-                admin.getFullName();
+                displayValue(
+                        admin.getFullName(),
+                        NOT_UPDATED
+                );
 
-        String email =
-                admin.getEmail();
+        text(R.id.txtAdminProfileAvatarInitial)
+                .setText(
+                        getAvatarInitial(fullName)
+                );
 
-        String phone =
-                admin.getPhoneNumber();
+        text(R.id.txtAdminProfileName)
+                .setText(fullName);
 
-        txtAdminProfileAvatarInitial.setText(
-                getAvatarInitial(fullName)
+        text(R.id.txtAdminProfileRole)
+                .setText(
+                        getRoleDisplayName(
+                                admin.getRole()
+                        )
+                );
+
+        text(R.id.txtAdminProfileAccountId)
+                .setText(
+                        "ID: " + admin.getUserId()
+                );
+
+        text(R.id.txtAdminProfileFullName)
+                .setText(fullName);
+
+        text(R.id.txtAdminProfileEmail)
+                .setText(
+                        displayValue(
+                                admin.getEmail(),
+                                NOT_UPDATED
+                        )
+                );
+
+        text(R.id.txtAdminProfilePhone)
+                .setText(
+                        displayValue(
+                                admin.getPhoneNumber(),
+                                NOT_UPDATED
+                        )
+                );
+
+        text(R.id.txtAdminProfileBirthDate)
+                .setText(
+                        formatBirthDate(
+                                admin.getBirthDate()
+                        )
+                );
+
+        text(R.id.txtAdminProfileAddress)
+                .setText(
+                        displayValue(
+                                admin.getAddress(),
+                                NOT_UPDATED
+                        )
+                );
+
+        text(R.id.txtAdminProfileAccountRole)
+                .setText(
+                        getRoleDisplayName(
+                                admin.getRole()
+                        )
+                );
+
+        text(R.id.txtAdminProfileCreatedAt)
+                .setText(
+                        formatDateTime(
+                                admin.getCreatedAt()
+                        )
+                );
+
+        text(R.id.txtAdminProfileUpdatedAt)
+                .setText(
+                        formatDateTime(
+                                admin.getUpdatedAt()
+                        )
+                );
+
+        bindAccountStatus(admin);
+
+        visible(
+                R.id.layoutAdminProfileAdditionalInformation,
+                true
         );
 
-        txtAdminProfileName.setText(
-                fullName
+        visible(
+                R.id.layoutAdminProfileAccountInformation,
+                true
         );
 
-        txtAdminProfileRole.setText(
-                "Quản trị viên"
-        );
-
-        txtAdminProfileAccountId.setText(
-                "ID: " + admin.getUserId()
-        );
-
-        txtAdminProfileFullName.setText(
-                fullName
-        );
-
-        txtAdminProfileEmail.setText(
-                email
-        );
-
-        txtAdminProfilePhone.setText(
-                admin.hasPhoneNumber()
-                        ? phone
-                        : "Chưa cập nhật"
-        );
-
-        txtAdminProfileAccountRole.setText(
-                "Quản trị viên"
+        visible(
+                R.id.btnAdminProfileRefresh,
+                true
         );
     }
 
+    private void bindAccountStatus(
+            @NonNull User admin
+    ) {
+        TextView txtStatus = findViewById(
+                R.id.txtAdminProfileStatus
+        );
+
+        MaterialCardView cardStatus =
+                findViewById(
+                        R.id.cardAdminProfileStatus
+                );
+
+        String status =
+                admin.getStatus();
+
+        int statusColor;
+
+        if (User.STATUS_ACTIVE.equals(status)) {
+
+            txtStatus.setText(
+                    "Đang hoạt động"
+            );
+
+            statusColor =
+                    ContextCompat.getColor(
+                            this,
+                            R.color.success
+                    );
+
+        } else if (
+                User.STATUS_INACTIVE.equals(status)
+        ) {
+
+            txtStatus.setText(
+                    "Ngừng hoạt động"
+            );
+
+            statusColor =
+                    ContextCompat.getColor(
+                            this,
+                            R.color.error
+                    );
+
+        } else {
+
+            txtStatus.setText(
+                    "Chưa xác định"
+            );
+
+            statusColor =
+                    ContextCompat.getColor(
+                            this,
+                            R.color.text_secondary
+                    );
+        }
+
+        txtStatus.setTextColor(statusColor);
+
+        int surfaceColor =
+                ContextCompat.getColor(
+                        this,
+                        R.color.surface
+                );
+
+        cardStatus.setCardBackgroundColor(
+                ColorUtils.blendARGB(
+                        surfaceColor,
+                        statusColor,
+                        0.12f
+                )
+        );
+    }
+
+    @NonNull
     private String getAvatarInitial(
-            String fullName
+            @Nullable String fullName
     ) {
         if (fullName == null
                 || fullName.trim().isEmpty()) {
+
             return "A";
         }
 
@@ -413,6 +541,7 @@ public final class AdminProfileActivity
                 nameParts[nameParts.length - 1];
 
         if (lastPart.isEmpty()) {
+
             return "A";
         }
 
@@ -424,65 +553,244 @@ public final class AdminProfileActivity
         ).toUpperCase(VIETNAM_LOCALE);
     }
 
-    private void showLoadingState() {
-        scrollAdminProfileContent.setVisibility(
-                View.GONE
+    @NonNull
+    private static String getRoleDisplayName(
+            @Nullable String role
+    ) {
+        if (User.ROLE_ADMIN.equals(role)) {
+
+            return "Quản trị viên";
+        }
+
+        if (User.ROLE_BARBER.equals(role)) {
+
+            return "Thợ cắt tóc";
+        }
+
+        if (User.ROLE_CUSTOMER.equals(role)) {
+
+            return "Khách hàng";
+        }
+
+        return "Chưa xác định";
+    }
+
+    @NonNull
+    private static String formatBirthDate(
+            @Nullable String birthDate
+    ) {
+        if (birthDate == null
+                || birthDate.trim().isEmpty()) {
+
+            return NOT_UPDATED;
+        }
+
+        String normalized =
+                birthDate.trim();
+
+        if (!AdminProfileRemoteRepository
+                .isValidBirthDate(normalized)) {
+
+            return "Ngày sinh không hợp lệ";
+        }
+
+        return normalized.substring(8, 10)
+                + "/"
+                + normalized.substring(5, 7)
+                + "/"
+                + normalized.substring(0, 4);
+    }
+
+    @NonNull
+    private static String formatDateTime(
+            @Nullable String value
+    ) {
+        if (value == null
+                || value.trim().isEmpty()) {
+
+            return NOT_UPDATED;
+        }
+
+        String normalized =
+                value.trim();
+
+        String[] supportedPatterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+        };
+
+        Date parsedDate = null;
+
+        for (String pattern : supportedPatterns) {
+
+            SimpleDateFormat inputFormatter =
+                    new SimpleDateFormat(
+                            pattern,
+                            Locale.US
+                    );
+
+            inputFormatter.setLenient(false);
+
+            inputFormatter.setTimeZone(
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            ParsePosition position =
+                    new ParsePosition(0);
+
+            Date result =
+                    inputFormatter.parse(
+                            normalized,
+                            position
+                    );
+
+            if (result != null
+                    && position.getIndex()
+                    == normalized.length()) {
+
+                parsedDate = result;
+
+                break;
+            }
+        }
+
+        if (parsedDate == null) {
+
+            return "Thời gian không hợp lệ";
+        }
+
+        SimpleDateFormat outputFormatter =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm",
+                        VIETNAM_LOCALE
+                );
+
+        outputFormatter.setTimeZone(
+                VIETNAM_TIME_ZONE
         );
 
-        layoutAdminProfileError.setVisibility(
-                View.GONE
+        return outputFormatter.format(
+                parsedDate
+        );
+    }
+
+    @NonNull
+    private static String displayValue(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        if (value == null
+                || value.trim().isEmpty()) {
+
+            return fallback;
+        }
+
+        return value.trim();
+    }
+
+    private void showLoadingState(
+            @NonNull String message
+    ) {
+        visible(
+                R.id.scrollAdminProfileContent,
+                false
         );
 
-        layoutAdminProfileLoading.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.layoutAdminProfileError,
+                false
         );
+
+        text(R.id.txtAdminProfileLoadingMessage)
+                .setText(message);
+
+        visible(
+                R.id.layoutAdminProfileLoading,
+                true
+        );
+
+        if (logoutMenuItem != null) {
+
+            logoutMenuItem.setVisible(false);
+        }
     }
 
     private void showContentState() {
-        layoutAdminProfileLoading.setVisibility(
-                View.GONE
+
+        visible(
+                R.id.layoutAdminProfileLoading,
+                false
         );
 
-        layoutAdminProfileError.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminProfileError,
+                false
         );
 
-        scrollAdminProfileContent.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.scrollAdminProfileContent,
+                true
         );
+
+        if (logoutMenuItem != null) {
+
+            logoutMenuItem.setVisible(false);
+        }
+
+        updateActionButtons();
     }
 
     private void showErrorState(
-            String message
+            @Nullable String message
     ) {
-        layoutAdminProfileLoading.setVisibility(
-                View.GONE
+        currentAdmin = null;
+
+        visible(
+                R.id.layoutAdminProfileLoading,
+                false
         );
 
-        scrollAdminProfileContent.setVisibility(
-                View.GONE
+        visible(
+                R.id.scrollAdminProfileContent,
+                false
         );
 
-        txtAdminProfileErrorTitle.setText(
-                "Không thể tải hồ sơ"
+        text(R.id.txtAdminProfileErrorTitle)
+                .setText(
+                        "Không thể tải hồ sơ"
+                );
+
+        text(R.id.txtAdminProfileErrorMessage)
+                .setText(
+                        displayValue(
+                                message,
+                                "Không thể tải thông tin "
+                                        + "hồ sơ từ hệ thống."
+                        )
+                );
+
+        visible(
+                R.id.layoutAdminProfileError,
+                true
         );
 
-        txtAdminProfileErrorMessage.setText(
-                message
-        );
+        if (logoutMenuItem != null) {
 
-        layoutAdminProfileError.setVisibility(
-                View.VISIBLE
-        );
+            logoutMenuItem.setVisible(true);
+        }
+
+        updateActionButtons();
     }
 
     private void openEditProfile() {
-        if (!ensureAdminSession()) {
+
+        if (!canOpenAccountScreen()) {
+
             return;
         }
 
         Intent intent = new Intent(
-                AdminProfileActivity.this,
+                this,
                 AdminEditProfileActivity.class
         );
 
@@ -490,12 +798,14 @@ public final class AdminProfileActivity
     }
 
     private void openChangePassword() {
-        if (!ensureAdminSession()) {
+
+        if (!canOpenAccountScreen()) {
+
             return;
         }
 
         Intent intent = new Intent(
-                AdminProfileActivity.this,
+                this,
                 AdminChangePasswordActivity.class
         );
 
@@ -503,106 +813,374 @@ public final class AdminProfileActivity
     }
 
     private void openSettings() {
-        if (!ensureAdminSession()) {
+
+        if (!canOpenAccountScreen()) {
+
             return;
         }
 
         Intent intent = new Intent(
-                AdminProfileActivity.this,
+                this,
                 AdminSettingsActivity.class
         );
 
         startActivity(intent);
     }
 
-    private void showPendingScreen(
-            String screenName
-    ) {
-        Toast.makeText(
-                this,
-                screenName
-                        + " sẽ được triển khai ở giai đoạn tiếp theo.",
-                Toast.LENGTH_SHORT
-        ).show();
-    }
-
     private void showLogoutConfirmation() {
-        if (!ensureAdminSession()) {
+
+        if (!initialized
+                || !isActivityActive()
+                || isLoading
+                || isLoggingOut
+                || logoutDialog != null
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Đăng xuất")
-                .setMessage(
-                        "Bạn có chắc chắn muốn đăng xuất "
-                                + "khỏi tài khoản quản trị viên?"
-                )
-                .setNegativeButton(
-                        "Hủy",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .setPositiveButton(
-                        "Đăng xuất",
-                        (dialog, which) -> performLogout()
-                )
-                .show();
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Đăng xuất")
+                        .setMessage(
+                                "Bạn có chắc chắn muốn "
+                                        + "đăng xuất khỏi "
+                                        + "tài khoản quản trị viên?"
+                        )
+                        .setNegativeButton(
+                                "Hủy",
+                                null
+                        )
+                        .setPositiveButton(
+                                "Đăng xuất",
+                                (dialogInterface, which) -> {
+
+                                    logoutDialog = null;
+
+                                    dialogInterface.dismiss();
+
+                                    performLogout();
+                                }
+                        )
+                        .create();
+
+        logoutDialog = dialog;
+
+        dialog.setOnDismissListener(
+                dismissed -> {
+
+                    if (logoutDialog == dialog) {
+
+                        logoutDialog = null;
+                    }
+
+                    if (initialized
+                            && isActivityActive()) {
+
+                        updateActionButtons();
+                    }
+                }
+        );
+
+        dialog.show();
+
+        updateActionButtons();
     }
 
     private void performLogout() {
-        if (isRedirectingToLogin) {
+
+        if (!isActivityActive()
+                || isLoggingOut
+                || isLoading
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        isRedirectingToLogin = true;
-        loadGeneration++;
+        isLoggingOut = true;
 
-        btnAdminProfileLogout.setEnabled(false);
+        ++requestVersion;
 
-        executor.execute(() -> {
-            sessionManager.logout();
+        currentAdmin = null;
 
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
+        showLoadingState(
+                "Đang đăng xuất khỏi tài khoản..."
+        );
 
-                redirectToLogin();
-            });
-        });
+        updateActionButtons();
+
+        AuthSessionRepository.logout(
+                getApplicationContext(),
+                result -> runOnUiThread(
+                        () -> handleLogoutResult(result)
+                )
+        );
+    }
+
+    private void handleLogoutResult(
+            @NonNull AuthSessionRepository.LogoutResult result
+    ) {
+        if (!isActivityActive()) {
+
+            return;
+        }
+
+        isLoggingOut = false;
+
+        String message =
+                displayValue(
+                        result.getMessage(),
+                        "Chưa xác định được "
+                                + "kết quả đăng xuất."
+                );
+
+        if (result.isSignedOut()) {
+
+            currentAdmin = null;
+
+            if (sessionManager.isLoggedIn()) {
+
+                finish();
+
+                return;
+            }
+
+            Toast.makeText(
+                    getApplicationContext(),
+                    message,
+                    Toast.LENGTH_LONG
+            ).show();
+
+            redirectToLogin();
+
+            return;
+        }
+
+        showToast(message);
+
+        if (!ensureAdminSession()) {
+
+            return;
+        }
+
+        loadAdminProfile();
+    }
+
+    private void updateActionButtons() {
+
+        if (!initialized) {
+
+            return;
+        }
+
+        boolean idle =
+                isActivityActive()
+                        && !isLoading
+                        && !isLoggingOut
+                        && logoutDialog == null;
+
+        boolean validSession =
+                hasValidAdminSession();
+
+        boolean profileAvailable =
+                idle
+                        && validSession
+                        && isValidCurrentAdmin(
+                        currentAdmin
+                );
+
+        setCardEnabled(
+                R.id.cardAdminProfileEdit,
+                profileAvailable
+        );
+
+        setCardEnabled(
+                R.id.cardAdminProfileChangePassword,
+                profileAvailable
+        );
+
+        setCardEnabled(
+                R.id.cardAdminProfileSettings,
+                profileAvailable
+        );
+
+        view(R.id.btnAdminProfileRefresh)
+                .setEnabled(
+                        idle && validSession
+                );
+
+        view(R.id.btnAdminProfileRetry)
+                .setEnabled(
+                        idle && validSession
+                );
+
+        view(R.id.btnAdminProfileLogout)
+                .setEnabled(
+                        idle && validSession
+                );
+
+        if (logoutMenuItem != null) {
+
+            logoutMenuItem.setEnabled(
+                    idle && validSession
+            );
+        }
+    }
+
+    private void setCardEnabled(
+            int id,
+            boolean enabled
+    ) {
+        View card = view(id);
+
+        card.setEnabled(enabled);
+
+        card.setClickable(enabled);
+
+        card.setFocusable(enabled);
+
+        card.setAlpha(
+                enabled ? 1.0f : 0.6f
+        );
+    }
+
+    private boolean canOpenAccountScreen() {
+
+        return initialized
+                && isActivityActive()
+                && !isLoading
+                && !isLoggingOut
+                && logoutDialog == null
+                && ensureAdminSession()
+                && isValidCurrentAdmin(
+                currentAdmin
+        );
+    }
+
+    private boolean isValidCurrentAdmin(
+            @Nullable User admin
+    ) {
+        return screenSession != null
+                && AdminProfileRemoteRepository
+                .isValidAdminProfile(admin)
+                && screenSession.getUserId().equals(
+                admin.getUserId()
+        );
     }
 
     private boolean hasValidAdminSession() {
+
         if (sessionManager == null
-                || !sessionManager.isAdmin()) {
+                || screenSession == null
+                || !sessionManager.isCurrentSession(
+                screenSession
+        )) {
+
             return false;
         }
 
-        String userId =
-                sessionManager.getUserId();
+        SessionManager.SessionSnapshot currentSession =
+                sessionManager.getSessionSnapshot();
 
-        return userId != null
-                && !userId.trim().isEmpty();
+        return currentSession != null
+                && currentSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                currentSession.getUserRole()
+        )
+                && AdminProfileRemoteRepository
+                .isValidUuid(
+                        currentSession.getUserId()
+                )
+                && sessionManager.isAdmin()
+                && sessionManager.isCurrentSession(
+                screenSession
+        );
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
 
+        if (sessionManager != null) {
+
+            SessionManager.SessionSnapshot currentSession =
+                    sessionManager.getSessionSnapshot();
+
+            if (currentSession != null
+                    && currentSession.isAuthenticated()) {
+
+                currentAdmin = null;
+
+                ++requestVersion;
+
+                finish();
+
+                return false;
+            }
+
+            if (screenSession != null) {
+
+                sessionManager.logoutIfCurrent(
+                        screenSession
+                );
+            }
+        }
+
         redirectToLogin();
+
         return false;
     }
 
+    private boolean canHandleResult(
+            int version
+    ) {
+        return initialized
+                && version == requestVersion
+                && isActivityActive()
+                && !isLoggingOut
+                && ensureAdminSession();
+    }
+
+    private boolean isActivityActive() {
+
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin;
+    }
+
     private void redirectToLogin() {
-        if (isFinishing() || isDestroyed()) {
+
+        if (!isActivityActive()) {
+
+            return;
+        }
+
+        if (sessionManager != null
+                && sessionManager.hasAuthenticatedSession()) {
+
+            finish();
+
             return;
         }
 
         isRedirectingToLogin = true;
-        loadGeneration++;
+
+        ++requestVersion;
+
+        currentAdmin = null;
+
+        if (logoutDialog != null) {
+
+            logoutDialog.dismiss();
+
+            logoutDialog = null;
+        }
 
         Intent intent = new Intent(
-                AdminProfileActivity.this,
+                this,
                 LoginActivity.class
         );
 
@@ -612,20 +1190,61 @@ public final class AdminProfileActivity
         );
 
         startActivity(intent);
+
         finish();
     }
 
-    private boolean isActivityActive() {
-        return !isFinishing()
-                && !isDestroyed()
-                && !isRedirectingToLogin;
+    private View view(
+            int id
+    ) {
+        return findViewById(id);
+    }
+
+    private TextView text(
+            int id
+    ) {
+        return findViewById(id);
+    }
+
+    private void visible(
+            int id,
+            boolean visible
+    ) {
+        view(id).setVisibility(
+                visible
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private void showToast(
+            @NonNull String message
+    ) {
+        if (isActivityActive()) {
+
+            Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     @Override
     protected void onDestroy() {
-        loadGeneration++;
 
-        executor.shutdownNow();
+        ++requestVersion;
+
+        initialized = false;
+
+        currentAdmin = null;
+
+        if (logoutDialog != null) {
+
+            logoutDialog.dismiss();
+
+            logoutDialog = null;
+        }
 
         super.onDestroy();
     }

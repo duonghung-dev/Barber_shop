@@ -14,6 +14,7 @@
         android:background="@color/surface"
         app:navigationIcon="?attr/homeAsUpIndicator"
         app:navigationIconTint="@color/primary"
+        app:navigationContentDescription="Quay lại"
         app:title="Chi tiết chi nhánh"
         app:titleTextColor="@color/text_primary" />
 
@@ -41,7 +42,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingStart="16dp"
-                android:paddingTop="20dp"
+                android:paddingTop="16dp"
                 android:paddingEnd="16dp"
                 android:paddingBottom="24dp">
 
@@ -60,23 +61,24 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_horizontal"
                         android:orientation="vertical"
-                        android:padding="20dp">
+                        android:padding="16dp">
 
                         <com.google.android.material.card.MaterialCardView
-                            android:layout_width="88dp"
-                            android:layout_height="88dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="160dp"
                             app:cardBackgroundColor="@color/primary_light"
-                            app:cardCornerRadius="20dp"
-                            app:cardElevation="0dp">
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
 
                             <ImageView
                                 android:id="@+id/imgAdminBranchDetail"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:contentDescription="Hình ảnh chi nhánh"
-                                android:padding="20dp"
+                                android:padding="48dp"
                                 android:scaleType="fitCenter"
-                                android:src="@drawable/ic_guest_nav_branch" />
+                                app:srcCompat="@drawable/ic_guest_nav_branch" />
 
                         </com.google.android.material.card.MaterialCardView>
 
@@ -84,23 +86,23 @@
                             android:id="@+id/txtAdminBranchDetailName"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
+                            android:layout_marginTop="18dp"
                             android:gravity="center"
-                            android:maxLines="3"
                             android:text="—"
                             android:textColor="@color/text_primary"
-                            android:textSize="21sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/txtAdminBranchDetailCode"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="8dp"
                             android:gravity="center"
                             android:text="Mã chi nhánh: —"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:textIsSelectable="true"
+                            android:textSize="12sp" />
 
                         <com.google.android.material.card.MaterialCardView
                             android:id="@+id/cardAdminBranchDetailStatus"
@@ -108,8 +110,9 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
                             app:cardBackgroundColor="@color/primary_light"
-                            app:cardCornerRadius="50dp"
-                            app:cardElevation="0dp">
+                            app:cardCornerRadius="20dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
 
                             <TextView
                                 android:id="@+id/txtAdminBranchDetailStatus"
@@ -133,7 +136,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
+                    android:layout_marginTop="24dp"
                     android:text="Thông tin chi nhánh"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
@@ -142,7 +145,7 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
@@ -158,9 +161,9 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="ĐỊA CHỈ CHI NHÁNH"
+                            android:text="Địa chỉ"
                             android:textColor="@color/text_secondary"
-                            android:textSize="11sp"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -176,16 +179,41 @@
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="18dp"
-                            android:layout_marginBottom="18dp"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp"
                             android:background="@color/border_default" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="GIỜ HOẠT ĐỘNG"
+                            android:text="Số điện thoại"
                             android:textColor="@color/text_secondary"
-                            android:textSize="11sp"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtAdminBranchDetailPhone"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="—"
+                            android:textColor="@color/text_primary"
+                            android:textIsSelectable="true"
+                            android:textSize="15sp" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp"
+                            android:background="@color/border_default" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Giờ hoạt động"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -194,32 +222,43 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:text="—"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
+                            android:textColor="@color/primary_dark"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="18dp"
-                            android:layout_marginBottom="18dp"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp"
                             android:background="@color/border_default" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="ĐIỂM ĐÁNH GIÁ"
+                            android:text="Mô tả chi nhánh"
                             android:textColor="@color/text_secondary"
-                            android:textSize="11sp"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtAdminBranchDetailDescription"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingExtra="4dp"
+                            android:text="—"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp" />
 
                         <TextView
                             android:id="@+id/txtAdminBranchDetailRating"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
                             android:text="—"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
 
                     </LinearLayout>
 
@@ -228,7 +267,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
+                    android:layout_marginTop="24dp"
                     android:text="Trạng thái vận hành"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
@@ -237,7 +276,108 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/border_default"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_guest_nav_branch"
+                                app:tint="@color/primary" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="Tình trạng chi nhánh"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/txtAdminBranchDetailStatusDescription"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:lineSpacingExtra="4dp"
+                            android:text="Thông tin trạng thái sẽ được hiển thị khi tải dữ liệu chi nhánh."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            app:cardBackgroundColor="@color/primary_light"
+                            app:cardCornerRadius="12dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top"
+                                android:orientation="horizontal"
+                                android:padding="14dp">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:importantForAccessibility="no"
+                                    app:srcCompat="@drawable/ic_barber_warning"
+                                    app:tint="@color/primary_dark" />
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:lineSpacingExtra="3dp"
+                                    android:text="Hệ thống sẽ kiểm tra các lịch hẹn liên quan trước khi cho phép ngừng hoạt động chi nhánh."
+                                    android:textColor="@color/primary_dark"
+                                    android:textSize="12sp" />
+
+                            </LinearLayout>
+
+                        </com.google.android.material.card.MaterialCardView>
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="Thông tin hệ thống"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
                     app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
@@ -253,33 +393,47 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Tình trạng chi nhánh"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
+                            android:text="Ngày tạo"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/txtAdminBranchDetailStatusDescription"
+                            android:id="@+id/txtAdminBranchDetailCreatedAt"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:lineSpacingExtra="4dp"
-                            android:text="Thông tin trạng thái sẽ được hiển thị khi tải dữ liệu chi nhánh."
+                            android:layout_marginTop="8dp"
+                            android:text="—"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="16dp"
+                            android:background="@color/border_default" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Cập nhật lần cuối"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtAdminBranchDetailUpdatedAt"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="—"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
 
                     </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:lineSpacingExtra="4dp"
-                    android:text="Lưu ý: Việc ngừng hoạt động chi nhánh có thể ảnh hưởng đến các lịch hẹn. Cần kiểm tra Booking liên quan trước khi thay đổi trạng thái."
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
 
             </LinearLayout>
 
@@ -291,22 +445,22 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="28dp"
+            android:padding="24dp"
             android:visibility="visible">
 
             <ProgressBar
-                android:layout_width="42dp"
-                android:layout_height="42dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:indeterminateTint="@color/primary" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="16dp"
                 android:gravity="center"
                 android:text="Đang tải thông tin chi nhánh..."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
         </LinearLayout>
 
@@ -319,13 +473,32 @@
             android:padding="28dp"
             android:visibility="gone">
 
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="22dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_guest_nav_branch"
+                    app:tint="@color/primary" />
+
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Không tìm thấy chi nhánh"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -336,16 +509,19 @@
                 android:lineSpacingExtra="4dp"
                 android:text="Chi nhánh không tồn tại hoặc không còn trong danh sách quản lý."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminBranchDetailBackToList"
-                android:layout_width="180dp"
+                android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginTop="20dp"
+                android:minWidth="180dp"
                 android:text="Quay lại danh sách"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
                 app:cornerRadius="12dp" />
 
@@ -360,13 +536,32 @@
             android:padding="28dp"
             android:visibility="gone">
 
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                app:cardBackgroundColor="@color/primary_light"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="22dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_barber_warning"
+                    app:tint="@color/error" />
+
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="Không thể tải thông tin"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -376,9 +571,9 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
-                android:text="Đã xảy ra lỗi khi đọc dữ liệu chi nhánh."
+                android:text="Không thể tải dữ liệu chi nhánh. Vui lòng kiểm tra kết nối và thử lại."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminBranchDetailRetry"
@@ -387,7 +582,9 @@
                 android:layout_marginTop="20dp"
                 android:text="Thử lại"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
                 app:cornerRadius="12dp" />
 
@@ -410,16 +607,17 @@
 
         <ProgressBar
             android:id="@+id/progressAdminBranchDetailAction"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
             android:indeterminateTint="@color/primary"
             android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:orientation="horizontal"
             android:paddingStart="16dp"
             android:paddingTop="12dp"
@@ -430,27 +628,33 @@
                 android:id="@+id/btnAdminBranchDetailEdit"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:minHeight="52dp"
                 android:text="Chỉnh sửa"
                 android:textAllCaps="false"
                 android:textColor="@color/primary"
                 android:textSize="14sp"
-                app:cornerRadius="12dp"
-                app:strokeColor="@color/primary" />
+                android:textStyle="bold"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/primary"
+                app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminBranchDetailToggleStatus"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_marginStart="12dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:minHeight="52dp"
                 android:text="Thay đổi trạng thái"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
                 android:textSize="13sp"
+                android:textStyle="bold"
                 app:backgroundTint="@color/primary"
-                app:cornerRadius="12dp" />
+                app:cornerRadius="14dp" />
 
         </LinearLayout>
 

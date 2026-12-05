@@ -3,11 +3,11 @@ package com.example.barber_shop.ui.admin.service;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,37 +24,38 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.SalonService;
-import com.example.barber_shop.data.repository.ServiceRepository;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.AdminServiceRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.ChipGroup;
-import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Objects;
 
-public class AdminServiceListActivity extends AppCompatActivity {
+public class AdminServiceListActivity
+        extends AppCompatActivity {
 
-    private static final String TAG =
-            "AdminServiceListActivity";
-
-    private static final String STATE_SELECTED_CATEGORY =
-            "state_selected_admin_service_category";
+    private static final long SEARCH_DELAY = 350L;
 
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
+    private static final String STATE_SEARCH =
+            "state_admin_service_search";
+
+    private static final String STATE_STATUS =
+            "state_admin_service_status";
+
+    private static final String STATE_SESSION =
+            "state_admin_service_session";
+
     private MaterialToolbar toolbarAdminServiceList;
 
     private TextInputEditText edtAdminServiceSearch;
-
-    private MaterialAutoCompleteTextView actAdminServiceCategoryFilter;
 
     private ChipGroup chipGroupAdminServiceStatus;
 
@@ -80,41 +81,26 @@ public class AdminServiceListActivity extends AppCompatActivity {
 
     private SessionManager sessionManager;
 
-    private final ExecutorService serviceExecutor =
-            Executors.newSingleThreadExecutor();
+    private SessionManager.SessionSnapshot screenSession;
 
-    private final List<SalonService> allServices =
-            new ArrayList<>();
+    private final Handler searchHandler =
+            new Handler(Looper.getMainLooper());
 
-    private final List<CategoryOption> categoryOptions =
-            new ArrayList<>();
+    private final Runnable searchRunnable =
+            this::loadServices;
 
-    private String selectedCategory = "";
+    private boolean isScreenActive;
 
-    private boolean isDataReady = false;
-    private boolean isRedirectingToLogin = false;
+    private boolean isRedirectingToLogin;
 
-    private int loadRequestVersion = 0;
+    private int loadRequestVersion;
 
     private enum ContentState {
+
         LOADING,
         LIST,
         EMPTY,
         ERROR
-    }
-
-    private static final class CategoryOption {
-
-        private final String category;
-        private final String label;
-
-        private CategoryOption(
-                @NonNull String category,
-                @NonNull String label
-        ) {
-            this.category = category;
-            this.label = label;
-        }
     }
 
     @Override
@@ -123,19 +109,17 @@ public class AdminServiceListActivity extends AppCompatActivity {
     ) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
+
+        screenSession =
+                sessionManager.getSessionSnapshot();
 
         if (!hasValidAdminSession()) {
-            openLogin();
-            return;
-        }
 
-        if (savedInstanceState != null) {
-            selectedCategory =
-                    savedInstanceState.getString(
-                            STATE_SELECTED_CATEGORY,
-                            ""
-                    );
+            openLogin();
+
+            return;
         }
 
         EdgeToEdge.enable(this);
@@ -145,9 +129,13 @@ public class AdminServiceListActivity extends AppCompatActivity {
         );
 
         setupWindowInsets();
+
         initViews();
+
         setupRecyclerView();
-        setupCategoryFilter();
+
+        restoreFilters(savedInstanceState);
+
         setupListeners();
     }
 
@@ -155,34 +143,64 @@ public class AdminServiceListActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
             return;
         }
 
         if (!ensureAdminSession()) {
+
             return;
         }
+
+        isScreenActive = true;
 
         loadServices();
     }
 
+    @Override
+    protected void onPause() {
+
+        isScreenActive = false;
+
+        ++loadRequestVersion;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
+
+        super.onPause();
+    }
+
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminServiceListRoot
         );
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        int initialLeft =
+                root.getPaddingLeft();
+
+        int initialTop =
+                root.getPaddingTop();
+
+        int initialRight =
+                root.getPaddingRight();
+
+        int initialBottom =
+                root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -199,218 +217,191 @@ public class AdminServiceListActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        toolbarAdminServiceList = findViewById(
-                R.id.toolbarAdminServiceList
-        );
 
-        edtAdminServiceSearch = findViewById(
-                R.id.edtAdminServiceSearch
-        );
+        toolbarAdminServiceList =
+                findViewById(
+                        R.id.toolbarAdminServiceList
+                );
 
-        actAdminServiceCategoryFilter = findViewById(
+        edtAdminServiceSearch =
+                findViewById(
+                        R.id.edtAdminServiceSearch
+                );
+
+        chipGroupAdminServiceStatus =
+                findViewById(
+                        R.id.chipGroupAdminServiceStatus
+                );
+
+        txtAdminServiceResultCount =
+                findViewById(
+                        R.id.txtAdminServiceResultCount
+                );
+
+        progressAdminServiceHeader =
+                findViewById(
+                        R.id.progressAdminServiceHeader
+                );
+
+        recyclerAdminServices =
+                findViewById(
+                        R.id.recyclerAdminServices
+                );
+
+        layoutAdminServiceLoading =
+                findViewById(
+                        R.id.layoutAdminServiceLoading
+                );
+
+        layoutAdminServiceUnavailable =
+                findViewById(
+                        R.id.layoutAdminServiceUnavailable
+                );
+
+        layoutAdminServiceEmpty =
+                findViewById(
+                        R.id.layoutAdminServiceEmpty
+                );
+
+        layoutAdminServiceError =
+                findViewById(
+                        R.id.layoutAdminServiceError
+                );
+
+        txtAdminServiceEmptyTitle =
+                findViewById(
+                        R.id.txtAdminServiceEmptyTitle
+                );
+
+        txtAdminServiceEmptyMessage =
+                findViewById(
+                        R.id.txtAdminServiceEmptyMessage
+                );
+
+        txtAdminServiceErrorMessage =
+                findViewById(
+                        R.id.txtAdminServiceErrorMessage
+                );
+
+        btnAdminServiceRetry =
+                findViewById(
+                        R.id.btnAdminServiceRetry
+                );
+
+        btnAdminAddService =
+                findViewById(
+                        R.id.btnAdminAddService
+                );
+
+        findViewById(
+                R.id.tilAdminServiceCategoryFilter
+        ).setVisibility(View.GONE);
+
+        findViewById(
                 R.id.actAdminServiceCategoryFilter
-        );
+        ).setEnabled(false);
 
-        chipGroupAdminServiceStatus = findViewById(
-                R.id.chipGroupAdminServiceStatus
-        );
+        edtAdminServiceSearch.setSaveEnabled(false);
 
-        txtAdminServiceResultCount = findViewById(
-                R.id.txtAdminServiceResultCount
-        );
+        chipGroupAdminServiceStatus.setSaveEnabled(false);
 
-        progressAdminServiceHeader = findViewById(
-                R.id.progressAdminServiceHeader
-        );
+        findViewById(
+                R.id.chipAdminServiceAll
+        ).setSaveEnabled(false);
 
-        recyclerAdminServices = findViewById(
-                R.id.recyclerAdminServices
-        );
+        findViewById(
+                R.id.chipAdminServiceActive
+        ).setSaveEnabled(false);
 
-        layoutAdminServiceLoading = findViewById(
-                R.id.layoutAdminServiceLoading
-        );
-
-        layoutAdminServiceUnavailable = findViewById(
-                R.id.layoutAdminServiceUnavailable
-        );
-
-        layoutAdminServiceEmpty = findViewById(
-                R.id.layoutAdminServiceEmpty
-        );
-
-        layoutAdminServiceError = findViewById(
-                R.id.layoutAdminServiceError
-        );
-
-        txtAdminServiceEmptyTitle = findViewById(
-                R.id.txtAdminServiceEmptyTitle
-        );
-
-        txtAdminServiceEmptyMessage = findViewById(
-                R.id.txtAdminServiceEmptyMessage
-        );
-
-        txtAdminServiceErrorMessage = findViewById(
-                R.id.txtAdminServiceErrorMessage
-        );
-
-        btnAdminServiceRetry = findViewById(
-                R.id.btnAdminServiceRetry
-        );
-
-        btnAdminAddService = findViewById(
-                R.id.btnAdminAddService
-        );
+        findViewById(
+                R.id.chipAdminServiceInactive
+        ).setSaveEnabled(false);
     }
 
     private void setupRecyclerView() {
-        serviceAdapter = new AdminServiceAdapter(
-                this::openServiceDetail
-        );
+
+        serviceAdapter =
+                new AdminServiceAdapter(
+                        this::openServiceDetail
+                );
 
         recyclerAdminServices.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        recyclerAdminServices.setHasFixedSize(false);
+        recyclerAdminServices.setHasFixedSize(
+                false
+        );
 
         recyclerAdminServices.setAdapter(
                 serviceAdapter
         );
     }
 
-    private void setupCategoryFilter() {
-        updateCategoryFilterOptions(
-                new ArrayList<>()
-        );
-
-        actAdminServiceCategoryFilter.setOnItemClickListener(
-                (parent, view, position, id) -> {
-
-                    if (position < 0
-                            || position >= categoryOptions.size()) {
-                        return;
-                    }
-
-                    selectedCategory =
-                            categoryOptions.get(position).category;
-
-                    if (isDataReady) {
-                        applyFilters();
-                    }
-                }
-        );
-    }
-
-    private void updateCategoryFilterOptions(
-            @NonNull List<SalonService> services
+    private void restoreFilters(
+            @Nullable Bundle savedInstanceState
     ) {
-        List<String> categories =
-                new ArrayList<>();
+        if (savedInstanceState == null
+                || screenSession == null) {
 
-        for (SalonService service : services) {
-            if (service == null) {
-                continue;
-            }
+            chipGroupAdminServiceStatus.check(
+                    R.id.chipAdminServiceAll
+            );
 
-            String category = service.getCategory();
-
-            if (category == null
-                    || category.trim().isEmpty()) {
-                continue;
-            }
-
-            String normalizedCategory =
-                    category.trim();
-
-            boolean alreadyExists = false;
-
-            for (String existingCategory : categories) {
-                if (existingCategory.equalsIgnoreCase(
-                        normalizedCategory
-                )) {
-                    alreadyExists = true;
-                    break;
-                }
-            }
-
-            if (!alreadyExists) {
-                categories.add(normalizedCategory);
-            }
+            return;
         }
 
-        Collections.sort(
-                categories,
-                String.CASE_INSENSITIVE_ORDER
-        );
+        String savedGeneration =
+                savedInstanceState.getString(
+                        STATE_SESSION
+                );
 
-        categoryOptions.clear();
+        if (!Objects.equals(
+                screenSession.getGeneration(),
+                savedGeneration
+        )) {
 
-        categoryOptions.add(
-                new CategoryOption(
-                        "",
-                        "Tất cả danh mục"
+            chipGroupAdminServiceStatus.check(
+                    R.id.chipAdminServiceAll
+            );
+
+            return;
+        }
+
+        edtAdminServiceSearch.setText(
+                savedInstanceState.getString(
+                        STATE_SEARCH,
+                        ""
                 )
         );
 
-        for (String category : categories) {
-            categoryOptions.add(
-                    new CategoryOption(
-                            category,
-                            category
-                    )
-            );
-        }
-
-        List<String> labels =
-                new ArrayList<>();
-
-        String selectedLabel =
-                "Tất cả danh mục";
-
-        boolean selectedCategoryExists =
-                selectedCategory.isEmpty();
-
-        for (CategoryOption option : categoryOptions) {
-            labels.add(option.label);
-
-            if (!selectedCategory.isEmpty()
-                    && option.category.equalsIgnoreCase(
-                    selectedCategory
-            )) {
-                selectedCategoryExists = true;
-                selectedCategory = option.category;
-                selectedLabel = option.label;
-            }
-        }
-
-        if (!selectedCategoryExists) {
-            selectedCategory = "";
-            selectedLabel = "Tất cả danh mục";
-        }
-
-        ArrayAdapter<String> dropdownAdapter =
-                new ArrayAdapter<>(
-                        this,
-                        android.R.layout.simple_list_item_1,
-                        labels
+        int selectedStatus =
+                savedInstanceState.getInt(
+                        STATE_STATUS,
+                        R.id.chipAdminServiceAll
                 );
 
-        actAdminServiceCategoryFilter.setAdapter(
-                dropdownAdapter
-        );
+        if (selectedStatus
+                != R.id.chipAdminServiceActive
+                && selectedStatus
+                != R.id.chipAdminServiceInactive) {
 
-        actAdminServiceCategoryFilter.setText(
-                selectedLabel,
-                false
+            selectedStatus =
+                    R.id.chipAdminServiceAll;
+        }
+
+        chipGroupAdminServiceStatus.check(
+                selectedStatus
         );
     }
 
     private void setupListeners() {
-        toolbarAdminServiceList.setNavigationOnClickListener(
-                v -> getOnBackPressedDispatcher().onBackPressed()
-        );
+
+        toolbarAdminServiceList
+                .setNavigationOnClickListener(
+                        view -> getOnBackPressedDispatcher()
+                                .onBackPressed()
+                );
 
         edtAdminServiceSearch.addTextChangedListener(
                 new TextWatcher() {
@@ -431,14 +422,12 @@ public class AdminServiceListActivity extends AppCompatActivity {
                             int before,
                             int count
                     ) {
-                        if (isDataReady) {
-                            applyFilters();
-                        }
+                        scheduleSearch();
                     }
 
                     @Override
                     public void afterTextChanged(
-                            Editable s
+                            Editable editable
                     ) {
                     }
                 }
@@ -448,34 +437,88 @@ public class AdminServiceListActivity extends AppCompatActivity {
                 .setOnCheckedStateChangeListener(
                         (group, checkedIds) -> {
 
-                            if (isDataReady) {
-                                applyFilters();
+                            if (isScreenActive) {
+
+                                loadServices();
                             }
                         }
                 );
 
         btnAdminServiceRetry.setOnClickListener(
-                v -> loadServices()
+                view -> loadServices()
         );
 
         btnAdminAddService.setOnClickListener(
-                v -> openAddService()
+                view -> openAddService()
+        );
+    }
+
+    private void scheduleSearch() {
+
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
+            return;
+        }
+
+        if (!ensureAdminSession()) {
+
+            return;
+        }
+
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
+
+        ++loadRequestVersion;
+
+        serviceAdapter.clearServices();
+
+        txtAdminServiceResultCount.setText(
+                "Đang tìm kiếm dịch vụ..."
+        );
+
+        showContentState(
+                ContentState.LOADING
+        );
+
+        searchHandler.postDelayed(
+                searchRunnable,
+                SEARCH_DELAY
         );
     }
 
     private void loadServices() {
+
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
+
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
+            return;
+        }
+
         if (!ensureAdminSession()) {
+
             return;
         }
 
-        if (serviceExecutor.isShutdown()) {
-            return;
-        }
-
-        isDataReady = false;
-
-        int currentRequestVersion =
+        int version =
                 ++loadRequestVersion;
+
+        String search =
+                getSearchQuery();
+
+        String status =
+                getSelectedStatus();
+
+        serviceAdapter.clearServices();
 
         txtAdminServiceResultCount.setText(
                 "Đang tải danh sách dịch vụ..."
@@ -485,125 +528,121 @@ public class AdminServiceListActivity extends AppCompatActivity {
                 ContentState.LOADING
         );
 
-        serviceExecutor.execute(() -> {
-            try {
-                List<SalonService> services =
-                        ServiceRepository.getManagedServices(
-                                getApplicationContext()
+        AdminServiceRemoteRepository.getServices(
+                this,
+                search,
+                status,
+                new AdminServiceRemoteRepository
+                        .ResultCallback<List<ServiceResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<ServiceResponse> services
+                    ) {
+                        if (!canHandleResult(version)) {
+
+                            return;
+                        }
+
+                        handleLoadSuccess(
+                                services,
+                                search,
+                                status
                         );
-
-                runOnUiThread(() -> {
-
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
                     }
 
-                    allServices.clear();
-                    allServices.addAll(services);
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(version)) {
 
-                    updateCategoryFilterOptions(
-                            allServices
-                    );
+                            return;
+                        }
 
-                    isDataReady = true;
+                        handleLoadError(message);
+                    }
+                }
+        );
+    }
 
-                    applyFilters();
-                });
+    @Nullable
+    private String getSearchQuery() {
 
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tải danh sách dịch vụ.",
-                        exception
+        String search =
+                safeText(
+                        edtAdminServiceSearch.getText() == null
+                                ? null
+                                : edtAdminServiceSearch
+                                .getText()
+                                .toString()
                 );
 
-                runOnUiThread(() -> {
-
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    handleLoadError();
-                });
-            }
-        });
+        return search.isEmpty()
+                ? null
+                : search;
     }
 
-    private boolean canHandleLoadResult(
-            int requestVersion
-    ) {
-        if (isFinishing()
-                || isDestroyed()
-                || isRedirectingToLogin) {
-            return false;
-        }
+    @NonNull
+    private String getSelectedStatus() {
 
-        if (requestVersion != loadRequestVersion) {
-            return false;
-        }
-
-        return ensureAdminSession();
-    }
-
-    private void applyFilters() {
-        if (!isDataReady) {
-            return;
-        }
-
-        String searchQuery =
-                getSearchQuery();
-
-        int selectedStatusId =
+        int checkedId =
                 chipGroupAdminServiceStatus
                         .getCheckedChipId();
 
-        List<SalonService> filteredServices =
-                new ArrayList<>();
+        if (checkedId
+                == R.id.chipAdminServiceActive) {
 
-        for (SalonService service : allServices) {
-
-            if (!matchesSearch(
-                    service,
-                    searchQuery
-            )) {
-                continue;
-            }
-
-            if (!matchesCategory(
-                    service
-            )) {
-                continue;
-            }
-
-            if (!matchesStatus(
-                    service,
-                    selectedStatusId
-            )) {
-                continue;
-            }
-
-            filteredServices.add(service);
+            return AdminServiceRemoteRepository
+                    .STATUS_ACTIVE;
         }
 
+        if (checkedId
+                == R.id.chipAdminServiceInactive) {
+
+            return AdminServiceRemoteRepository
+                    .STATUS_INACTIVE;
+        }
+
+        return AdminServiceRemoteRepository
+                .STATUS_ALL;
+    }
+
+    private void handleLoadSuccess(
+            @NonNull List<ServiceResponse> services,
+            @Nullable String search,
+            @NonNull String status
+    ) {
         serviceAdapter.updateServices(
-                filteredServices
+                services
         );
 
-        updateResultCount(
-                filteredServices.size(),
-                allServices.size(),
-                searchQuery,
-                selectedStatusId
+        String formattedCount =
+                NumberFormat.getIntegerInstance(
+                        VIETNAM_LOCALE
+                ).format(
+                        services.size()
+                );
+
+        boolean isFiltering =
+                !safeText(search).isEmpty()
+                        || !AdminServiceRemoteRepository
+                        .STATUS_ALL.equals(status);
+
+        txtAdminServiceResultCount.setText(
+                isFiltering
+                        ? "Tìm thấy "
+                          + formattedCount
+                          + " dịch vụ"
+                        : formattedCount
+                          + " dịch vụ"
         );
 
-        if (filteredServices.isEmpty()) {
+        if (services.isEmpty()) {
+
             showEmptyState(
-                    searchQuery,
-                    selectedStatusId
+                    search,
+                    status
             );
 
             return;
@@ -614,157 +653,35 @@ public class AdminServiceListActivity extends AppCompatActivity {
         );
     }
 
-    @NonNull
-    private String getSearchQuery() {
-        if (edtAdminServiceSearch.getText() == null) {
-            return "";
-        }
-
-        return edtAdminServiceSearch.getText()
-                .toString()
-                .trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesSearch(
-            @NonNull SalonService service,
-            @NonNull String searchQuery
-    ) {
-        if (searchQuery.isEmpty()) {
-            return true;
-        }
-
-        String name = normalizeSearchText(
-                service.getName()
-        );
-
-        String id = normalizeSearchText(
-                service.getId()
-        );
-
-        return name.contains(searchQuery)
-                || id.contains(searchQuery);
-    }
-
-    @NonNull
-    private String normalizeSearchText(
-            @Nullable String value
-    ) {
-        if (value == null) {
-            return "";
-        }
-
-        return value.trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesCategory(
-            @NonNull SalonService service
-    ) {
-        if (selectedCategory.isEmpty()) {
-            return true;
-        }
-
-        String serviceCategory =
-                service.getCategory();
-
-        return serviceCategory != null
-                && serviceCategory.trim().equalsIgnoreCase(
-                selectedCategory
-        );
-    }
-
-    private boolean matchesStatus(
-            @NonNull SalonService service,
-            int selectedStatusId
-    ) {
-        if (selectedStatusId
-                == R.id.chipAdminServiceActive) {
-            return service.isActive();
-        }
-
-        if (selectedStatusId
-                == R.id.chipAdminServiceInactive) {
-            return service.isInactive();
-        }
-
-        return true;
-    }
-
-    private void updateResultCount(
-            int filteredCount,
-            int totalCount,
-            @NonNull String searchQuery,
-            int selectedStatusId
-    ) {
-        boolean isFiltering =
-                !searchQuery.isEmpty()
-                        || !selectedCategory.isEmpty()
-                        || selectedStatusId
-                        == R.id.chipAdminServiceActive
-                        || selectedStatusId
-                        == R.id.chipAdminServiceInactive;
-
-        if (isFiltering) {
-            txtAdminServiceResultCount.setText(
-                    String.format(
-                            VIETNAM_LOCALE,
-                            "Hiển thị %d/%d dịch vụ",
-                            filteredCount,
-                            totalCount
-                    )
-            );
-
-            return;
-        }
-
-        txtAdminServiceResultCount.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "%d dịch vụ",
-                        totalCount
-                )
-        );
-    }
-
     private void showEmptyState(
-            @NonNull String searchQuery,
-            int selectedStatusId
+            @Nullable String search,
+            @NonNull String status
     ) {
-        if (allServices.isEmpty()) {
-            txtAdminServiceEmptyTitle.setText(
-                    "Chưa có dịch vụ nào"
-            );
+        boolean hasFilter =
+                !safeText(search).isEmpty()
+                        || !AdminServiceRemoteRepository
+                        .STATUS_ALL.equals(status);
 
-            txtAdminServiceEmptyMessage.setText(
-                    "Hiện chưa có dịch vụ nào được lưu "
-                            + "trong dữ liệu quản trị trên thiết bị."
-            );
-
-        } else if (!searchQuery.isEmpty()
-                || !selectedCategory.isEmpty()
-                || selectedStatusId
-                == R.id.chipAdminServiceActive
-                || selectedStatusId
-                == R.id.chipAdminServiceInactive) {
+        if (hasFilter) {
 
             txtAdminServiceEmptyTitle.setText(
                     "Không tìm thấy dịch vụ"
             );
 
             txtAdminServiceEmptyMessage.setText(
-                    "Không có dịch vụ phù hợp. "
-                            + "Hãy thử thay đổi từ khóa, "
-                            + "danh mục hoặc bộ lọc trạng thái."
+                    "Không có dịch vụ phù hợp với "
+                            + "từ khóa hoặc trạng thái đã chọn."
             );
 
         } else {
+
             txtAdminServiceEmptyTitle.setText(
-                    "Danh sách dịch vụ trống"
+                    "Chưa có dịch vụ nào"
             );
 
             txtAdminServiceEmptyMessage.setText(
-                    "Chưa có dịch vụ nào để hiển thị."
+                    "Bạn có thể tạo dịch vụ mới "
+                            + "bằng nút Thêm dịch vụ bên dưới."
             );
         }
 
@@ -773,20 +690,28 @@ public class AdminServiceListActivity extends AppCompatActivity {
         );
     }
 
-    private void handleLoadError() {
-        isDataReady = false;
-
-        allServices.clear();
-
+    private void handleLoadError(
+            @Nullable String message
+    ) {
         serviceAdapter.clearServices();
 
         txtAdminServiceResultCount.setText(
                 "Không thể tải danh sách dịch vụ"
         );
 
+        String errorMessage =
+                safeText(message);
+
+        if (errorMessage.isEmpty()) {
+
+            errorMessage =
+                    "Không thể tải dữ liệu dịch vụ. "
+                            + "Vui lòng kiểm tra kết nối "
+                            + "và thử lại.";
+        }
+
         txtAdminServiceErrorMessage.setText(
-                "Không thể đọc dữ liệu dịch vụ đã lưu. "
-                        + "Vui lòng thử lại."
+                errorMessage
         );
 
         showContentState(
@@ -810,15 +735,21 @@ public class AdminServiceListActivity extends AppCompatActivity {
                 state == ContentState.ERROR;
 
         progressAdminServiceHeader.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         recyclerAdminServices.setVisibility(
-                isList ? View.VISIBLE : View.GONE
+                isList
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminServiceLoading.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminServiceUnavailable.setVisibility(
@@ -826,24 +757,52 @@ public class AdminServiceListActivity extends AppCompatActivity {
         );
 
         layoutAdminServiceEmpty.setVisibility(
-                isEmpty ? View.VISIBLE : View.GONE
+                isEmpty
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminServiceError.setVisibility(
-                isError ? View.VISIBLE : View.GONE
+                isError
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        btnAdminServiceRetry.setEnabled(
+                !isLoading
         );
     }
 
-    private void openServiceDetail(
-            @Nullable SalonService service
+    private boolean canHandleResult(
+            int version
     ) {
-        if (!ensureAdminSession()) {
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || version != loadRequestVersion) {
+
+            return false;
+        }
+
+        return ensureAdminSession();
+    }
+
+    private void openServiceDetail(
+            @NonNull ServiceResponse service
+    ) {
+        if (!isScreenActive
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        if (service == null
-                || service.getId() == null
-                || service.getId().trim().isEmpty()) {
+        String serviceId =
+                safeText(
+                        service.getId()
+                );
+
+        if (serviceId.isEmpty()) {
 
             Toast.makeText(
                     this,
@@ -854,65 +813,94 @@ public class AdminServiceListActivity extends AppCompatActivity {
             return;
         }
 
-        Intent intent = new Intent(
-                AdminServiceListActivity.this,
-                AdminServiceDetailActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminServiceDetailActivity.class
+                );
 
         intent.putExtra(
                 AdminServiceDetailActivity.EXTRA_SERVICE_ID,
-                service.getId().trim()
+                serviceId
         );
 
         startActivity(intent);
     }
 
     private void openAddService() {
-        if (!ensureAdminSession()) {
+
+        if (!isScreenActive
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        Intent intent = new Intent(
-                AdminServiceListActivity.this,
-                AdminServiceFormActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminServiceFormActivity.class
+                );
 
         startActivity(intent);
     }
 
     private boolean hasValidAdminSession() {
-        if (sessionManager == null
-                || !sessionManager.isAdmin()) {
-            return false;
-        }
 
-        String userId =
-                sessionManager.getUserId();
-
-        return userId != null
-                && !userId.trim().isEmpty();
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        )
+                && !safeText(
+                sessionManager.getUserId()
+        ).isEmpty();
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
+
             return;
         }
 
         isRedirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminServiceListActivity.this,
-                LoginActivity.class
+        isScreenActive = false;
+
+        ++loadRequestVersion;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
         );
+
+        if (serviceAdapter != null) {
+
+            serviceAdapter.clearServices();
+        }
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -920,24 +908,67 @@ public class AdminServiceListActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
+    }
+
+    @NonNull
+    private String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
     }
 
     @Override
     protected void onSaveInstanceState(
             @NonNull Bundle outState
     ) {
+        super.onSaveInstanceState(outState);
+
+        if (edtAdminServiceSearch == null
+                || chipGroupAdminServiceStatus == null
+                || screenSession == null
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
         outState.putString(
-                STATE_SELECTED_CATEGORY,
-                selectedCategory
+                STATE_SESSION,
+                screenSession.getGeneration()
         );
 
-        super.onSaveInstanceState(outState);
+        outState.putString(
+                STATE_SEARCH,
+                safeText(
+                        getSearchQuery()
+                )
+        );
+
+        outState.putInt(
+                STATE_STATUS,
+                chipGroupAdminServiceStatus
+                        .getCheckedChipId()
+        );
     }
 
     @Override
     protected void onDestroy() {
-        serviceExecutor.shutdownNow();
+
+        isScreenActive = false;
+
+        ++loadRequestVersion;
+
+        searchHandler.removeCallbacksAndMessages(
+                null
+        );
+
+        if (recyclerAdminServices != null) {
+
+            recyclerAdminServices.setAdapter(null);
+        }
 
         super.onDestroy();
     }

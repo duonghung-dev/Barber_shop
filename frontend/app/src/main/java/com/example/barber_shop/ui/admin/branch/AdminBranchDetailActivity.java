@@ -2,9 +2,9 @@
 package com.example.barber_shop.ui.admin.branch;
 
 import android.content.Intent;
-import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -24,27 +24,55 @@ import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.repository.AdminBranchRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.TimeZone;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 public class AdminBranchDetailActivity extends AppCompatActivity {
 
     public static final String EXTRA_BRANCH_ID =
             "extra_admin_branch_id";
 
-    private static final String TAG =
-            "AdminBranchDetailActivity";
-
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
+    private static final int MAX_IMAGE_BYTES =
+            5 * 1024 * 1024;
+
+    private static final int MAX_IMAGE_DIMENSION = 8192;
+
+    private static final int TARGET_IMAGE_SIZE = 768;
+
+    private static final OkHttpClient IMAGE_CLIENT =
+            new OkHttpClient.Builder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(15, TimeUnit.SECONDS)
+                    .callTimeout(20, TimeUnit.SECONDS)
+                    .build();
 
     private MaterialToolbar toolbarAdminBranchDetail;
 
@@ -56,9 +84,13 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     private TextView txtAdminBranchDetailCode;
     private TextView txtAdminBranchDetailStatus;
     private TextView txtAdminBranchDetailAddress;
+    private TextView txtAdminBranchDetailPhone;
     private TextView txtAdminBranchDetailWorkingHours;
+    private TextView txtAdminBranchDetailDescription;
     private TextView txtAdminBranchDetailRating;
     private TextView txtAdminBranchDetailStatusDescription;
+    private TextView txtAdminBranchDetailCreatedAt;
+    private TextView txtAdminBranchDetailUpdatedAt;
 
     private MaterialCardView cardAdminBranchDetailStatus;
 
@@ -78,19 +110,19 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
 
     private SessionManager sessionManager;
 
-    private final ExecutorService branchExecutor =
-            Executors.newSingleThreadExecutor();
-
     @Nullable
-    private Branch currentBranch;
+    private BranchResponse currentBranch;
 
     @Nullable
     private String branchId;
 
-    private boolean isRedirectingToLogin = false;
-    private boolean isUpdatingStatus = false;
+    @Nullable
+    private Call imageCall;
 
-    private int loadRequestVersion = 0;
+    private boolean isRedirectingToLogin;
+    private boolean isUpdatingStatus;
+
+    private int loadRequestVersion;
 
     private enum DetailState {
         LOADING,
@@ -103,7 +135,8 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
 
         if (!hasValidAdminSession()) {
             openLogin();
@@ -112,11 +145,16 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
 
         EdgeToEdge.enable(this);
 
-        setContentView(R.layout.activity_admin_branch_detail);
+        setContentView(
+                R.layout.activity_admin_branch_detail
+        );
 
         setupWindowInsets();
+
         initViews();
+
         readBranchId();
+
         setupListeners();
     }
 
@@ -124,7 +162,9 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
             return;
         }
 
@@ -138,19 +178,25 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     }
 
     private void setupWindowInsets() {
-        View root = findViewById(R.id.adminBranchDetailRoot);
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        View root = findViewById(
+                R.id.adminBranchDetailRoot
+        );
+
+        int initialLeft = root.getPaddingLeft();
+        int initialTop = root.getPaddingTop();
+        int initialRight = root.getPaddingRight();
+        int initialBottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -167,6 +213,7 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     }
 
     private void initViews() {
+
         toolbarAdminBranchDetail = findViewById(
                 R.id.toolbarAdminBranchDetail
         );
@@ -195,8 +242,16 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
                 R.id.txtAdminBranchDetailAddress
         );
 
+        txtAdminBranchDetailPhone = findViewById(
+                R.id.txtAdminBranchDetailPhone
+        );
+
         txtAdminBranchDetailWorkingHours = findViewById(
                 R.id.txtAdminBranchDetailWorkingHours
+        );
+
+        txtAdminBranchDetailDescription = findViewById(
+                R.id.txtAdminBranchDetailDescription
         );
 
         txtAdminBranchDetailRating = findViewById(
@@ -205,6 +260,14 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
 
         txtAdminBranchDetailStatusDescription = findViewById(
                 R.id.txtAdminBranchDetailStatusDescription
+        );
+
+        txtAdminBranchDetailCreatedAt = findViewById(
+                R.id.txtAdminBranchDetailCreatedAt
+        );
+
+        txtAdminBranchDetailUpdatedAt = findViewById(
+                R.id.txtAdminBranchDetailUpdatedAt
         );
 
         cardAdminBranchDetailStatus = findViewById(
@@ -253,6 +316,7 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     }
 
     private void readBranchId() {
+
         Intent intent = getIntent();
 
         if (intent == null) {
@@ -260,47 +324,52 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
             return;
         }
 
-        String receivedId = intent.getStringExtra(
-                EXTRA_BRANCH_ID
-        );
+        String receivedId =
+                intent.getStringExtra(EXTRA_BRANCH_ID);
 
-        if (receivedId == null
-                || receivedId.trim().isEmpty()) {
-            branchId = null;
-            return;
-        }
-
-        branchId = receivedId.trim();
+        branchId = isBlank(receivedId)
+                ? null
+                : receivedId.trim();
     }
 
     private void setupListeners() {
-        toolbarAdminBranchDetail.setNavigationOnClickListener(
-                v -> getOnBackPressedDispatcher().onBackPressed()
-        );
 
-        btnAdminBranchDetailBackToList.setOnClickListener(
-                v -> finish()
-        );
+        toolbarAdminBranchDetail
+                .setNavigationOnClickListener(
+                        view -> getOnBackPressedDispatcher()
+                                .onBackPressed()
+                );
 
-        btnAdminBranchDetailRetry.setOnClickListener(
-                v -> loadBranch()
-        );
+        btnAdminBranchDetailBackToList
+                .setOnClickListener(
+                        view -> finish()
+                );
 
-        btnAdminBranchDetailEdit.setOnClickListener(
-                v -> openEditBranch()
-        );
+        btnAdminBranchDetailRetry
+                .setOnClickListener(
+                        view -> loadBranch()
+                );
 
-        btnAdminBranchDetailToggleStatus.setOnClickListener(
-                v -> confirmToggleBranchStatus()
-        );
+        btnAdminBranchDetailEdit
+                .setOnClickListener(
+                        view -> openEditBranch()
+                );
+
+        btnAdminBranchDetailToggleStatus
+                .setOnClickListener(
+                        view -> confirmToggleBranchStatus()
+                );
     }
 
     private void loadBranch() {
-        if (!ensureAdminSession()) {
+
+        if (!ensureAdminSession()
+                || isUpdatingStatus) {
             return;
         }
 
-        if (branchId == null || branchId.isEmpty()) {
+        if (isBlank(branchId)) {
+
             currentBranch = null;
 
             showDetailState(
@@ -310,95 +379,89 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
             return;
         }
 
-        if (branchExecutor.isShutdown()) {
-            return;
-        }
-
-        int currentRequestVersion =
+        int requestVersion =
                 ++loadRequestVersion;
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        currentBranch = null;
+
+        cancelImageRequest();
 
         showDetailState(
                 DetailState.LOADING
         );
 
-        branchExecutor.execute(() -> {
-            try {
-                Branch branch =
-                        BranchRepository.findManagedById(
-                                getApplicationContext(),
-                                branchId
-                        );
+        AdminBranchRemoteRepository.getBranchById(
+                this,
+                branchId,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<BranchResponse>() {
 
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (!canHandleResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
 
-                    currentBranch = branch;
+                        if (!branch.getId()
+                                .equalsIgnoreCase(branchId)) {
 
-                    if (branch == null) {
+                            showLoadError(
+                                    "Dữ liệu chi nhánh trả về không chính xác."
+                            );
+
+                            return;
+                        }
+
+                        currentBranch = branch;
+
+                        bindBranch(branch);
+
                         showDetailState(
-                                DetailState.NOT_FOUND
+                                DetailState.CONTENT
                         );
-                        return;
+
+                        scrollAdminBranchDetailContent
+                                .scrollTo(0, 0);
                     }
 
-                    bindBranchData(branch);
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
 
-                    showDetailState(
-                            DetailState.CONTENT
-                    );
-                });
+                        currentBranch = null;
 
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tải chi tiết chi nhánh.",
-                        exception
-                );
+                        if (isNotFoundError(message)) {
 
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
+                            showDetailState(
+                                    DetailState.NOT_FOUND
+                            );
+
+                            return;
+                        }
+
+                        showLoadError(message);
                     }
-
-                    currentBranch = null;
-
-                    txtAdminBranchDetailErrorMessage.setText(
-                            "Không thể đọc dữ liệu chi nhánh. "
-                                    + "Vui lòng thử lại."
-                    );
-
-                    showDetailState(
-                            DetailState.ERROR
-                    );
-                });
-            }
-        });
+                }
+        );
     }
 
-    private boolean canHandleLoadResult(
-            int requestVersion
-    ) {
-        if (isFinishing()
-                || isDestroyed()
-                || isRedirectingToLogin) {
-            return false;
-        }
-
-        if (requestVersion != loadRequestVersion) {
-            return false;
-        }
-
-        return ensureAdminSession();
-    }
-
-    private void bindBranchData(
-            @NonNull Branch branch
+    private void bindBranch(
+            @NonNull BranchResponse branch
     ) {
         txtAdminBranchDetailName.setText(
                 getDisplayText(
@@ -422,199 +485,154 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
                 )
         );
 
-        txtAdminBranchDetailWorkingHours.setText(
+        txtAdminBranchDetailPhone.setText(
                 getDisplayText(
-                        branch.getWorkingHours(),
-                        "Chưa cập nhật giờ hoạt động"
+                        branch.getPhoneNumber(),
+                        "Chưa cập nhật số điện thoại"
                 )
         );
 
-        bindBranchImage(branch);
-        bindBranchRating(branch);
-        bindBranchStatus(branch);
-    }
-
-    private void bindBranchImage(
-            @NonNull Branch branch
-    ) {
-        int imageResId = branch.getImageResId();
-
-        if (imageResId == 0) {
-            imageResId = R.drawable.ic_guest_nav_branch;
-        }
-
-        try {
-            imgAdminBranchDetail.setImageResource(
-                    imageResId
-            );
-
-        } catch (Resources.NotFoundException exception) {
-            imgAdminBranchDetail.setImageResource(
-                    R.drawable.ic_guest_nav_branch
-            );
-        }
-    }
-
-    private void bindBranchRating(
-            @NonNull Branch branch
-    ) {
-        double rating = branch.getRating();
-
-        if (Double.isNaN(rating)
-                || Double.isInfinite(rating)
-                || rating <= 0
-                || rating > 5) {
-            txtAdminBranchDetailRating.setText(
-                    "Chưa có đánh giá"
-            );
-            return;
-        }
-
-        txtAdminBranchDetailRating.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "%.1f / 5",
-                        rating
+        txtAdminBranchDetailWorkingHours.setText(
+                formatWorkingHours(
+                        branch.getOpeningTime(),
+                        branch.getClosingTime()
                 )
+        );
+
+        txtAdminBranchDetailDescription.setText(
+                getDisplayText(
+                        branch.getDescription(),
+                        "Chưa có mô tả chi nhánh"
+                )
+        );
+
+        txtAdminBranchDetailCreatedAt.setText(
+                formatDateTime(
+                        branch.getCreatedAt()
+                )
+        );
+
+        txtAdminBranchDetailUpdatedAt.setText(
+                formatDateTime(
+                        branch.getUpdatedAt()
+                )
+        );
+
+        txtAdminBranchDetailRating.setVisibility(
+                View.GONE
+        );
+
+        bindBranchStatus(
+                branch.getStatus()
+        );
+
+        bindBranchImage(
+                branch.getImageUrl()
         );
     }
 
     private void bindBranchStatus(
-            @NonNull Branch branch
+            @Nullable String status
     ) {
         int surfaceColor = ContextCompat.getColor(
                 this,
                 R.color.surface
         );
 
-        if (branch.isActive()) {
-            int statusColor = ContextCompat.getColor(
+        int statusColor;
+
+        String statusLabel;
+
+        String statusDescription;
+
+        String actionLabel;
+
+        if (AdminBranchRemoteRepository
+                .STATUS_ACTIVE.equals(status)) {
+
+            statusLabel = "Đang hoạt động";
+
+            statusDescription =
+                    "Chi nhánh đang được phép hoạt động "
+                            + "và tiếp nhận lịch hẹn theo "
+                            + "các điều kiện của hệ thống.";
+
+            actionLabel = "Ngừng hoạt động";
+
+            statusColor = ContextCompat.getColor(
                     this,
                     R.color.status_completed
             );
 
-            txtAdminBranchDetailStatus.setText(
-                    "Đang hoạt động"
-            );
+        } else if (AdminBranchRemoteRepository
+                .STATUS_INACTIVE.equals(status)) {
 
-            txtAdminBranchDetailStatus.setTextColor(
-                    statusColor
-            );
+            statusLabel = "Ngừng hoạt động";
 
-            cardAdminBranchDetailStatus.setCardBackgroundColor(
-                    ColorUtils.blendARGB(
-                            surfaceColor,
-                            statusColor,
-                            0.12f
-                    )
-            );
+            statusDescription =
+                    "Chi nhánh hiện đã ngừng hoạt động "
+                            + "và không tiếp nhận lịch hẹn mới.";
 
-            txtAdminBranchDetailStatusDescription.setText(
-                    "Chi nhánh đang được đánh dấu "
-                            + "là hoạt động trong dữ liệu quản trị."
-            );
+            actionLabel = "Kích hoạt";
 
-            btnAdminBranchDetailToggleStatus.setText(
-                    "Ngừng hoạt động"
-            );
-
-            btnAdminBranchDetailToggleStatus.setEnabled(
-                    !isUpdatingStatus
-            );
-
-            return;
-        }
-
-        if (branch.isInactive()) {
-            int statusColor = ContextCompat.getColor(
+            statusColor = ContextCompat.getColor(
                     this,
                     R.color.status_cancelled
             );
 
-            txtAdminBranchDetailStatus.setText(
-                    "Ngừng hoạt động"
-            );
+        } else {
 
-            txtAdminBranchDetailStatus.setTextColor(
-                    statusColor
-            );
+            statusLabel = "Chưa xác định";
 
-            cardAdminBranchDetailStatus.setCardBackgroundColor(
-                    ColorUtils.blendARGB(
-                            surfaceColor,
-                            statusColor,
-                            0.12f
-                    )
-            );
+            statusDescription =
+                    "Không thể xác định trạng thái chi nhánh.";
 
-            txtAdminBranchDetailStatusDescription.setText(
-                    "Chi nhánh đang được đánh dấu "
-                            + "ngừng hoạt động trong dữ liệu quản trị."
-            );
+            actionLabel = "Thay đổi trạng thái";
 
-            btnAdminBranchDetailToggleStatus.setText(
-                    "Kích hoạt lại"
+            statusColor = ContextCompat.getColor(
+                    this,
+                    R.color.text_secondary
             );
-
-            btnAdminBranchDetailToggleStatus.setEnabled(
-                    !isUpdatingStatus
-            );
-
-            return;
         }
 
         txtAdminBranchDetailStatus.setText(
-                "Chưa xác định"
+                statusLabel
         );
 
         txtAdminBranchDetailStatus.setTextColor(
-                ContextCompat.getColor(
-                        this,
-                        R.color.primary_dark
-                )
+                statusColor
         );
 
-        cardAdminBranchDetailStatus.setCardBackgroundColor(
-                ContextCompat.getColor(
-                        this,
-                        R.color.primary_light
-                )
-        );
+        cardAdminBranchDetailStatus
+                .setCardBackgroundColor(
+                        ColorUtils.blendARGB(
+                                surfaceColor,
+                                statusColor,
+                                0.12f
+                        )
+                );
 
         txtAdminBranchDetailStatusDescription.setText(
-                "Chưa có thông tin trạng thái hợp lệ. "
-                        + "Không thể thay đổi trạng thái chi nhánh."
+                statusDescription
         );
 
         btnAdminBranchDetailToggleStatus.setText(
-                "Chưa có trạng thái"
+                actionLabel
         );
 
-        btnAdminBranchDetailToggleStatus.setEnabled(
-                false
+        setActionLoading(
+                isUpdatingStatus
         );
-    }
-
-    private String getDisplayText(
-            @Nullable String value,
-            String fallback
-    ) {
-        if (value == null
-                || value.trim().isEmpty()) {
-            return fallback;
-        }
-
-        return value.trim();
     }
 
     private void showDetailState(
-            DetailState state
+            @NonNull DetailState state
     ) {
-        boolean isLoading =
-                state == DetailState.LOADING;
-
         boolean isContent =
                 state == DetailState.CONTENT;
+
+        boolean isLoading =
+                state == DetailState.LOADING;
 
         boolean isNotFound =
                 state == DetailState.NOT_FOUND;
@@ -623,46 +641,84 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
                 state == DetailState.ERROR;
 
         scrollAdminBranchDetailContent.setVisibility(
-                isContent ? View.VISIBLE : View.GONE
+                isContent
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchDetailLoading.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchDetailNotFound.setVisibility(
-                isNotFound ? View.VISIBLE : View.GONE
+                isNotFound
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchDetailError.setVisibility(
-                isError ? View.VISIBLE : View.GONE
+                isError
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchDetailActions.setVisibility(
-                isContent ? View.VISIBLE : View.GONE
+                isContent
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
-        if (isContent) {
-            scrollAdminBranchDetailContent.scrollTo(
-                    0,
-                    0
-            );
+        btnAdminBranchDetailRetry.setEnabled(
+                !isLoading
+        );
+    }
+
+    private void showLoadError(
+            @Nullable String message
+    ) {
+        txtAdminBranchDetailErrorMessage.setText(
+                getDisplayText(
+                        message,
+                        "Không thể tải thông tin chi nhánh. "
+                                + "Vui lòng thử lại."
+                )
+        );
+
+        showDetailState(
+                DetailState.ERROR
+        );
+    }
+
+    private boolean isNotFoundError(
+            @Nullable String message
+    ) {
+        if (isBlank(message)) {
+            return false;
         }
+
+        String normalized = message.trim();
+
+        return "Branch not found"
+                .equalsIgnoreCase(normalized)
+                || "Không tìm thấy chi nhánh."
+                .equalsIgnoreCase(normalized);
     }
 
     private void openEditBranch() {
-        if (!ensureAdminSession()) {
+
+        if (!ensureAdminSession()
+                || isUpdatingStatus
+                || currentBranch == null) {
             return;
         }
 
-        if (isUpdatingStatus || currentBranch == null) {
-            return;
-        }
+        String selectedBranchId =
+                currentBranch.getId();
 
-        String selectedBranchId = currentBranch.getId();
+        if (isBlank(selectedBranchId)) {
 
-        if (selectedBranchId == null
-                || selectedBranchId.trim().isEmpty()) {
             Toast.makeText(
                     this,
                     "Không tìm thấy mã chi nhánh cần chỉnh sửa.",
@@ -673,7 +729,7 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
         }
 
         Intent intent = new Intent(
-                AdminBranchDetailActivity.this,
+                this,
                 AdminBranchFormActivity.class
         );
 
@@ -686,33 +742,36 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
     }
 
     private void confirmToggleBranchStatus() {
-        if (!ensureAdminSession()) {
+
+        if (!ensureAdminSession()
+                || isUpdatingStatus
+                || currentBranch == null) {
             return;
         }
 
-        if (isUpdatingStatus || currentBranch == null) {
-            return;
-        }
+        BranchResponse branch =
+                currentBranch;
 
-        final Branch branch = currentBranch;
+        if (!hasKnownStatus(
+                branch.getStatus()
+        )) {
 
-        if (!branch.hasKnownStatus()) {
             Toast.makeText(
                     this,
-                    "Trạng thái chi nhánh chưa hợp lệ.",
+                    "Trạng thái chi nhánh không hợp lệ.",
                     Toast.LENGTH_SHORT
             ).show();
 
             return;
         }
 
-        final boolean isDeactivating =
+        boolean isDeactivating =
                 branch.isActive();
 
-        final String newStatus =
+        String targetStatus =
                 isDeactivating
-                        ? Branch.STATUS_INACTIVE
-                        : Branch.STATUS_ACTIVE;
+                        ? AdminBranchRemoteRepository.STATUS_INACTIVE
+                        : AdminBranchRemoteRepository.STATUS_ACTIVE;
 
         String title =
                 isDeactivating
@@ -722,23 +781,22 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
         String message;
 
         if (isDeactivating) {
+
             message =
-                    "Bạn có muốn đánh dấu chi nhánh \""
+                    "Bạn có muốn ngừng hoạt động chi nhánh \""
                             + branch.getName()
-                            + "\" là ngừng hoạt động không?\n\n"
-                            + "Ứng dụng hiện chưa kiểm tra được "
-                            + "Booking liên quan. Thao tác này chỉ "
-                            + "cập nhật trạng thái trong dữ liệu "
-                            + "cục bộ, chưa xử lý lịch hẹn "
-                            + "hoặc đồng bộ lên Backend.";
+                            + "\" không?\n\n"
+                            + "Hệ thống sẽ kiểm tra các lịch hẹn "
+                            + "liên quan trước khi thực hiện.";
+
         } else {
+
             message =
-                    "Bạn có muốn đánh dấu chi nhánh \""
+                    "Bạn có muốn kích hoạt lại chi nhánh \""
                             + branch.getName()
-                            + "\" là đang hoạt động không?\n\n"
-                            + "Trạng thái chỉ được cập nhật "
-                            + "trên thiết bị hiện tại, "
-                            + "chưa đồng bộ lên Backend.";
+                            + "\" không?\n\n"
+                            + "Chi nhánh có thể tiếp nhận lịch hẹn "
+                            + "khi đáp ứng các điều kiện của hệ thống.";
         }
 
         new MaterialAlertDialogBuilder(this)
@@ -750,11 +808,11 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
                 )
                 .setPositiveButton(
                         isDeactivating
-                                ? "Xác nhận ngừng"
+                                ? "Ngừng hoạt động"
                                 : "Kích hoạt",
                         (dialog, which) -> updateBranchStatus(
                                 branch.getId(),
-                                newStatus
+                                targetStatus
                         )
                 )
                 .show();
@@ -764,137 +822,624 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
             @NonNull String targetBranchId,
             @NonNull String newStatus
     ) {
-        if (!ensureAdminSession()) {
+        if (!ensureAdminSession()
+                || isUpdatingStatus
+                || currentBranch == null) {
             return;
         }
 
-        if (isUpdatingStatus
-                || branchExecutor.isShutdown()) {
+        if (!targetBranchId.equalsIgnoreCase(
+                currentBranch.getId()
+        )) {
             return;
         }
+
+        if (!hasKnownStatus(newStatus)
+                || newStatus.equals(
+                currentBranch.getStatus()
+        )) {
+            return;
+        }
+
+        int requestVersion =
+                ++loadRequestVersion;
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
 
         isUpdatingStatus = true;
+
         setActionLoading(true);
 
-        branchExecutor.execute(() -> {
-            boolean isUpdated = false;
-            RuntimeException error = null;
+        AdminBranchRemoteRepository.updateBranchStatus(
+                this,
+                targetBranchId,
+                newStatus,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<BranchResponse>() {
 
-            try {
-                isUpdated =
-                        BranchRepository.updateManagedBranchStatus(
-                                getApplicationContext(),
-                                targetBranchId,
-                                newStatus
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (!canHandleResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        isUpdatingStatus = false;
+
+                        if (!targetBranchId.equalsIgnoreCase(
+                                branch.getId()
+                        ) || !newStatus.equals(
+                                branch.getStatus()
+                        )) {
+
+                            setActionLoading(false);
+
+                            showActionError(
+                                    "Không thể xác nhận trạng thái mới. "
+                                            + "Hệ thống sẽ tải lại thông tin."
+                            );
+
+                            loadBranch();
+
+                            return;
+                        }
+
+                        currentBranch = branch;
+
+                        bindBranch(branch);
+
+                        showDetailState(
+                                DetailState.CONTENT
                         );
 
-            } catch (RuntimeException exception) {
-                error = exception;
+                        setActionLoading(false);
 
-                Log.e(
-                        TAG,
-                        "Không thể cập nhật trạng thái chi nhánh.",
-                        exception
-                );
-            }
+                        String message =
+                                branch.isActive()
+                                        ? "Đã kích hoạt chi nhánh."
+                                        : "Đã ngừng hoạt động chi nhánh.";
 
-            final boolean updateSucceeded = isUpdated;
-            final RuntimeException updateError = error;
+                        Toast.makeText(
+                                AdminBranchDetailActivity.this,
+                                message,
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
 
-            runOnUiThread(() -> {
-                if (isFinishing()
-                        || isDestroyed()
-                        || isRedirectingToLogin) {
-                    return;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(
+                                requestVersion,
+                                snapshot
+                        )) {
+                            return;
+                        }
+
+                        isUpdatingStatus = false;
+
+                        setActionLoading(false);
+
+                        showActionError(message);
+                    }
                 }
+        );
+    }
 
-                if (!ensureAdminSession()) {
-                    return;
-                }
-
-                isUpdatingStatus = false;
-                setActionLoading(false);
-
-                if (updateSucceeded) {
-                    Toast.makeText(
-                            this,
-                            "Đã lưu trạng thái chi nhánh trên thiết bị.",
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    loadBranch();
-                    return;
-                }
-
-                String message = updateError == null
-                        ? "Không thể lưu trạng thái chi nhánh."
-                        : "Đã xảy ra lỗi khi cập nhật chi nhánh.";
-
-                Toast.makeText(
-                        this,
-                        message,
-                        Toast.LENGTH_LONG
-                ).show();
-            });
-        });
+    private void showActionError(
+            @Nullable String message
+    ) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Không thể cập nhật chi nhánh")
+                .setMessage(
+                        getDisplayText(
+                                message,
+                                "Không thể xác nhận kết quả cập nhật. "
+                                        + "Vui lòng thử lại."
+                        )
+                )
+                .setPositiveButton(
+                        "Đóng",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .show();
     }
 
     private void setActionLoading(
             boolean loading
     ) {
         progressAdminBranchDetailAction.setVisibility(
-                loading ? View.VISIBLE : View.GONE
+                loading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         btnAdminBranchDetailEdit.setEnabled(
                 !loading
+                        && currentBranch != null
         );
 
-        if (loading) {
-            btnAdminBranchDetailToggleStatus.setEnabled(
-                    false
-            );
+        btnAdminBranchDetailToggleStatus.setEnabled(
+                !loading
+                        && currentBranch != null
+                        && hasKnownStatus(
+                        currentBranch.getStatus()
+                )
+        );
+    }
+
+    private boolean hasKnownStatus(
+            @Nullable String status
+    ) {
+        return AdminBranchRemoteRepository
+                .STATUS_ACTIVE.equals(status)
+                || AdminBranchRemoteRepository
+                .STATUS_INACTIVE.equals(status);
+    }
+
+    private void bindBranchImage(
+            @Nullable String imageUrl
+    ) {
+        cancelImageRequest();
+
+        showDefaultImage();
+
+        if (isBlank(imageUrl)) {
             return;
         }
 
-        btnAdminBranchDetailToggleStatus.setEnabled(
-                currentBranch != null
-                        && currentBranch.hasKnownStatus()
+        HttpUrl url =
+                HttpUrl.parse(imageUrl.trim());
+
+        if (url == null) {
+            return;
+        }
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        try {
+            Request request =
+                    new Request.Builder()
+                            .url(url)
+                            .get()
+                            .build();
+
+            imageCall =
+                    IMAGE_CLIENT.newCall(request);
+
+            imageCall.enqueue(
+                    new Callback() {
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call call,
+                                @NonNull IOException exception
+                        ) {
+                            runOnUiThread(() -> {
+
+                                if (!canHandleImageResult(
+                                        call,
+                                        snapshot
+                                )) {
+                                    return;
+                                }
+
+                                imageCall = null;
+
+                                showDefaultImage();
+                            });
+                        }
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call call,
+                                @NonNull Response response
+                        ) {
+                            Bitmap bitmap = null;
+
+                            try (Response result = response) {
+
+                                if (result.isSuccessful()
+                                        && !call.isCanceled()) {
+
+                                    bitmap = decodeImage(
+                                            result.body()
+                                    );
+                                }
+
+                            } catch (
+                                    IOException
+                                    | RuntimeException exception
+                            ) {
+                                bitmap = null;
+                            }
+
+                            Bitmap loadedBitmap =
+                                    bitmap;
+
+                            runOnUiThread(() -> {
+
+                                if (!canHandleImageResult(
+                                        call,
+                                        snapshot
+                                )) {
+                                    return;
+                                }
+
+                                imageCall = null;
+
+                                if (loadedBitmap == null) {
+
+                                    showDefaultImage();
+
+                                    return;
+                                }
+
+                                showLoadedImage(
+                                        loadedBitmap
+                                );
+                            });
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+
+            cancelImageRequest();
+
+            showDefaultImage();
+        }
+    }
+
+    private boolean canHandleImageResult(
+            @NonNull Call call,
+            @Nullable SessionManager.SessionSnapshot snapshot
+    ) {
+        return imageCall == call
+                && !call.isCanceled()
+                && !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && snapshot != null
+                && sessionManager.isCurrentSession(snapshot);
+    }
+
+    private void showDefaultImage() {
+
+        int padding = Math.round(
+                48 * getResources()
+                        .getDisplayMetrics().density
+        );
+
+        imgAdminBranchDetail.setPadding(
+                padding,
+                padding,
+                padding,
+                padding
+        );
+
+        imgAdminBranchDetail.setScaleType(
+                ImageView.ScaleType.FIT_CENTER
+        );
+
+        imgAdminBranchDetail.setImageResource(
+                R.drawable.ic_guest_nav_branch
+        );
+
+        imgAdminBranchDetail.setColorFilter(
+                ContextCompat.getColor(
+                        this,
+                        R.color.primary
+                )
         );
     }
 
-    private boolean hasValidAdminSession() {
-        if (sessionManager == null
-                || !sessionManager.isAdmin()) {
+    private void showLoadedImage(
+            @NonNull Bitmap bitmap
+    ) {
+        imgAdminBranchDetail.clearColorFilter();
+
+        imgAdminBranchDetail.setImageTintList(null);
+
+        imgAdminBranchDetail.setPadding(
+                0,
+                0,
+                0,
+                0
+        );
+
+        imgAdminBranchDetail.setScaleType(
+                ImageView.ScaleType.CENTER_CROP
+        );
+
+        imgAdminBranchDetail.setImageBitmap(
+                bitmap
+        );
+    }
+
+    @Nullable
+    private static Bitmap decodeImage(
+            @Nullable ResponseBody body
+    ) throws IOException {
+
+        if (body == null) {
+            return null;
+        }
+
+        if (body.contentLength() > MAX_IMAGE_BYTES) {
+            return null;
+        }
+
+        byte[] imageBytes;
+
+        try (
+                InputStream input = body.byteStream();
+
+                ByteArrayOutputStream output =
+                        new ByteArrayOutputStream()
+        ) {
+            byte[] buffer = new byte[8192];
+
+            int bytesRead;
+
+            int totalBytes = 0;
+
+            while ((bytesRead = input.read(buffer)) != -1) {
+
+                totalBytes += bytesRead;
+
+                if (totalBytes > MAX_IMAGE_BYTES) {
+                    return null;
+                }
+
+                output.write(
+                        buffer,
+                        0,
+                        bytesRead
+                );
+            }
+
+            imageBytes =
+                    output.toByteArray();
+        }
+
+        BitmapFactory.Options bounds =
+                new BitmapFactory.Options();
+
+        bounds.inJustDecodeBounds = true;
+
+        BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                bounds
+        );
+
+        if (bounds.outWidth <= 0
+                || bounds.outHeight <= 0
+                || bounds.outWidth > MAX_IMAGE_DIMENSION
+                || bounds.outHeight > MAX_IMAGE_DIMENSION) {
+
+            return null;
+        }
+
+        int sampleSize = 1;
+
+        while (
+                Math.max(
+                        bounds.outWidth,
+                        bounds.outHeight
+                ) / sampleSize > TARGET_IMAGE_SIZE * 2
+        ) {
+            sampleSize *= 2;
+        }
+
+        BitmapFactory.Options options =
+                new BitmapFactory.Options();
+
+        options.inSampleSize = sampleSize;
+
+        options.inPreferredConfig =
+                Bitmap.Config.ARGB_8888;
+
+        return BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                options
+        );
+    }
+
+    private void cancelImageRequest() {
+
+        Call currentCall =
+                imageCall;
+
+        imageCall = null;
+
+        if (currentCall != null) {
+            currentCall.cancel();
+        }
+    }
+
+    @NonNull
+    private String formatWorkingHours(
+            @Nullable String openingTime,
+            @Nullable String closingTime
+    ) {
+        if (isBlank(openingTime)
+                || isBlank(closingTime)) {
+
+            return "Chưa cập nhật";
+        }
+
+        return formatTime(openingTime)
+                + " - "
+                + formatTime(closingTime);
+    }
+
+    @NonNull
+    private String formatTime(
+            @NonNull String value
+    ) {
+        String time = value.trim();
+
+        return time.length() >= 5
+                ? time.substring(0, 5)
+                : time;
+    }
+
+    @NonNull
+    private String formatDateTime(
+            @Nullable String value
+    ) {
+        if (isBlank(value)) {
+            return "—";
+        }
+
+        String normalized =
+                value.trim();
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+        };
+
+        for (String pattern : patterns) {
+
+            SimpleDateFormat inputFormat =
+                    new SimpleDateFormat(
+                            pattern,
+                            Locale.US
+                    );
+
+            inputFormat.setLenient(false);
+
+            ParsePosition position =
+                    new ParsePosition(0);
+
+            Date date = inputFormat.parse(
+                    normalized,
+                    position
+            );
+
+            if (date == null
+                    || position.getIndex()
+                    != normalized.length()) {
+
+                continue;
+            }
+
+            SimpleDateFormat outputFormat =
+                    new SimpleDateFormat(
+                            "HH:mm - dd/MM/yyyy",
+                            VIETNAM_LOCALE
+                    );
+
+            outputFormat.setTimeZone(
+                    VIETNAM_TIME_ZONE
+            );
+
+            return outputFormat.format(date);
+        }
+
+        return "—";
+    }
+
+    @NonNull
+    private String getDisplayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        return isBlank(value)
+                ? fallback
+                : value.trim();
+    }
+
+    private boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
+    }
+
+    private boolean canHandleResult(
+            int requestVersion,
+            @Nullable SessionManager.SessionSnapshot snapshot
+    ) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || requestVersion != loadRequestVersion) {
+
             return false;
         }
 
-        String userId = sessionManager.getUserId();
+        if (!ensureAdminSession()) {
+            return false;
+        }
 
-        return userId != null
-                && !userId.trim().isEmpty();
+        if (snapshot == null
+                || !sessionManager.isCurrentSession(snapshot)) {
+
+            finish();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private boolean hasValidAdminSession() {
+
+        if (sessionManager == null
+                || !sessionManager.isAdmin()
+                || !sessionManager.hasAuthenticatedSession()) {
+
+            return false;
+        }
+
+        String userId =
+                sessionManager.getUserId();
+
+        return !isBlank(userId);
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
             return;
         }
 
         isRedirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminBranchDetailActivity.this,
-                LoginActivity.class
-        );
+        ++loadRequestVersion;
+
+        cancelImageRequest();
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -902,12 +1447,17 @@ public class AdminBranchDetailActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
     }
 
     @Override
     protected void onDestroy() {
-        branchExecutor.shutdownNow();
+
+        ++loadRequestVersion;
+
+        cancelImageRequest();
+
         super.onDestroy();
     }
 }

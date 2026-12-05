@@ -1,94 +1,288 @@
-
 package com.example.barber_shop.ui.admin.profile;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
+import android.text.TextWatcher;
+import android.text.method.PasswordTransformationMethod;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
 import com.example.barber_shop.data.model.User;
-import com.example.barber_shop.data.repository.AdminProfileRepository;
-import com.example.barber_shop.data.repository.AuthRepository;
+import com.example.barber_shop.data.remote.dto.request.ChangePasswordRequest;
+import com.example.barber_shop.data.repository.AdminChangePasswordRemoteRepository;
+import com.example.barber_shop.data.repository.AdminProfileRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Objects;
 
 public final class AdminChangePasswordActivity
         extends AppCompatActivity {
 
-    private static final int MIN_PASSWORD_LENGTH = 8;
-    private static final int MAX_PASSWORD_LENGTH = 128;
+    private static final String STATE_GENERATION =
+            "admin_password_generation";
 
-    private MaterialToolbar toolbarAdminChangePassword;
+    private static final String STATE_PENDING =
+            "admin_password_pending";
 
-    private NestedScrollView scrollAdminChangePasswordContent;
-
-    private TextView txtAdminChangePasswordEmail;
-    private TextView txtAdminChangePasswordRole;
-    private TextView txtAdminChangePasswordErrorMessage;
-
-    private TextInputLayout tilAdminChangePasswordCurrent;
-    private TextInputLayout tilAdminChangePasswordNew;
-    private TextInputLayout tilAdminChangePasswordConfirm;
-
-    private TextInputEditText edtAdminChangePasswordCurrent;
-    private TextInputEditText edtAdminChangePasswordNew;
-    private TextInputEditText edtAdminChangePasswordConfirm;
-
-    private MaterialButton btnAdminChangePasswordSave;
-    private MaterialButton btnAdminChangePasswordCancel;
-    private MaterialButton btnAdminChangePasswordRetry;
-
-    private View layoutAdminChangePasswordLoading;
-    private View layoutAdminChangePasswordError;
-    private View layoutAdminChangePasswordActions;
-    private View layoutAdminChangePasswordSaving;
+    private static final String STATE_RESULT =
+            "admin_password_result";
 
     private SessionManager sessionManager;
 
-    private String expectedAdminId;
+    private SessionManager.SessionSnapshot screenSession;
 
-    private final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
+    private PasswordViewModel passwordViewModel;
 
-    private int requestGeneration = 0;
+    private User currentAdmin;
 
+    private TextInputLayout tilCurrentPassword;
+    private TextInputLayout tilNewPassword;
+    private TextInputLayout tilConfirmPassword;
+
+    private TextInputEditText edtCurrentPassword;
+    private TextInputEditText edtNewPassword;
+    private TextInputEditText edtConfirmPassword;
+
+    @Nullable
+    private AlertDialog activeDialog;
+
+    @Nullable
+    private String pendingWarning;
+
+    private int requestVersion = 0;
+
+    private boolean initialized = false;
     private boolean isLoading = false;
-    private boolean isSaving = false;
     private boolean isAccountLoaded = false;
+    private boolean isBinding = false;
+    private boolean isResultDisplayed = false;
     private boolean isRedirectingToLogin = false;
 
+    public enum ResultType {
+        SUCCESS,
+        ERROR,
+        UNKNOWN,
+        REAUTHENTICATION_REQUIRED
+    }
+
+    public static final class PasswordResult {
+
+        private final ResultType type;
+
+        private final String message;
+
+        private PasswordResult(
+                @NonNull ResultType type,
+                @NonNull String message
+        ) {
+            this.type = type;
+            this.message = message;
+        }
+    }
+
+    public static final class PasswordViewModel
+            extends ViewModel {
+
+        private final MutableLiveData<PasswordResult> result =
+                new MutableLiveData<>();
+
+        private final Handler mainHandler =
+                new Handler(Looper.getMainLooper());
+
+        private boolean running = false;
+
+        private String generation;
+
+        public PasswordViewModel() {
+        }
+
+        private void submit(
+                @NonNull Context context,
+                @NonNull String sessionGeneration,
+                @NonNull ChangePasswordRequest request
+        ) {
+            if (running || result.getValue() != null) {
+                return;
+            }
+
+            generation = sessionGeneration;
+            running = true;
+
+            AdminChangePasswordRemoteRepository.changeMyPassword(
+                    context.getApplicationContext(),
+                    request,
+                    new AdminChangePasswordRemoteRepository
+                            .ChangePasswordCallback() {
+
+                        @Override
+                        public void onSuccess(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    ResultType.SUCCESS,
+                                    message
+                            );
+                        }
+
+                        @Override
+                        public void onError(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    ResultType.ERROR,
+                                    message
+                            );
+                        }
+
+                        @Override
+                        public void onUnknownResult(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    ResultType.UNKNOWN,
+                                    message
+                            );
+                        }
+
+                        @Override
+                        public void onReauthenticationRequired(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    ResultType.REAUTHENTICATION_REQUIRED,
+                                    message
+                            );
+                        }
+                    }
+            );
+        }
+
+        private void complete(
+                @NonNull ResultType type,
+                @NonNull String message
+        ) {
+            mainHandler.post(() -> {
+
+                if (!running) {
+                    return;
+                }
+
+                running = false;
+
+                result.setValue(
+                        new PasswordResult(type, message)
+                );
+            });
+        }
+
+        private void clearError() {
+
+            PasswordResult currentResult =
+                    result.getValue();
+
+            if (currentResult != null
+                    && currentResult.type == ResultType.ERROR) {
+
+                result.setValue(null);
+                generation = null;
+            }
+        }
+
+        private void restoreTerminalResult(
+                @Nullable String sessionGeneration,
+                @NonNull ResultType type
+        ) {
+            generation = sessionGeneration;
+            running = false;
+
+            String message;
+
+            switch (type) {
+
+                case SUCCESS:
+
+                    message =
+                            "Đổi mật khẩu thành công. "
+                                    + "Vui lòng đăng nhập lại "
+                                    + "bằng mật khẩu mới.";
+
+                    break;
+
+                case REAUTHENTICATION_REQUIRED:
+
+                    message =
+                            "Phiên đăng nhập không còn hợp lệ. "
+                                    + "Vui lòng đăng nhập lại.";
+
+                    break;
+
+                default:
+
+                    message =
+                            "Chưa xác định được kết quả "
+                                    + "đổi mật khẩu. "
+                                    + "Vui lòng đăng nhập lại "
+                                    + "để kiểm tra.";
+
+                    break;
+            }
+
+            result.setValue(
+                    new PasswordResult(type, message)
+            );
+        }
+    }
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(
+            @Nullable Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
+
+        getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_SECURE
+        );
 
         sessionManager = new SessionManager(this);
 
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
-            return;
-        }
+        screenSession =
+                sessionManager.getSessionSnapshot();
 
-        expectedAdminId =
-                sessionManager.getUserId().trim();
+        passwordViewModel =
+                new ViewModelProvider(this)
+                        .get(PasswordViewModel.class);
 
         EdgeToEdge.enable(this);
 
@@ -99,9 +293,49 @@ public final class AdminChangePasswordActivity
         setupWindowInsets();
         initViews();
         setupPasswordFieldSecurity();
-        setupToolbar();
         setupListeners();
-        setupBackPressed();
+        setupBackHandler();
+
+        initialized = true;
+
+        restoreOperationState(savedInstanceState);
+
+        if (hasDifferentActiveSession()) {
+
+            finish();
+
+            return;
+        }
+
+        passwordViewModel.result.observe(
+                this,
+                result -> {
+
+                    if (result != null
+                            && isActivityActive()) {
+
+                        handlePasswordResult(result);
+                    }
+                }
+        );
+
+        if (passwordViewModel.running) {
+
+            showLoadingState(
+                    "Đang xử lý yêu cầu đổi mật khẩu..."
+            );
+
+            return;
+        }
+
+        if (passwordViewModel.result.getValue() != null) {
+
+            return;
+        }
+
+        if (!ensureAdminSession()) {
+            return;
+        }
 
         loadAdminAccount();
     }
@@ -110,7 +344,14 @@ public final class AdminChangePasswordActivity
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (!initialized || !isActivityActive()) {
+            return;
+        }
+
+        if (passwordViewModel.running
+                || passwordViewModel.result.getValue() != null
+                || isResultDisplayed) {
+
             return;
         }
 
@@ -118,35 +359,31 @@ public final class AdminChangePasswordActivity
     }
 
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminChangePasswordRoot
         );
 
-        final int initialLeft =
-                root.getPaddingLeft();
-
-        final int initialTop =
-                root.getPaddingTop();
-
-        final int initialRight =
-                root.getPaddingRight();
-
-        final int initialBottom =
-                root.getPaddingBottom();
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat.Type.systemBars()
+                                            | WindowInsetsCompat.Type.ime()
+                            );
 
                     view.setPadding(
-                            initialLeft + insets.left,
-                            initialTop + insets.top,
-                            initialRight + insets.right,
-                            initialBottom + insets.bottom
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
                     );
 
                     return windowInsets;
@@ -157,120 +394,158 @@ public final class AdminChangePasswordActivity
     }
 
     private void initViews() {
-        toolbarAdminChangePassword = findViewById(
-                R.id.toolbarAdminChangePassword
-        );
 
-        scrollAdminChangePasswordContent = findViewById(
-                R.id.scrollAdminChangePasswordContent
-        );
-
-        txtAdminChangePasswordEmail = findViewById(
-                R.id.txtAdminChangePasswordEmail
-        );
-
-        txtAdminChangePasswordRole = findViewById(
-                R.id.txtAdminChangePasswordRole
-        );
-
-        txtAdminChangePasswordErrorMessage = findViewById(
-                R.id.txtAdminChangePasswordErrorMessage
-        );
-
-        tilAdminChangePasswordCurrent = findViewById(
+        tilCurrentPassword = findViewById(
                 R.id.tilAdminChangePasswordCurrent
         );
 
-        tilAdminChangePasswordNew = findViewById(
+        tilNewPassword = findViewById(
                 R.id.tilAdminChangePasswordNew
         );
 
-        tilAdminChangePasswordConfirm = findViewById(
+        tilConfirmPassword = findViewById(
                 R.id.tilAdminChangePasswordConfirm
         );
 
-        edtAdminChangePasswordCurrent = findViewById(
+        edtCurrentPassword = findViewById(
                 R.id.edtAdminChangePasswordCurrent
         );
 
-        edtAdminChangePasswordNew = findViewById(
+        edtNewPassword = findViewById(
                 R.id.edtAdminChangePasswordNew
         );
 
-        edtAdminChangePasswordConfirm = findViewById(
+        edtConfirmPassword = findViewById(
                 R.id.edtAdminChangePasswordConfirm
-        );
-
-        btnAdminChangePasswordSave = findViewById(
-                R.id.btnAdminChangePasswordSave
-        );
-
-        btnAdminChangePasswordCancel = findViewById(
-                R.id.btnAdminChangePasswordCancel
-        );
-
-        btnAdminChangePasswordRetry = findViewById(
-                R.id.btnAdminChangePasswordRetry
-        );
-
-        layoutAdminChangePasswordLoading = findViewById(
-                R.id.layoutAdminChangePasswordLoading
-        );
-
-        layoutAdminChangePasswordError = findViewById(
-                R.id.layoutAdminChangePasswordError
-        );
-
-        layoutAdminChangePasswordActions = findViewById(
-                R.id.layoutAdminChangePasswordActions
-        );
-
-        layoutAdminChangePasswordSaving = findViewById(
-                R.id.layoutAdminChangePasswordSaving
         );
     }
 
     private void setupPasswordFieldSecurity() {
-        edtAdminChangePasswordCurrent.setSaveEnabled(
-                false
-        );
 
-        edtAdminChangePasswordNew.setSaveEnabled(
-                false
-        );
+        edtCurrentPassword.setSaveEnabled(false);
+        edtNewPassword.setSaveEnabled(false);
+        edtConfirmPassword.setSaveEnabled(false);
 
-        edtAdminChangePasswordConfirm.setSaveEnabled(
-                false
-        );
+        tilCurrentPassword.setSaveEnabled(false);
+        tilNewPassword.setSaveEnabled(false);
+        tilConfirmPassword.setSaveEnabled(false);
+
+        maskPasswordFields();
     }
 
-    private void setupToolbar() {
-        toolbarAdminChangePassword
-                .setNavigationOnClickListener(
-                        view -> requestExit()
-                );
+    private void maskPasswordFields() {
+
+        edtCurrentPassword.setTransformationMethod(
+                PasswordTransformationMethod.getInstance()
+        );
+
+        edtNewPassword.setTransformationMethod(
+                PasswordTransformationMethod.getInstance()
+        );
+
+        edtConfirmPassword.setTransformationMethod(
+                PasswordTransformationMethod.getInstance()
+        );
     }
 
     private void setupListeners() {
-        btnAdminChangePasswordSave.setOnClickListener(
-                view -> changePassword()
+
+        MaterialToolbar toolbar = findViewById(
+                R.id.toolbarAdminChangePassword
         );
 
-        btnAdminChangePasswordCancel.setOnClickListener(
-                view -> requestExit()
+        toolbar.setNavigationOnClickListener(
+                v -> requestExit()
         );
 
-        btnAdminChangePasswordRetry.setOnClickListener(
-                view -> loadAdminAccount()
+        view(R.id.btnAdminChangePasswordSave)
+                .setOnClickListener(
+                        v -> confirmChangePassword()
+                );
+
+        view(R.id.btnAdminChangePasswordCancel)
+                .setOnClickListener(
+                        v -> requestExit()
+                );
+
+        view(R.id.btnAdminChangePasswordRetry)
+                .setOnClickListener(
+                        v -> loadAdminAccount()
+                );
+
+        view(R.id.btnAdminChangePasswordLogin)
+                .setOnClickListener(
+                        v -> redirectToLogin()
+                );
+
+        edtConfirmPassword.setOnEditorActionListener(
+                (v, actionId, event) -> {
+
+                    if (actionId == EditorInfo.IME_ACTION_DONE) {
+
+                        hideKeyboard();
+
+                        if (canEditForm()
+                                && validateInputs(false)) {
+
+                            confirmChangePassword();
+                        }
+
+                        return true;
+                    }
+
+                    return false;
+                }
         );
+
+        TextWatcher watcher = new TextWatcher() {
+
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s,
+                    int start,
+                    int count,
+                    int after
+            ) {
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s,
+                    int start,
+                    int before,
+                    int count
+            ) {
+                if (!initialized || isBinding) {
+                    return;
+                }
+
+                clearInputErrors();
+
+                updateFormState();
+            }
+
+            @Override
+            public void afterTextChanged(
+                    Editable editable
+            ) {
+            }
+        };
+
+        edtCurrentPassword.addTextChangedListener(watcher);
+        edtNewPassword.addTextChangedListener(watcher);
+        edtConfirmPassword.addTextChangedListener(watcher);
     }
 
-    private void setupBackPressed() {
+    private void setupBackHandler() {
+
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
+
                     @Override
                     public void handleOnBackPressed() {
+
                         requestExit();
                     }
                 }
@@ -278,588 +553,1044 @@ public final class AdminChangePasswordActivity
     }
 
     private void loadAdminAccount() {
-        if (isLoading
-                || isSaving
-                || isRedirectingToLogin) {
-            return;
-        }
 
-        if (!ensureAdminSession()) {
+        if (!initialized
+                || !isActivityActive()
+                || isLoading
+                || passwordViewModel.running
+                || isResultDisplayed
+                || !ensureAdminSession()) {
+
             return;
         }
 
         isLoading = true;
         isAccountLoaded = false;
+        currentAdmin = null;
 
-        final int currentGeneration =
-                ++requestGeneration;
+        int version = ++requestVersion;
 
-        showLoadingState();
+        showLoadingState(
+                "Đang kiểm tra thông tin tài khoản..."
+        );
 
-        executor.execute(() -> {
-            User loadedAdmin = null;
-            RuntimeException loadError = null;
+        AdminProfileRemoteRepository.getMyProfile(
+                getApplicationContext(),
+                new AdminProfileRemoteRepository
+                        .ResultCallback<User>() {
 
-            try {
-                loadedAdmin =
-                        AdminProfileRepository.getCurrentAdmin(
-                                getApplicationContext()
-                        );
+                    @Override
+                    public void onSuccess(
+                            @NonNull User admin
+                    ) {
+                        runOnUiThread(() -> {
 
-            } catch (RuntimeException exception) {
-                loadError = exception;
-            }
+                            if (!canHandleAccountResult(
+                                    version
+                            )) {
+                                return;
+                            }
 
-            final User resultAdmin = loadedAdmin;
-            final RuntimeException resultError = loadError;
+                            isLoading = false;
 
-            runOnUiThread(() -> {
-                if (!isActivityActive()
-                        || currentGeneration != requestGeneration) {
-                    return;
-                }
+                            if (!isValidCurrentAdmin(admin)) {
 
-                isLoading = false;
+                                showErrorState(
+                                        "Thông tin tài khoản ADMIN "
+                                                + "không hợp lệ."
+                                );
 
-                if (!ensureAdminSession()) {
-                    return;
-                }
+                                return;
+                            }
 
-                if (resultError instanceof SecurityException) {
-                    redirectToLogin();
-                    return;
-                }
+                            currentAdmin = admin;
+                            isAccountLoaded = true;
 
-                if (resultError != null) {
-                    String message =
-                            resultError.getMessage();
+                            bindAdminAccount(admin);
 
-                    if (message == null
-                            || message.trim().isEmpty()) {
-                        message =
-                                "Không thể tải thông tin tài khoản Admin.";
+                            showContentState();
+
+                            if (pendingWarning != null) {
+
+                                showWarning(pendingWarning);
+
+                                pendingWarning = null;
+                            }
+                        });
                     }
 
-                    showErrorState(message);
-                    return;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        runOnUiThread(() -> {
+
+                            if (!canHandleAccountResult(
+                                    version
+                            )) {
+                                return;
+                            }
+
+                            isLoading = false;
+                            isAccountLoaded = false;
+                            currentAdmin = null;
+
+                            showErrorState(message);
+                        });
+                    }
                 }
-
-                if (resultAdmin == null
-                        || !resultAdmin.isAdmin()
-                        || !expectedAdminId.equals(
-                        resultAdmin.getUserId()
-                )) {
-
-                    showErrorState(
-                            "Thông tin tài khoản Admin không hợp lệ."
-                    );
-                    return;
-                }
-
-                bindAdminAccount(resultAdmin);
-
-                isAccountLoaded = true;
-
-                showContentState();
-            });
-        });
+        );
     }
 
     private void bindAdminAccount(
-            User admin
+            @NonNull User admin
     ) {
-        txtAdminChangePasswordEmail.setText(
-                admin.getEmail()
-        );
+        text(R.id.txtAdminChangePasswordEmail)
+                .setText(admin.getEmail());
 
-        txtAdminChangePasswordRole.setText(
-                "Quản trị viên"
-        );
-
-        clearPasswordFields();
-        clearInputErrors();
-    }
-
-    private void changePassword() {
-        if (isLoading
-                || isSaving
-                || isRedirectingToLogin) {
-            return;
-        }
-
-        if (!ensureAdminSession()) {
-            return;
-        }
-
-        if (!isAccountLoaded) {
-            showToast(
-                    "Chưa tải được thông tin tài khoản Admin."
-            );
-            return;
-        }
-
-        clearInputErrors();
-
-        String currentPassword = getPasswordText(
-                edtAdminChangePasswordCurrent
-        );
-
-        String newPassword = getPasswordText(
-                edtAdminChangePasswordNew
-        );
-
-        String confirmPassword = getPasswordText(
-                edtAdminChangePasswordConfirm
-        );
-
-        if (!validateInputs(
-                currentPassword,
-                newPassword,
-                confirmPassword
-        )) {
-            return;
-        }
-
-        isSaving = true;
-
-        final int currentGeneration =
-                ++requestGeneration;
-
-        showSavingState();
-
-        executor.execute(() -> {
-            AuthRepository.AuthResult authResult = null;
-            RuntimeException saveError = null;
-
-            try {
-                authResult =
-                        AuthRepository.changeCurrentUserPassword(
-                                getApplicationContext(),
-                                currentPassword,
-                                newPassword
-                        );
-
-            } catch (RuntimeException exception) {
-                saveError = exception;
-            }
-
-            final AuthRepository.AuthResult result =
-                    authResult;
-
-            final RuntimeException resultError =
-                    saveError;
-
-            runOnUiThread(() -> {
-                if (!isActivityActive()
-                        || currentGeneration != requestGeneration) {
-                    return;
-                }
-
-                isSaving = false;
-
-                if (!ensureAdminSession()) {
-                    return;
-                }
-
-                restoreFormState();
-
-                if (resultError != null) {
-                    clearPasswordFields();
-
-                    showToast(
-                            "Không thể xử lý yêu cầu đổi mật khẩu."
-                    );
-                    return;
-                }
-
-                if (result == null) {
-                    clearPasswordFields();
-
-                    showToast(
-                            "Không nhận được kết quả xác thực."
-                    );
-                    return;
-                }
-
-                if (result.getStatus()
-                        == AuthRepository.AuthStatus.SESSION_INVALID) {
-
-                    clearPasswordFields();
-                    redirectToLogin();
-                    return;
-                }
-
-                if (result.isSuccess()) {
-                    clearPasswordFields();
-
-                    showToast(
-                            "Đổi mật khẩu thành công."
-                    );
-
-                    setResult(RESULT_OK);
-                    finish();
-                    return;
-                }
-
-                if (result.getStatus()
-                        == AuthRepository.AuthStatus.NOT_IMPLEMENTED) {
-
-                    clearPasswordFields();
-
-                    showBackendUnavailableDialog(
-                            result.getMessage()
-                    );
-                    return;
-                }
-
-                String message = result.getMessage();
-
-                if (message == null
-                        || message.trim().isEmpty()) {
-                    message =
-                            "Không thể thay đổi mật khẩu.";
-                }
-
-                showToast(message);
-            });
-        });
+        text(R.id.txtAdminChangePasswordRole)
+                .setText("Quản trị viên");
     }
 
     private boolean validateInputs(
-            String currentPassword,
-            String newPassword,
-            String confirmPassword
+            boolean showErrors
     ) {
-        if (currentPassword.isEmpty()) {
-            tilAdminChangePasswordCurrent.setError(
-                    "Vui lòng nhập mật khẩu hiện tại."
-            );
+        String currentPassword =
+                getPasswordText(edtCurrentPassword);
 
-            edtAdminChangePasswordCurrent.requestFocus();
+        String newPassword =
+                getPasswordText(edtNewPassword);
+
+        String confirmPassword =
+                getPasswordText(edtConfirmPassword);
+
+        String validationError =
+                AdminChangePasswordRemoteRepository
+                        .validatePasswords(
+                                currentPassword,
+                                newPassword,
+                                confirmPassword
+                        );
+
+        if (validationError == null) {
+
+            return true;
+        }
+
+        if (!showErrors) {
+
             return false;
         }
 
-        if (currentPassword.length()
-                > MAX_PASSWORD_LENGTH) {
+        clearInputErrors();
 
-            tilAdminChangePasswordCurrent.setError(
-                    "Mật khẩu hiện tại vượt quá độ dài cho phép."
+        if (currentPassword.isEmpty()) {
+
+            tilCurrentPassword.setError(
+                    "Vui lòng nhập mật khẩu hiện tại."
             );
 
-            edtAdminChangePasswordCurrent.requestFocus();
+            edtCurrentPassword.requestFocus();
+
             return false;
         }
 
         if (newPassword.isEmpty()) {
-            tilAdminChangePasswordNew.setError(
+
+            tilNewPassword.setError(
                     "Vui lòng nhập mật khẩu mới."
             );
 
-            edtAdminChangePasswordNew.requestFocus();
+            edtNewPassword.requestFocus();
+
             return false;
         }
 
-        if (newPassword.length()
-                < MIN_PASSWORD_LENGTH) {
+        if (!AdminChangePasswordRemoteRepository
+                .isValidNewPassword(newPassword)) {
 
-            tilAdminChangePasswordNew.setError(
-                    "Mật khẩu mới phải có ít nhất 8 ký tự."
+            tilNewPassword.setError(
+                    "Mật khẩu mới phải từ 8 đến 128 ký tự."
             );
 
-            edtAdminChangePasswordNew.requestFocus();
+            edtNewPassword.requestFocus();
+
             return false;
         }
 
-        if (newPassword.length()
-                > MAX_PASSWORD_LENGTH) {
+        if (currentPassword.equals(newPassword)) {
 
-            tilAdminChangePasswordNew.setError(
-                    "Mật khẩu mới không được vượt quá 128 ký tự."
-            );
-
-            edtAdminChangePasswordNew.requestFocus();
-            return false;
-        }
-
-        if (newPassword.equals(currentPassword)) {
-            tilAdminChangePasswordNew.setError(
+            tilNewPassword.setError(
                     "Mật khẩu mới phải khác mật khẩu hiện tại."
             );
 
-            edtAdminChangePasswordNew.requestFocus();
+            edtNewPassword.requestFocus();
+
             return false;
         }
 
         if (confirmPassword.isEmpty()) {
-            tilAdminChangePasswordConfirm.setError(
+
+            tilConfirmPassword.setError(
                     "Vui lòng xác nhận mật khẩu mới."
             );
 
-            edtAdminChangePasswordConfirm.requestFocus();
+            edtConfirmPassword.requestFocus();
+
             return false;
         }
 
         if (!newPassword.equals(confirmPassword)) {
-            tilAdminChangePasswordConfirm.setError(
-                    "Xác nhận mật khẩu mới không khớp."
+
+            tilConfirmPassword.setError(
+                    "Mật khẩu xác nhận không khớp."
             );
 
-            edtAdminChangePasswordConfirm.requestFocus();
+            edtConfirmPassword.requestFocus();
+
             return false;
         }
 
-        return true;
+        showToast(validationError);
+
+        return false;
     }
 
-    private void clearInputErrors() {
-        tilAdminChangePasswordCurrent.setError(null);
-        tilAdminChangePasswordNew.setError(null);
-        tilAdminChangePasswordConfirm.setError(null);
-    }
+    private void confirmChangePassword() {
 
-    private void clearPasswordFields() {
-        edtAdminChangePasswordCurrent.setText("");
-        edtAdminChangePasswordNew.setText("");
-        edtAdminChangePasswordConfirm.setText("");
-    }
+        if (!canEditForm()
+                || !ensureAdminSession()) {
 
-    private String getPasswordText(
-            TextInputEditText editText
-    ) {
-        Editable editable = editText.getText();
-
-        if (editable == null) {
-            return "";
-        }
-
-        return editable.toString();
-    }
-
-    private boolean hasEnteredPassword() {
-        if (edtAdminChangePasswordCurrent == null
-                || edtAdminChangePasswordNew == null
-                || edtAdminChangePasswordConfirm == null) {
-            return false;
-        }
-
-        return !getPasswordText(
-                edtAdminChangePasswordCurrent
-        ).isEmpty()
-                || !getPasswordText(
-                edtAdminChangePasswordNew
-        ).isEmpty()
-                || !getPasswordText(
-                edtAdminChangePasswordConfirm
-        ).isEmpty();
-    }
-
-    private void requestExit() {
-        if (isSaving) {
-            showToast(
-                    "Đang xử lý yêu cầu đổi mật khẩu."
-            );
             return;
         }
 
-        if (isLoading || !hasEnteredPassword()) {
+        if (!validateInputs(true)) {
+            return;
+        }
+
+        hideKeyboard();
+
+        maskPasswordFields();
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Xác nhận đổi mật khẩu")
+                        .setMessage(
+                                "Sau khi đổi mật khẩu thành công, "
+                                        + "các phiên đăng nhập cũ "
+                                        + "sẽ không còn hợp lệ.\n\n"
+                                        + "Bạn cần đăng nhập lại "
+                                        + "bằng mật khẩu mới.\n\n"
+                                        + "Bạn có muốn tiếp tục không?"
+                        )
+                        .setNegativeButton(
+                                "Hủy",
+                                null
+                        )
+                        .setPositiveButton(
+                                "Xác nhận",
+                                null
+                        )
+                        .create();
+
+        showTrackedDialog(dialog);
+
+        dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener(v -> {
+
+            dismissTrackedDialog(dialog);
+
+            submitChangePassword();
+        });
+    }
+
+    private void submitChangePassword() {
+
+        if (!canEditForm()
+                || !ensureAdminSession()
+                || !validateInputs(true)) {
+
+            return;
+        }
+
+        ChangePasswordRequest request =
+                new ChangePasswordRequest(
+                        getPasswordText(edtCurrentPassword),
+                        getPasswordText(edtNewPassword)
+                );
+
+        hideKeyboard();
+
+        hideWarning();
+
+        clearPasswordFields();
+
+        showSavingState();
+
+        passwordViewModel.submit(
+                getApplicationContext(),
+                screenSession.getGeneration(),
+                request
+        );
+
+        updateFormState();
+    }
+
+    private void handlePasswordResult(
+            @NonNull PasswordResult result
+    ) {
+        if (!isActivityActive()) {
+            return;
+        }
+
+        if (hasDifferentActiveSession()) {
+
+            clearPasswordFields();
+
             finish();
+
             return;
         }
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Hủy đổi mật khẩu?")
-                .setMessage(
-                        "Các mật khẩu đã nhập sẽ không được lưu. "
-                                + "Bạn có chắc chắn muốn thoát?"
-                )
-                .setNegativeButton(
-                        "Tiếp tục chỉnh sửa",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .setPositiveButton(
-                        "Thoát",
-                        (dialog, which) -> {
-                            clearPasswordFields();
-                            finish();
-                        }
-                )
-                .show();
+        clearPasswordFields();
+
+        switch (result.type) {
+
+            case SUCCESS:
+
+                setResult(RESULT_OK);
+
+                clearExpectedSession();
+
+                showResultState(
+                        ResultType.SUCCESS,
+                        "Đổi mật khẩu thành công",
+                        result.message
+                );
+
+                break;
+
+            case ERROR:
+
+                handleRejectedRequest(
+                        result.message
+                );
+
+                break;
+
+            case UNKNOWN:
+
+                clearExpectedSession();
+
+                showResultState(
+                        ResultType.UNKNOWN,
+                        "Chưa xác định kết quả",
+                        result.message
+                );
+
+                break;
+
+            case REAUTHENTICATION_REQUIRED:
+
+                clearExpectedSession();
+
+                showResultState(
+                        ResultType.REAUTHENTICATION_REQUIRED,
+                        "Cần đăng nhập lại",
+                        result.message
+                );
+
+                break;
+        }
     }
 
-    private void showBackendUnavailableDialog(
-            String message
+    private void handleRejectedRequest(
+            @NonNull String message
     ) {
-        String displayMessage = message;
+        passwordViewModel.clearError();
 
-        if (displayMessage == null
-                || displayMessage.trim().isEmpty()) {
-            displayMessage =
-                    "Chức năng đổi mật khẩu chưa được "
-                            + "kết nối với Backend.";
+        if (!ensureAdminSession()) {
+
+            return;
         }
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Chưa thể đổi mật khẩu")
-                .setMessage(displayMessage)
-                .setPositiveButton(
-                        "Đã hiểu",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .show();
+        visible(
+                R.id.layoutAdminChangePasswordSaving,
+                false
+        );
+
+        if (!isAccountLoaded
+                || currentAdmin == null) {
+
+            pendingWarning = message;
+
+            loadAdminAccount();
+
+            return;
+        }
+
+        showContentState();
+
+        showWarning(message);
+
+        if ("Mật khẩu hiện tại không chính xác."
+                .equals(message)) {
+
+            tilCurrentPassword.setError(
+                    "Mật khẩu hiện tại không chính xác."
+            );
+        }
+
+        updateFormState();
     }
 
-    private void showLoadingState() {
-        scrollAdminChangePasswordContent.setVisibility(
-                View.GONE
+    private void showWarning(
+            @NonNull String message
+    ) {
+        text(R.id.txtAdminChangePasswordWarning)
+                .setText(message);
+
+        visible(
+                R.id.cardAdminChangePasswordWarning,
+                true
         );
 
-        layoutAdminChangePasswordActions.setVisibility(
-                View.GONE
+        NestedScrollView scroll =
+                findViewById(
+                        R.id.scrollAdminChangePasswordContent
+                );
+
+        scroll.post(() -> {
+
+            if (isActivityActive()) {
+
+                scroll.fullScroll(
+                        View.FOCUS_DOWN
+                );
+            }
+        });
+    }
+
+    private void hideWarning() {
+
+        visible(
+                R.id.cardAdminChangePasswordWarning,
+                false
+        );
+    }
+
+    private void showLoadingState(
+            @NonNull String message
+    ) {
+        visible(
+                R.id.scrollAdminChangePasswordContent,
+                false
         );
 
-        layoutAdminChangePasswordError.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminChangePasswordActions,
+                false
         );
 
-        layoutAdminChangePasswordLoading.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.layoutAdminChangePasswordError,
+                false
         );
+
+        visible(
+                R.id.layoutAdminChangePasswordResult,
+                false
+        );
+
+        text(R.id.txtAdminChangePasswordLoadingMessage)
+                .setText(message);
+
+        visible(
+                R.id.layoutAdminChangePasswordLoading,
+                true
+        );
+
+        updateFormState();
     }
 
     private void showContentState() {
-        layoutAdminChangePasswordLoading.setVisibility(
-                View.GONE
+
+        visible(
+                R.id.layoutAdminChangePasswordLoading,
+                false
         );
 
-        layoutAdminChangePasswordError.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminChangePasswordError,
+                false
         );
 
-        scrollAdminChangePasswordContent.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.layoutAdminChangePasswordResult,
+                false
         );
 
-        layoutAdminChangePasswordActions.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.layoutAdminChangePasswordSaving,
+                false
         );
 
-        layoutAdminChangePasswordSaving.setVisibility(
-                View.GONE
+        visible(
+                R.id.scrollAdminChangePasswordContent,
+                true
         );
 
-        setFormEnabled(true);
+        visible(
+                R.id.layoutAdminChangePasswordActions,
+                true
+        );
+
+        updateFormState();
     }
 
     private void showErrorState(
-            String message
+            @Nullable String message
     ) {
-        layoutAdminChangePasswordLoading.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminChangePasswordLoading,
+                false
         );
 
-        scrollAdminChangePasswordContent.setVisibility(
-                View.GONE
+        visible(
+                R.id.scrollAdminChangePasswordContent,
+                false
         );
 
-        layoutAdminChangePasswordActions.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminChangePasswordActions,
+                false
         );
 
-        txtAdminChangePasswordErrorMessage.setText(
-                message
+        visible(
+                R.id.layoutAdminChangePasswordResult,
+                false
         );
 
-        layoutAdminChangePasswordError.setVisibility(
-                View.VISIBLE
+        text(R.id.txtAdminChangePasswordErrorMessage)
+                .setText(
+                        displayMessage(
+                                message,
+                                "Không thể tải thông tin tài khoản."
+                        )
+                );
+
+        visible(
+                R.id.layoutAdminChangePasswordError,
+                true
         );
+
+        updateFormState();
     }
 
     private void showSavingState() {
-        setFormEnabled(false);
 
-        layoutAdminChangePasswordSaving.setVisibility(
-                View.VISIBLE
+        text(R.id.txtAdminChangePasswordSavingMessage)
+                .setText(
+                        "Đang cập nhật mật khẩu..."
+                );
+
+        visible(
+                R.id.layoutAdminChangePasswordSaving,
+                true
         );
     }
 
-    private void restoreFormState() {
-        layoutAdminChangePasswordSaving.setVisibility(
-                View.GONE
-        );
-
-        setFormEnabled(true);
-    }
-
-    private void setFormEnabled(
-            boolean enabled
+    private void showResultState(
+            @NonNull ResultType type,
+            @NonNull String title,
+            @NonNull String message
     ) {
-        edtAdminChangePasswordCurrent.setEnabled(
-                enabled
+        isResultDisplayed = true;
+        isAccountLoaded = false;
+        isLoading = false;
+        currentAdmin = null;
+
+        ++requestVersion;
+
+        hideKeyboard();
+
+        clearPasswordFields();
+
+        visible(
+                R.id.layoutAdminChangePasswordLoading,
+                false
         );
 
-        edtAdminChangePasswordNew.setEnabled(
-                enabled
+        visible(
+                R.id.layoutAdminChangePasswordError,
+                false
         );
 
-        edtAdminChangePasswordConfirm.setEnabled(
-                enabled
+        visible(
+                R.id.scrollAdminChangePasswordContent,
+                false
         );
 
-        btnAdminChangePasswordSave.setEnabled(
-                enabled
+        visible(
+                R.id.layoutAdminChangePasswordActions,
+                false
         );
 
-        btnAdminChangePasswordCancel.setEnabled(
-                enabled
+        visible(
+                R.id.layoutAdminChangePasswordSaving,
+                false
+        );
+
+        text(R.id.txtAdminChangePasswordEmail)
+                .setText("");
+
+        text(R.id.txtAdminChangePasswordResultTitle)
+                .setText(title);
+
+        text(R.id.txtAdminChangePasswordResultMessage)
+                .setText(message);
+
+        ImageView imgResult = findViewById(
+                R.id.imgAdminChangePasswordResult
+        );
+
+        MaterialCardView cardResult = findViewById(
+                R.id.cardAdminChangePasswordResultIcon
+        );
+
+        int colorResource;
+
+        if (type == ResultType.SUCCESS) {
+
+            imgResult.setImageResource(
+                    android.R.drawable.checkbox_on_background
+            );
+
+            colorResource = R.color.success;
+
+        } else if (type == ResultType.UNKNOWN) {
+
+            imgResult.setImageResource(
+                    android.R.drawable.ic_dialog_alert
+            );
+
+            colorResource = R.color.status_pending;
+
+        } else {
+
+            imgResult.setImageResource(
+                    android.R.drawable.ic_lock_lock
+            );
+
+            colorResource = R.color.primary_dark;
+        }
+
+        int resultColor =
+                ContextCompat.getColor(
+                        this,
+                        colorResource
+                );
+
+        int surfaceColor =
+                ContextCompat.getColor(
+                        this,
+                        R.color.surface
+                );
+
+        imgResult.setColorFilter(resultColor);
+
+        cardResult.setCardBackgroundColor(
+                ColorUtils.blendARGB(
+                        surfaceColor,
+                        resultColor,
+                        0.14f
+                )
+        );
+
+        visible(
+                R.id.layoutAdminChangePasswordResult,
+                true
+        );
+
+        updateFormState();
+    }
+
+    private void updateFormState() {
+
+        if (!initialized) {
+
+            return;
+        }
+
+        boolean canEdit =
+                canEditForm();
+
+        boolean saving =
+                passwordViewModel.running;
+
+        tilCurrentPassword.setEnabled(canEdit);
+        tilNewPassword.setEnabled(canEdit);
+        tilConfirmPassword.setEnabled(canEdit);
+
+        edtCurrentPassword.setEnabled(canEdit);
+        edtNewPassword.setEnabled(canEdit);
+        edtConfirmPassword.setEnabled(canEdit);
+
+        view(R.id.btnAdminChangePasswordSave)
+                .setEnabled(
+                        canEdit && validateInputs(false)
+                );
+
+        view(R.id.btnAdminChangePasswordCancel)
+                .setEnabled(
+                        !saving && activeDialog == null
+                );
+
+        view(R.id.btnAdminChangePasswordRetry)
+                .setEnabled(
+                        !isLoading
+                                && !saving
+                                && !isResultDisplayed
+                );
+
+        view(R.id.btnAdminChangePasswordLogin)
+                .setEnabled(
+                        isResultDisplayed
+                );
+
+        visible(
+                R.id.layoutAdminChangePasswordSaving,
+                saving && isAccountLoaded
+        );
+    }
+
+    private boolean canEditForm() {
+
+        return initialized
+                && isActivityActive()
+                && isAccountLoaded
+                && currentAdmin != null
+                && !isLoading
+                && !passwordViewModel.running
+                && !isResultDisplayed
+                && passwordViewModel.result.getValue() == null
+                && activeDialog == null
+                && hasValidAdminSession();
+    }
+
+    private void requestExit() {
+
+        if (!isActivityActive()) {
+            return;
+        }
+
+        if (passwordViewModel.running) {
+
+            showToast(
+                    "Đang xử lý yêu cầu đổi mật khẩu."
+            );
+
+            return;
+        }
+
+        if (isResultDisplayed) {
+
+            redirectToLogin();
+
+            return;
+        }
+
+        if (activeDialog != null) {
+
+            return;
+        }
+
+        if (!hasEnteredPassword()) {
+
+            clearPasswordFields();
+
+            finish();
+
+            return;
+        }
+
+        hideKeyboard();
+
+        maskPasswordFields();
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Hủy đổi mật khẩu?")
+                        .setMessage(
+                                "Các mật khẩu đã nhập "
+                                        + "sẽ không được lưu.\n\n"
+                                        + "Bạn có chắc chắn muốn thoát?"
+                        )
+                        .setNegativeButton(
+                                "Tiếp tục chỉnh sửa",
+                                null
+                        )
+                        .setPositiveButton(
+                                "Thoát",
+                                (dialogInterface, which) -> {
+
+                                    clearPasswordFields();
+
+                                    setResult(RESULT_CANCELED);
+
+                                    finish();
+                                }
+                        )
+                        .create();
+
+        showTrackedDialog(dialog);
+    }
+
+    private void showTrackedDialog(
+            @NonNull AlertDialog dialog
+    ) {
+        if (activeDialog != null) {
+
+            dismissTrackedDialog(activeDialog);
+        }
+
+        activeDialog = dialog;
+
+        dialog.setOnDismissListener(
+                dismissed -> {
+
+                    if (activeDialog == dialog) {
+
+                        activeDialog = null;
+                    }
+
+                    if (initialized
+                            && isActivityActive()) {
+
+                        updateFormState();
+                    }
+                }
+        );
+
+        dialog.show();
+
+        updateFormState();
+    }
+
+    private void dismissTrackedDialog(
+            @NonNull AlertDialog dialog
+    ) {
+        if (activeDialog == dialog) {
+
+            activeDialog = null;
+        }
+
+        dialog.dismiss();
+    }
+
+    private void clearInputErrors() {
+
+        tilCurrentPassword.setError(null);
+
+        tilNewPassword.setError(null);
+
+        tilConfirmPassword.setError(null);
+    }
+
+    private void clearPasswordFields() {
+
+        if (edtCurrentPassword == null) {
+
+            return;
+        }
+
+        isBinding = true;
+
+        edtCurrentPassword.setText("");
+
+        edtNewPassword.setText("");
+
+        edtConfirmPassword.setText("");
+
+        clearInputErrors();
+
+        maskPasswordFields();
+
+        isBinding = false;
+    }
+
+    private boolean hasEnteredPassword() {
+
+        return !getPasswordText(
+                edtCurrentPassword
+        ).isEmpty()
+                || !getPasswordText(
+                edtNewPassword
+        ).isEmpty()
+                || !getPasswordText(
+                edtConfirmPassword
+        ).isEmpty();
+    }
+
+    @NonNull
+    private static String getPasswordText(
+            @NonNull TextInputEditText editText
+    ) {
+        Editable editable =
+                editText.getText();
+
+        return editable == null
+                ? ""
+                : editable.toString();
+    }
+
+    private boolean isValidCurrentAdmin(
+            @Nullable User admin
+    ) {
+        return screenSession != null
+                && AdminProfileRemoteRepository
+                .isValidAdminProfile(admin)
+                && screenSession.getUserId().equals(
+                admin.getUserId()
         );
     }
 
     private boolean hasValidAdminSession() {
+
         if (sessionManager == null
-                || !sessionManager.isAdmin()) {
+                || screenSession == null
+                || !screenSession.isAuthenticated()
+                || !SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                || !AdminChangePasswordRemoteRepository
+                .isValidUuid(
+                        screenSession.getUserId()
+                )) {
+
             return false;
         }
 
-        String userId =
-                sessionManager.getUserId();
+        return sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        );
+    }
 
-        return userId != null
-                && !userId.trim().isEmpty();
+    private boolean hasDifferentActiveSession() {
+
+        if (sessionManager == null
+                || passwordViewModel == null
+                || passwordViewModel.generation == null) {
+
+            return false;
+        }
+
+        SessionManager.SessionSnapshot current =
+                sessionManager.getSessionSnapshot();
+
+        return current != null
+                && current.isAuthenticated()
+                && !Objects.equals(
+                passwordViewModel.generation,
+                current.getGeneration()
+        );
     }
 
     private boolean ensureAdminSession() {
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+
+        if (hasValidAdminSession()) {
+
+            return true;
+        }
+
+        if (!isActivityActive()) {
+
             return false;
         }
 
-        String currentAdminId =
-                sessionManager.getUserId().trim();
+        clearPasswordFields();
 
-        if (expectedAdminId != null
-                && !expectedAdminId.equals(currentAdminId)) {
+        if (sessionManager.hasAuthenticatedSession()) {
 
             showToast(
                     "Phiên tài khoản đã thay đổi."
             );
 
             finish();
+
             return false;
         }
 
-        return true;
+        if (screenSession != null) {
+
+            sessionManager.logoutIfCurrent(
+                    screenSession
+            );
+        }
+
+        redirectToLogin();
+
+        return false;
+    }
+
+    private void clearExpectedSession() {
+
+        if (sessionManager == null
+                || passwordViewModel.generation == null) {
+
+            return;
+        }
+
+        SessionManager.SessionSnapshot current =
+                sessionManager.getSessionSnapshot();
+
+        if (current != null
+                && Objects.equals(
+                passwordViewModel.generation,
+                current.getGeneration()
+        )) {
+
+            sessionManager.logoutIfCurrent(current);
+        }
     }
 
     private void redirectToLogin() {
-        if (isFinishing() || isDestroyed()) {
+
+        if (!isActivityActive()) {
+
+            return;
+        }
+
+        clearPasswordFields();
+
+        if (hasDifferentActiveSession()) {
+
+            finish();
+
+            return;
+        }
+
+        if (isResultDisplayed) {
+
+            clearExpectedSession();
+        }
+
+        if (sessionManager.hasAuthenticatedSession()) {
+
+            finish();
+
             return;
         }
 
         isRedirectingToLogin = true;
-        requestGeneration++;
+
+        ++requestVersion;
 
         Intent intent = new Intent(
-                AdminChangePasswordActivity.this,
+                this,
                 LoginActivity.class
         );
 
@@ -869,32 +1600,217 @@ public final class AdminChangePasswordActivity
         );
 
         startActivity(intent);
+
         finish();
     }
 
+    private void restoreOperationState(
+            @Nullable Bundle state
+    ) {
+        if (state == null
+                || passwordViewModel.running
+                || passwordViewModel.result.getValue() != null) {
+
+            return;
+        }
+
+        String generation =
+                state.getString(
+                        STATE_GENERATION
+                );
+
+        if (generation == null) {
+
+            return;
+        }
+
+        if (state.getBoolean(
+                STATE_PENDING,
+                false
+        )) {
+
+            passwordViewModel.restoreTerminalResult(
+                    generation,
+                    ResultType.UNKNOWN
+            );
+
+            return;
+        }
+
+        String savedResult =
+                state.getString(
+                        STATE_RESULT
+                );
+
+        if (savedResult == null) {
+
+            return;
+        }
+
+        try {
+
+            ResultType type =
+                    ResultType.valueOf(savedResult);
+
+            if (type != ResultType.ERROR) {
+
+                passwordViewModel.restoreTerminalResult(
+                        generation,
+                        type
+                );
+            }
+
+        } catch (IllegalArgumentException ignored) {
+
+            passwordViewModel.restoreTerminalResult(
+                    generation,
+                    ResultType.UNKNOWN
+            );
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(
+            @NonNull Bundle outState
+    ) {
+        super.onSaveInstanceState(outState);
+
+        if (passwordViewModel == null) {
+
+            return;
+        }
+
+        if (passwordViewModel.generation != null) {
+
+            outState.putString(
+                    STATE_GENERATION,
+                    passwordViewModel.generation
+            );
+        }
+
+        outState.putBoolean(
+                STATE_PENDING,
+                passwordViewModel.running
+        );
+
+        PasswordResult result =
+                passwordViewModel.result.getValue();
+
+        if (result != null
+                && result.type != ResultType.ERROR) {
+
+            outState.putString(
+                    STATE_RESULT,
+                    result.type.name()
+            );
+        }
+    }
+
+    private boolean canHandleAccountResult(
+            int version
+    ) {
+        return initialized
+                && isActivityActive()
+                && version == requestVersion
+                && !isResultDisplayed
+                && ensureAdminSession();
+    }
+
     private boolean isActivityActive() {
+
         return !isFinishing()
                 && !isDestroyed()
                 && !isRedirectingToLogin;
     }
 
-    private void showToast(
-            String message
+    private void hideKeyboard() {
+
+        View focusedView =
+                getCurrentFocus();
+
+        if (focusedView == null) {
+
+            return;
+        }
+
+        InputMethodManager manager =
+                getSystemService(
+                        InputMethodManager.class
+                );
+
+        if (manager != null) {
+
+            manager.hideSoftInputFromWindow(
+                    focusedView.getWindowToken(),
+                    0
+            );
+        }
+    }
+
+    @NonNull
+    private static String displayMessage(
+            @Nullable String message,
+            @NonNull String fallback
     ) {
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
+        return message == null
+                || message.trim().isEmpty()
+                ? fallback
+                : message.trim();
+    }
+
+    private View view(int id) {
+
+        return findViewById(id);
+    }
+
+    private TextView text(int id) {
+
+        return findViewById(id);
+    }
+
+    private void visible(
+            int id,
+            boolean show
+    ) {
+        view(id).setVisibility(
+                show
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private void showToast(
+            @NonNull String message
+    ) {
+        if (isActivityActive()) {
+
+            Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     @Override
     protected void onDestroy() {
-        requestGeneration++;
 
-        executor.shutdownNow();
+        ++requestVersion;
+
+        initialized = false;
+
+        if (activeDialog != null) {
+
+            activeDialog.dismiss();
+
+            activeDialog = null;
+        }
+
+        clearPasswordFields();
+
+        currentAdmin = null;
+        pendingWarning = null;
 
         super.onDestroy();
     }
 }
-

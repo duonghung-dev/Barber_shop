@@ -62,4 +62,34 @@ public interface BookingApi {
             @Path("id") String bookingId,
             @Body Map<String, String> request
     );
+
+    @GET("bookings/manage")
+    Call<ApiResponse<List<BookingResponse>>> getAdminBookings();
+
+    @GET("bookings/manage")
+    Call<ApiResponse<List<BookingResponse>>> getAdminBookings(
+            @Query("customerId") String customerId,
+            @Query("barberId") String barberId,
+            @Query("branchId") String branchId,
+            @Query("serviceId") String serviceId,
+            @Query("status") String status,
+            @Query("startFrom") String startFrom,
+            @Query("startTo") String startTo
+    );
+
+    @GET("bookings/manage/{id}")
+    Call<ApiResponse<BookingResponse>> getAdminBookingById(
+            @Path("id") String bookingId
+    );
+
+    @PATCH("bookings/manage/{id}/confirm")
+    Call<ApiResponse<BookingResponse>> confirmAdminBooking(
+            @Path("id") String bookingId
+    );
+
+    @PATCH("bookings/manage/{id}/cancel")
+    Call<ApiResponse<BookingResponse>> cancelAdminBooking(
+            @Path("id") String bookingId,
+            @Body Map<String, String> request
+    );
 }

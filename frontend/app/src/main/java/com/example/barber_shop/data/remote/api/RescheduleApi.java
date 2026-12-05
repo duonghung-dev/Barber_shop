@@ -1,3 +1,4 @@
+
 package com.example.barber_shop.data.remote.api;
 
 import androidx.annotation.Nullable;
@@ -29,5 +30,18 @@ public interface RescheduleApi {
     createBarberRescheduleRequest(
             @Path("bookingId") String bookingId,
             @Body CreateRescheduleRequest request
+    );
+
+    @GET("reschedules/manage")
+    Call<ApiResponse<List<RescheduleResponse>>>
+    getAdminRescheduleRequests(
+            @Nullable
+            @Query("status") String status
+    );
+
+    @GET("reschedules/manage/{requestId}")
+    Call<ApiResponse<RescheduleResponse>>
+    getAdminRescheduleRequestById(
+            @Path("requestId") String requestId
     );
 }

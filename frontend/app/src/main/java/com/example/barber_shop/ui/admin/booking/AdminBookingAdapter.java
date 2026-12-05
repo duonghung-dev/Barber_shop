@@ -1,7 +1,7 @@
-
 package com.example.barber_shop.ui.admin.booking;
 
 import android.content.Context;
+import android.graphics.Paint;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,11 +16,15 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.Booking;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BookingResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.remote.dto.response.UserProfileResponse;
+import com.example.barber_shop.data.repository.AdminBookingRemoteRepository;
 import com.google.android.material.card.MaterialCardView;
 
 import java.text.NumberFormat;
-import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -29,23 +33,40 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TimeZone;
 
 public final class AdminBookingAdapter
         extends RecyclerView.Adapter<AdminBookingAdapter.BookingViewHolder> {
 
-    public interface OnBookingClickListener {
-        void onBookingClick(@NonNull Booking booking);
-    }
-
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
-    private final List<Booking> bookings = new ArrayList<>();
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
+    public interface OnBookingClickListener {
+
+        void onBookingClick(
+                @NonNull BookingResponse booking
+        );
+    }
+
+    private final List<BookingResponse> bookings =
+            new ArrayList<>();
 
     private final Map<String, String> customerNames =
             new HashMap<>();
 
     private final Map<String, String> customerPhones =
+            new HashMap<>();
+
+    private final Map<String, String> branchNames =
+            new HashMap<>();
+
+    private final Map<String, String> barberNames =
+            new HashMap<>();
+
+    private final Map<String, String> serviceNames =
             new HashMap<>();
 
     @Nullable
@@ -65,13 +86,13 @@ public final class AdminBookingAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View itemView = LayoutInflater.from(
-                parent.getContext()
-        ).inflate(
-                R.layout.item_admin_booking,
-                parent,
-                false
-        );
+        View itemView = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_booking,
+                        parent,
+                        false
+                );
 
         return new BookingViewHolder(itemView);
     }
@@ -81,14 +102,23 @@ public final class AdminBookingAdapter
             @NonNull BookingViewHolder holder,
             int position
     ) {
-        Booking booking = bookings.get(position);
+        BookingResponse booking =
+                bookings.get(position);
 
         bindBookingCode(holder, booking);
+
         bindCustomerInfo(holder, booking);
+
         bindServiceInfo(holder, booking);
+
         bindDateTime(holder, booking);
+
         bindPrice(holder, booking);
+
+        bindPromotion(holder, booking);
+
         bindStatus(holder, booking);
+
         bindClickListener(holder, booking);
     }
 
@@ -97,30 +127,153 @@ public final class AdminBookingAdapter
         return bookings.size();
     }
 
+    @Override
+    public void onViewRecycled(
+            @NonNull BookingViewHolder holder
+    ) {
+        holder.cardBooking.setOnClickListener(null);
+
+        super.onViewRecycled(holder);
+    }
+
     public void updateCustomerReferenceData(
             @Nullable Map<String, String> names,
             @Nullable Map<String, String> phones
     ) {
         customerNames.clear();
+
         customerPhones.clear();
 
-        copyReferenceData(names, customerNames);
-        copyReferenceData(phones, customerPhones);
+        copyReferenceData(
+                names,
+                customerNames
+        );
+
+        copyReferenceData(
+                phones,
+                customerPhones
+        );
+
+        notifyDataSetChanged();
+    }
+
+    public void updateReferenceData(
+            @Nullable List<UserProfileResponse> customers,
+            @Nullable List<BranchResponse> branches,
+            @Nullable List<BarberResponse> barbers,
+            @Nullable List<ServiceResponse> services
+    ) {
+        customerNames.clear();
+
+        customerPhones.clear();
+
+        branchNames.clear();
+
+        barberNames.clear();
+
+        serviceNames.clear();
+
+        if (customers != null) {
+
+            for (UserProfileResponse customer : customers) {
+
+                if (customer == null) {
+                    continue;
+                }
+
+                putReference(
+                        customerNames,
+                        customer.getId(),
+                        customer.getFullName()
+                );
+
+                putReference(
+                        customerPhones,
+                        customer.getId(),
+                        customer.getPhoneNumber()
+                );
+            }
+        }
+
+        if (branches != null) {
+
+            for (BranchResponse branch : branches) {
+
+                if (branch == null) {
+                    continue;
+                }
+
+                putReference(
+                        branchNames,
+                        branch.getId(),
+                        branch.getName()
+                );
+            }
+        }
+
+        if (barbers != null) {
+
+            for (BarberResponse barber : barbers) {
+
+                if (barber == null) {
+                    continue;
+                }
+
+                putReference(
+                        barberNames,
+                        barber.getId(),
+                        barber.getName()
+                );
+            }
+        }
+
+        if (services != null) {
+
+            for (ServiceResponse service : services) {
+
+                if (service == null) {
+                    continue;
+                }
+
+                putReference(
+                        serviceNames,
+                        service.getId(),
+                        service.getName()
+                );
+            }
+        }
+
+        notifyDataSetChanged();
+    }
+
+    public void clearReferenceData() {
+
+        customerNames.clear();
+
+        customerPhones.clear();
+
+        branchNames.clear();
+
+        barberNames.clear();
+
+        serviceNames.clear();
 
         notifyDataSetChanged();
     }
 
     public void updateBookings(
-            @NonNull List<Booking> newBookings
+            @NonNull List<BookingResponse> newBookings
     ) {
-        List<Booking> previousBookings =
+        List<BookingResponse> previousBookings =
                 new ArrayList<>(bookings);
 
-        List<Booking> updatedBookings =
+        List<BookingResponse> updatedBookings =
                 new ArrayList<>();
 
-        for (Booking booking : newBookings) {
+        for (BookingResponse booking : newBookings) {
+
             if (booking != null) {
+
                 updatedBookings.add(booking);
             }
         }
@@ -131,11 +284,13 @@ public final class AdminBookingAdapter
 
                             @Override
                             public int getOldListSize() {
+
                                 return previousBookings.size();
                             }
 
                             @Override
                             public int getNewListSize() {
+
                                 return updatedBookings.size();
                             }
 
@@ -144,20 +299,28 @@ public final class AdminBookingAdapter
                                     int oldItemPosition,
                                     int newItemPosition
                             ) {
-                                Booking oldBooking =
+                                BookingResponse oldBooking =
                                         previousBookings.get(
                                                 oldItemPosition
                                         );
 
-                                Booking newBooking =
+                                BookingResponse newBooking =
                                         updatedBookings.get(
                                                 newItemPosition
                                         );
 
-                                return Objects.equals(
-                                        oldBooking.getBookingCode(),
-                                        newBooking.getBookingCode()
-                                );
+                                String oldId =
+                                        normalizeKey(
+                                                oldBooking.getId()
+                                        );
+
+                                String newId =
+                                        normalizeKey(
+                                                newBooking.getId()
+                                        );
+
+                                return oldId != null
+                                        && oldId.equals(newId);
                             }
 
                             @Override
@@ -165,51 +328,53 @@ public final class AdminBookingAdapter
                                     int oldItemPosition,
                                     int newItemPosition
                             ) {
-                                Booking oldBooking =
+                                return isSameBooking(
                                         previousBookings.get(
                                                 oldItemPosition
-                                        );
-
-                                Booking newBooking =
+                                        ),
                                         updatedBookings.get(
                                                 newItemPosition
-                                        );
-
-                                return isSameBooking(
-                                        oldBooking,
-                                        newBooking
+                                        )
                                 );
                             }
                         }
                 );
 
         bookings.clear();
+
         bookings.addAll(updatedBookings);
 
         diffResult.dispatchUpdatesTo(this);
     }
 
     public void clearBookings() {
-        updateBookings(new ArrayList<>());
+
+        updateBookings(
+                new ArrayList<>()
+        );
     }
 
-    public void setInteractionEnabled(boolean enabled) {
+    public void setInteractionEnabled(
+            boolean enabled
+    ) {
         if (interactionEnabled == enabled) {
+
             return;
         }
 
         interactionEnabled = enabled;
+
         notifyDataSetChanged();
     }
 
     private void bindBookingCode(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
         holder.txtBookingCode.setText(
                 "Mã lịch hẹn: "
                         + displayText(
-                        booking.getBookingCode(),
+                        booking.getId(),
                         "—"
                 )
         );
@@ -217,29 +382,31 @@ public final class AdminBookingAdapter
 
     private void bindCustomerInfo(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
-        String customerId = booking.getCustomerId();
+        String customerId =
+                booking.getCustomerId();
 
-        String customerName = resolveCustomerName(
-                customerId
-        );
+        String customerName =
+                resolveCustomerName(customerId);
 
-        String customerPhone = resolveCustomerPhone(
-                customerId
-        );
+        String customerPhone =
+                resolveCustomerPhone(customerId);
 
         holder.txtCustomerName.setText(
                 customerName
         );
 
         if (customerPhone == null) {
+
             holder.layoutCustomerPhone.setVisibility(
                     View.GONE
             );
 
             holder.txtCustomerPhone.setText("");
+
         } else {
+
             holder.layoutCustomerPhone.setVisibility(
                     View.VISIBLE
             );
@@ -252,86 +419,158 @@ public final class AdminBookingAdapter
 
     private void bindServiceInfo(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
         holder.txtBranch.setText(
-                displayText(
-                        booking.getBranchName(),
-                        displayText(
-                                booking.getBranchId(),
-                                "Chưa xác định"
-                        )
-                )
-        );
-
-        holder.txtService.setText(
-                displayText(
-                        booking.getServiceName(),
-                        displayText(
-                                booking.getServiceId(),
-                                "Chưa xác định"
-                        )
+                resolveBranchName(
+                        booking.getBranchId()
                 )
         );
 
         holder.txtBarber.setText(
-                displayText(
-                        booking.getBarberName(),
-                        displayText(
-                                booking.getBarberId(),
-                                "Chưa xác định"
-                        )
+                resolveBarberName(
+                        booking.getBarberId()
+                )
+        );
+
+        holder.txtService.setText(
+                resolveServiceName(
+                        booking.getServiceId()
                 )
         );
     }
 
     private void bindDateTime(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
         holder.txtDate.setText(
                 formatBookingDate(
-                        booking.getBookingDate()
+                        booking.getStartAt()
                 )
         );
 
         holder.txtTime.setText(
-                displayText(
-                        booking.getBookingTime(),
-                        "—"
+                formatBookingTimeRange(
+                        booking.getStartAt(),
+                        booking.getEndAt()
                 )
+        );
+
+        long duration =
+                getDurationMinutes(booking);
+
+        holder.txtDuration.setText(
+                "Thời lượng: "
+                        + formatDuration(duration)
+        );
+
+        holder.txtDuration.setVisibility(
+                duration >= 0
+                        ? View.VISIBLE
+                        : View.GONE
         );
     }
 
     private void bindPrice(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
         holder.txtTotalPrice.setText(
                 formatCurrency(
-                        booking.getTotalPrice()
+                        booking.getFinalPrice()
                 )
         );
     }
 
+    private void bindPromotion(
+            @NonNull BookingViewHolder holder,
+            @NonNull BookingResponse booking
+    ) {
+        boolean showPromotion =
+                booking.hasPromotion()
+                        || booking.getDiscountAmount() > 0;
+
+        holder.cardPromotion.setVisibility(
+                showPromotion
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        if (!showPromotion) {
+
+            holder.txtPromotionName.setText("");
+
+            holder.txtOriginalPrice.setText("");
+
+            holder.txtDiscountAmount.setText("");
+
+            holder.txtOriginalPrice.setPaintFlags(
+                    holder.txtOriginalPrice.getPaintFlags()
+                            & ~Paint.STRIKE_THRU_TEXT_FLAG
+            );
+
+            return;
+        }
+
+        holder.txtPromotionName.setText(
+                formatPromotionName(booking)
+        );
+
+        holder.txtOriginalPrice.setText(
+                formatCurrency(
+                        booking.getOriginalPrice()
+                )
+        );
+
+        holder.txtDiscountAmount.setText(
+                formatDiscountAmount(
+                        booking.getDiscountAmount()
+                )
+        );
+
+        int paintFlags =
+                holder.txtOriginalPrice.getPaintFlags();
+
+        if (booking.getDiscountAmount() > 0) {
+
+            holder.txtOriginalPrice.setPaintFlags(
+                    paintFlags
+                            | Paint.STRIKE_THRU_TEXT_FLAG
+            );
+
+        } else {
+
+            holder.txtOriginalPrice.setPaintFlags(
+                    paintFlags
+                            & ~Paint.STRIKE_THRU_TEXT_FLAG
+            );
+        }
+    }
+
     private void bindStatus(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
-        Context context = holder.itemView.getContext();
+        Context context =
+                holder.itemView.getContext();
 
-        int statusColor = getStatusColor(
-                context,
-                booking.getStatus()
-        );
+        int statusColor =
+                getStatusColor(
+                        context,
+                        booking.getStatus()
+                );
 
-        int surfaceColor = ContextCompat.getColor(
-                context,
-                R.color.surface
-        );
+        int surfaceColor =
+                ContextCompat.getColor(
+                        context,
+                        R.color.surface
+                );
 
         holder.txtStatus.setText(
-                booking.getStatusDisplayName()
+                getStatusDisplayName(
+                        booking.getStatus()
+                )
         );
 
         holder.txtStatus.setTextColor(
@@ -349,23 +588,51 @@ public final class AdminBookingAdapter
 
     private void bindClickListener(
             @NonNull BookingViewHolder holder,
-            @NonNull Booking booking
+            @NonNull BookingResponse booking
     ) {
         boolean clickable =
-                interactionEnabled && clickListener != null;
+                interactionEnabled
+                        && clickListener != null;
 
-        holder.cardBooking.setEnabled(
+        holder.cardBooking.setOnClickListener(
                 clickable
+                        ? view -> {
+
+                    if (!interactionEnabled
+                        || clickListener == null) {
+
+                        return;
+                    }
+
+                    BookingResponse selectedBooking =
+                            getBookingAt(holder);
+
+                    if (selectedBooking != null) {
+
+                        clickListener.onBookingClick(
+                                selectedBooking
+                        );
+                    }
+                }
+                        : null
         );
 
-        holder.cardBooking.setClickable(
+        holder.cardBooking.setEnabled(clickable);
+
+        holder.cardBooking.setClickable(clickable);
+
+        holder.cardBooking.setFocusable(clickable);
+
+        holder.txtDetailAction.setVisibility(
                 clickable
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         holder.cardBooking.setContentDescription(
                 "Lịch hẹn "
                         + displayText(
-                        booking.getBookingCode(),
+                        booking.getId(),
                         "không có mã"
                 )
                         + ", "
@@ -374,41 +641,26 @@ public final class AdminBookingAdapter
                 )
                         + ", "
                         + formatBookingDate(
-                        booking.getBookingDate()
+                        booking.getStartAt()
                 )
                         + ", "
-                        + booking.getStatusDisplayName()
+                        + getStatusDisplayName(
+                        booking.getStatus()
+                )
         );
-
-        holder.cardBooking.setOnClickListener(view -> {
-            if (!interactionEnabled
-                    || clickListener == null) {
-                return;
-            }
-
-            Booking selectedBooking = getBookingAt(
-                    holder
-            );
-
-            if (selectedBooking == null) {
-                return;
-            }
-
-            clickListener.onBookingClick(
-                    selectedBooking
-            );
-        });
     }
 
     @Nullable
-    private Booking getBookingAt(
+    private BookingResponse getBookingAt(
             @NonNull BookingViewHolder holder
     ) {
-        int position = holder.getBindingAdapterPosition();
+        int position =
+                holder.getBindingAdapterPosition();
 
         if (position == RecyclerView.NO_POSITION
                 || position < 0
                 || position >= bookings.size()) {
+
             return null;
         }
 
@@ -416,39 +668,25 @@ public final class AdminBookingAdapter
     }
 
     @NonNull
-    private String resolveCustomerName(
+    public String resolveCustomerName(
             @Nullable String customerId
     ) {
-        String key = normalizeKey(customerId);
-
-        if (key != null) {
-            String customerName = normalizeText(
-                    customerNames.get(key)
-            );
-
-            if (customerName != null) {
-                return customerName;
-            }
-        }
-
-        String normalizedId = normalizeText(customerId);
-
-        if (normalizedId != null) {
-            return "Khách hàng (ID: "
-                    + normalizedId
-                    + ")";
-        }
-
-        return "Chưa có thông tin khách hàng";
+        return resolveReference(
+                customerNames,
+                customerId,
+                "Khách hàng"
+        );
     }
 
     @Nullable
-    private String resolveCustomerPhone(
+    public String resolveCustomerPhone(
             @Nullable String customerId
     ) {
-        String key = normalizeKey(customerId);
+        String key =
+                normalizeKey(customerId);
 
         if (key == null) {
+
             return null;
         }
 
@@ -458,91 +696,461 @@ public final class AdminBookingAdapter
     }
 
     @NonNull
-    private static String formatBookingDate(
-            @Nullable String isoDate
+    public String resolveBranchName(
+            @Nullable String branchId
     ) {
-        String dateText = normalizeText(isoDate);
-
-        if (dateText == null) {
-            return "—";
-        }
-
-        SimpleDateFormat source = new SimpleDateFormat(
-                "yyyy-MM-dd",
-                Locale.US
-        );
-
-        SimpleDateFormat destination = new SimpleDateFormat(
-                "dd/MM/yyyy",
-                VIETNAM_LOCALE
-        );
-
-        source.setLenient(false);
-
-        ParsePosition parsePosition =
-                new ParsePosition(0);
-
-        Date parsedDate = source.parse(
-                dateText,
-                parsePosition
-        );
-
-        if (parsedDate == null
-                || parsePosition.getIndex() != dateText.length()) {
-            return dateText;
-        }
-
-        return destination.format(
-                parsedDate
+        return resolveReference(
+                branchNames,
+                branchId,
+                "Chi nhánh"
         );
     }
 
     @NonNull
-    private static String formatCurrency(
-            long amount
+    public String resolveBarberName(
+            @Nullable String barberId
     ) {
-        NumberFormat formatter =
-                NumberFormat.getNumberInstance(
-                        VIETNAM_LOCALE
-                );
-
-        formatter.setMaximumFractionDigits(0);
-        formatter.setMinimumFractionDigits(0);
-
-        return formatter.format(amount) + " ₫";
+        return resolveReference(
+                barberNames,
+                barberId,
+                "Barber"
+        );
     }
 
-    private static int getStatusColor(
+    @NonNull
+    public String resolveServiceName(
+            @Nullable String serviceId
+    ) {
+        return resolveReference(
+                serviceNames,
+                serviceId,
+                "Dịch vụ"
+        );
+    }
+
+    @NonNull
+    private static String resolveReference(
+            @NonNull Map<String, String> references,
+            @Nullable String id,
+            @NonNull String entityName
+    ) {
+        String key =
+                normalizeKey(id);
+
+        if (key != null) {
+
+            String name =
+                    normalizeText(
+                            references.get(key)
+                    );
+
+            if (name != null) {
+
+                return name;
+            }
+        }
+
+        String normalizedId =
+                normalizeText(id);
+
+        if (normalizedId != null) {
+
+            return entityName
+                    + " (ID: "
+                    + normalizedId
+                    + ")";
+        }
+
+        return entityName
+                + " chưa xác định";
+    }
+
+    @NonNull
+    public static String getStatusDisplayName(
+            @Nullable String status
+    ) {
+        if (BookingResponse.STATUS_PENDING.equals(status)) {
+
+            return "Chờ xác nhận";
+        }
+
+        if (BookingResponse.STATUS_CONFIRMED.equals(status)) {
+
+            return "Đã xác nhận";
+        }
+
+        if (BookingResponse.STATUS_IN_PROGRESS.equals(status)) {
+
+            return "Đang thực hiện";
+        }
+
+        if (BookingResponse.STATUS_COMPLETED.equals(status)) {
+
+            return "Đã hoàn thành";
+        }
+
+        if (BookingResponse.STATUS_CANCELLED.equals(status)) {
+
+            return "Đã hủy";
+        }
+
+        return "Không xác định";
+    }
+
+    public static int getStatusColor(
             @NonNull Context context,
             @Nullable String status
     ) {
-        int colorResId;
+        int colorResource =
+                R.color.text_secondary;
 
-        if (Booking.STATUS_PENDING.equals(status)) {
-            colorResId = R.color.status_pending;
-        } else if (Booking.STATUS_CONFIRMED.equals(status)) {
-            colorResId = R.color.status_confirmed;
-        } else if (Booking.STATUS_COMPLETED.equals(status)) {
-            colorResId = R.color.status_completed;
-        } else if (Booking.STATUS_CANCELLED.equals(status)) {
-            colorResId = R.color.status_cancelled;
-        } else {
-            colorResId = R.color.text_secondary;
+        if (BookingResponse.STATUS_PENDING.equals(status)) {
+
+            colorResource =
+                    R.color.status_pending;
+
+        } else if (
+                BookingResponse.STATUS_CONFIRMED.equals(status)
+        ) {
+
+            colorResource =
+                    R.color.status_confirmed;
+
+        } else if (
+                BookingResponse.STATUS_IN_PROGRESS.equals(status)
+        ) {
+
+            colorResource =
+                    R.color.status_in_progress;
+
+        } else if (
+                BookingResponse.STATUS_COMPLETED.equals(status)
+        ) {
+
+            colorResource =
+                    R.color.status_completed;
+
+        } else if (
+                BookingResponse.STATUS_CANCELLED.equals(status)
+        ) {
+
+            colorResource =
+                    R.color.status_cancelled;
         }
 
         return ContextCompat.getColor(
                 context,
-                colorResId
+                colorResource
+        );
+    }
+
+    @NonNull
+    public static String formatBookingDate(
+            @Nullable String timestamp
+    ) {
+        return formatTimestamp(
+                timestamp,
+                "dd/MM/yyyy"
+        );
+    }
+
+    @NonNull
+    public static String formatBookingTime(
+            @Nullable String timestamp
+    ) {
+        return formatTimestamp(
+                timestamp,
+                "HH:mm"
+        );
+    }
+
+    @NonNull
+    public static String formatBookingDateTime(
+            @Nullable String timestamp
+    ) {
+        return formatTimestamp(
+                timestamp,
+                "dd/MM/yyyy HH:mm"
+        );
+    }
+
+    @NonNull
+    public static String formatBookingTimeRange(
+            @Nullable String startAt,
+            @Nullable String endAt
+    ) {
+        Long start =
+                AdminBookingRemoteRepository.parseTimestamp(
+                        startAt
+                );
+
+        Long end =
+                AdminBookingRemoteRepository.parseTimestamp(
+                        endAt
+                );
+
+        if (start == null
+                || end == null
+                || end <= start) {
+
+            return "—";
+        }
+
+        String startDate =
+                formatMillis(
+                        start,
+                        "dd/MM/yyyy"
+                );
+
+        String endDate =
+                formatMillis(
+                        end,
+                        "dd/MM/yyyy"
+                );
+
+        if (startDate.equals(endDate)) {
+
+            return formatMillis(
+                    start,
+                    "HH:mm"
+            )
+                    + " – "
+                    + formatMillis(
+                    end,
+                    "HH:mm"
+            );
+        }
+
+        return formatMillis(
+                start,
+                "HH:mm"
+        )
+                + " – "
+                + formatMillis(
+                end,
+                "HH:mm dd/MM/yyyy"
+        );
+    }
+
+    @NonNull
+    private static String formatTimestamp(
+            @Nullable String timestamp,
+            @NonNull String pattern
+    ) {
+        Long millis =
+                AdminBookingRemoteRepository.parseTimestamp(
+                        timestamp
+                );
+
+        if (millis == null) {
+
+            return "—";
+        }
+
+        return formatMillis(
+                millis,
+                pattern
+        );
+    }
+
+    @NonNull
+    private static String formatMillis(
+            long timestamp,
+            @NonNull String pattern
+    ) {
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    public static long getDurationMinutes(
+            @Nullable BookingResponse booking
+    ) {
+        if (booking == null) {
+
+            return -1L;
+        }
+
+        Long start =
+                AdminBookingRemoteRepository.parseTimestamp(
+                        booking.getStartAt()
+                );
+
+        Long end =
+                AdminBookingRemoteRepository.parseTimestamp(
+                        booking.getEndAt()
+                );
+
+        if (start == null
+                || end == null
+                || end <= start) {
+
+            return -1L;
+        }
+
+        return (end - start) / 60000L;
+    }
+
+    @NonNull
+    public static String formatDuration(
+            long durationMinutes
+    ) {
+        if (durationMinutes < 0) {
+
+            return "Chưa xác định";
+        }
+
+        if (durationMinutes == 0) {
+
+            return "Dưới 1 phút";
+        }
+
+        long days =
+                durationMinutes / 1440L;
+
+        long hours =
+                (durationMinutes % 1440L) / 60L;
+
+        long minutes =
+                durationMinutes % 60L;
+
+        StringBuilder result =
+                new StringBuilder();
+
+        if (days > 0) {
+
+            result.append(days)
+                    .append(" ngày");
+        }
+
+        if (hours > 0) {
+
+            if (result.length() > 0) {
+
+                result.append(" ");
+            }
+
+            result.append(hours)
+                    .append(" giờ");
+        }
+
+        if (minutes > 0) {
+
+            if (result.length() > 0) {
+
+                result.append(" ");
+            }
+
+            result.append(minutes)
+                    .append(" phút");
+        }
+
+        return result.toString();
+    }
+
+    @NonNull
+    public static String formatCurrency(
+            long amount
+    ) {
+        if (amount < 0) {
+
+            return "—";
+        }
+
+        NumberFormat formatter =
+                NumberFormat.getIntegerInstance(
+                        VIETNAM_LOCALE
+                );
+
+        return formatter.format(amount)
+                + "đ";
+    }
+
+    @NonNull
+    public static String formatDiscountAmount(
+            long amount
+    ) {
+        if (amount < 0) {
+
+            return "—";
+        }
+
+        if (amount == 0) {
+
+            return formatCurrency(0);
+        }
+
+        return "−"
+                + formatCurrency(amount);
+    }
+
+    @NonNull
+    public static String formatPromotionName(
+            @NonNull BookingResponse booking
+    ) {
+        String promotionName =
+                displayText(
+                        booking.getPromotionName(),
+                        "Khuyến mãi"
+                );
+
+        int discountPercent =
+                booking.getDiscountPercent();
+
+        if (discountPercent > 0
+                && discountPercent <= 100) {
+
+            return promotionName
+                    + " – "
+                    + discountPercent
+                    + "%";
+        }
+
+        return promotionName;
+    }
+
+    @NonNull
+    public static String getPromotionTypeDisplayName(
+            @Nullable String promotionType
+    ) {
+        if ("SEASONAL".equals(promotionType)) {
+
+            return "Khuyến mãi theo chương trình";
+        }
+
+        if ("BIRTHDAY_DAY".equals(promotionType)) {
+
+            return "Ưu đãi ngày sinh nhật";
+        }
+
+        if ("BIRTH_MONTH".equals(promotionType)) {
+
+            return "Ưu đãi tháng sinh nhật";
+        }
+
+        return displayText(
+                promotionType,
+                "Chưa xác định"
         );
     }
 
     private static boolean isSameBooking(
-            @NonNull Booking first,
-            @NonNull Booking second
+            @NonNull BookingResponse first,
+            @NonNull BookingResponse second
     ) {
         return Objects.equals(
-                first.getBookingCode(),
-                second.getBookingCode()
+                first.getId(),
+                second.getId()
         )
                 && Objects.equals(
                 first.getCustomerId(),
@@ -553,43 +1161,85 @@ public final class AdminBookingAdapter
                 second.getBranchId()
         )
                 && Objects.equals(
-                first.getServiceId(),
-                second.getServiceId()
-        )
-                && Objects.equals(
                 first.getBarberId(),
                 second.getBarberId()
         )
                 && Objects.equals(
-                first.getBranchName(),
-                second.getBranchName()
+                first.getServiceId(),
+                second.getServiceId()
         )
                 && Objects.equals(
-                first.getServiceName(),
-                second.getServiceName()
+                first.getStartAt(),
+                second.getStartAt()
         )
                 && Objects.equals(
-                first.getBarberName(),
-                second.getBarberName()
+                first.getEndAt(),
+                second.getEndAt()
         )
                 && Objects.equals(
-                first.getBookingDate(),
-                second.getBookingDate()
+                first.getNote(),
+                second.getNote()
         )
-                && Objects.equals(
-                first.getBookingTime(),
-                second.getBookingTime()
-        )
-                && first.getDurationMinutes()
-                == second.getDurationMinutes()
-                && first.getTotalPrice()
-                == second.getTotalPrice()
                 && Objects.equals(
                 first.getStatus(),
                 second.getStatus()
         )
-                && first.getCreatedAtMillis()
-                == second.getCreatedAtMillis();
+                && first.getOriginalPrice()
+                == second.getOriginalPrice()
+                && first.getFinalPrice()
+                == second.getFinalPrice()
+                && first.getDiscountAmount()
+                == second.getDiscountAmount()
+                && first.getDiscountPercent()
+                == second.getDiscountPercent()
+                && Objects.equals(
+                first.getPromotionId(),
+                second.getPromotionId()
+        )
+                && Objects.equals(
+                first.getPromotionName(),
+                second.getPromotionName()
+        )
+                && Objects.equals(
+                first.getPromotionType(),
+                second.getPromotionType()
+        )
+                && Objects.equals(
+                first.getConfirmedAt(),
+                second.getConfirmedAt()
+        )
+                && Objects.equals(
+                first.getStartedAt(),
+                second.getStartedAt()
+        )
+                && Objects.equals(
+                first.getCompletedAt(),
+                second.getCompletedAt()
+        )
+                && Objects.equals(
+                first.getCancellationReason(),
+                second.getCancellationReason()
+        )
+                && Objects.equals(
+                first.getCancelledByUserId(),
+                second.getCancelledByUserId()
+        )
+                && Objects.equals(
+                first.getCancelledByRole(),
+                second.getCancelledByRole()
+        )
+                && Objects.equals(
+                first.getCancelledAt(),
+                second.getCancelledAt()
+        )
+                && Objects.equals(
+                first.getCreatedAt(),
+                second.getCreatedAt()
+        )
+                && Objects.equals(
+                first.getUpdatedAt(),
+                second.getUpdatedAt()
+        );
     }
 
     private static void copyReferenceData(
@@ -597,21 +1247,39 @@ public final class AdminBookingAdapter
             @NonNull Map<String, String> destination
     ) {
         if (source == null) {
+
             return;
         }
 
-        for (Map.Entry<String, String> entry : source.entrySet()) {
-            String key = normalizeKey(
-                    entry.getKey()
-            );
+        for (Map.Entry<String, String> entry
+                : source.entrySet()) {
 
-            String value = normalizeText(
+            putReference(
+                    destination,
+                    entry.getKey(),
                     entry.getValue()
             );
+        }
+    }
 
-            if (key != null && value != null) {
-                destination.put(key, value);
-            }
+    private static void putReference(
+            @NonNull Map<String, String> destination,
+            @Nullable String id,
+            @Nullable String value
+    ) {
+        String key =
+                normalizeKey(id);
+
+        String normalizedValue =
+                normalizeText(value);
+
+        if (key != null
+                && normalizedValue != null) {
+
+            destination.put(
+                    key,
+                    normalizedValue
+            );
         }
     }
 
@@ -620,7 +1288,8 @@ public final class AdminBookingAdapter
             @Nullable String value,
             @NonNull String fallback
     ) {
-        String normalized = normalizeText(value);
+        String normalized =
+                normalizeText(value);
 
         return normalized == null
                 ? fallback
@@ -631,7 +1300,9 @@ public final class AdminBookingAdapter
     private static String normalizeText(
             @Nullable String value
     ) {
-        if (value == null || value.trim().isEmpty()) {
+        if (value == null
+                || value.trim().isEmpty()) {
+
             return null;
         }
 
@@ -642,9 +1313,8 @@ public final class AdminBookingAdapter
     private static String normalizeKey(
             @Nullable String value
     ) {
-        String normalized = normalizeText(
-                value
-        );
+        String normalized =
+                normalizeText(value);
 
         return normalized == null
                 ? null
@@ -655,18 +1325,40 @@ public final class AdminBookingAdapter
             extends RecyclerView.ViewHolder {
 
         private final MaterialCardView cardBooking;
+
         private final MaterialCardView cardStatus;
 
+        private final MaterialCardView cardPromotion;
+
         private final TextView txtBookingCode;
+
         private final TextView txtStatus;
+
         private final TextView txtCustomerName;
+
         private final TextView txtCustomerPhone;
+
         private final TextView txtBranch;
+
         private final TextView txtService;
+
         private final TextView txtBarber;
+
         private final TextView txtDate;
+
         private final TextView txtTime;
+
+        private final TextView txtDuration;
+
         private final TextView txtTotalPrice;
+
+        private final TextView txtPromotionName;
+
+        private final TextView txtOriginalPrice;
+
+        private final TextView txtDiscountAmount;
+
+        private final TextView txtDetailAction;
 
         private final LinearLayout layoutCustomerPhone;
 
@@ -681,6 +1373,10 @@ public final class AdminBookingAdapter
 
             cardStatus = itemView.findViewById(
                     R.id.cardAdminBookingStatus
+            );
+
+            cardPromotion = itemView.findViewById(
+                    R.id.cardAdminBookingPromotion
             );
 
             txtBookingCode = itemView.findViewById(
@@ -719,8 +1415,28 @@ public final class AdminBookingAdapter
                     R.id.txtAdminBookingTime
             );
 
+            txtDuration = itemView.findViewById(
+                    R.id.txtAdminBookingDuration
+            );
+
             txtTotalPrice = itemView.findViewById(
                     R.id.txtAdminBookingTotalPrice
+            );
+
+            txtPromotionName = itemView.findViewById(
+                    R.id.txtAdminBookingPromotionName
+            );
+
+            txtOriginalPrice = itemView.findViewById(
+                    R.id.txtAdminBookingOriginalPrice
+            );
+
+            txtDiscountAmount = itemView.findViewById(
+                    R.id.txtAdminBookingDiscountAmount
+            );
+
+            txtDetailAction = itemView.findViewById(
+                    R.id.txtAdminBookingDetailAction
             );
 
             layoutCustomerPhone = itemView.findViewById(

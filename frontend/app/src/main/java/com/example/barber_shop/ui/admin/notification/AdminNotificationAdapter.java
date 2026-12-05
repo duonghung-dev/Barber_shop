@@ -1,6 +1,6 @@
-
 package com.example.barber_shop.ui.admin.notification;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.view.LayoutInflater;
@@ -13,12 +13,13 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.AdminNotification;
+import com.example.barber_shop.data.remote.dto.response.NotificationResponse;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
@@ -27,73 +28,106 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.TimeZone;
 
 public final class AdminNotificationAdapter
         extends ListAdapter<
-        AdminNotification,
+        NotificationResponse,
         AdminNotificationAdapter.NotificationViewHolder> {
+
+    private static final Locale VIETNAM_LOCALE =
+            new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     public interface OnNotificationActionListener {
 
         void onNotificationClick(
-                @NonNull AdminNotification notification
+                @NonNull NotificationResponse notification
         );
 
         void onOpenRelatedClick(
-                @NonNull AdminNotification notification
+                @NonNull NotificationResponse notification
         );
 
         boolean canOpenRelated(
-                @NonNull AdminNotification notification
+                @NonNull NotificationResponse notification
         );
     }
 
-    private static final DiffUtil.ItemCallback<AdminNotification>
+    private static final DiffUtil.ItemCallback<NotificationResponse>
             DIFF_CALLBACK =
-            new DiffUtil.ItemCallback<AdminNotification>() {
+            new DiffUtil.ItemCallback<NotificationResponse>() {
 
                 @Override
                 public boolean areItemsTheSame(
-                        @NonNull AdminNotification oldItem,
-                        @NonNull AdminNotification newItem
+                        @NonNull NotificationResponse oldItem,
+                        @NonNull NotificationResponse newItem
                 ) {
-                    return oldItem.getNotificationId().equals(
-                            newItem.getNotificationId()
-                    ) && oldItem.getAdminId().equals(
-                            newItem.getAdminId()
+                    return oldItem.matchesId(
+                            newItem.getId()
+                    ) && oldItem.belongsToUser(
+                            newItem.getRecipientUserId()
                     );
                 }
 
                 @Override
                 public boolean areContentsTheSame(
-                        @NonNull AdminNotification oldItem,
-                        @NonNull AdminNotification newItem
+                        @NonNull NotificationResponse oldItem,
+                        @NonNull NotificationResponse newItem
                 ) {
-                    return oldItem.getNotificationId().equals(
-                            newItem.getNotificationId()
-                    ) && oldItem.getAdminId().equals(
-                            newItem.getAdminId()
-                    ) && oldItem.getType().equals(
+                    return Objects.equals(
+                            oldItem.getId(),
+                            newItem.getId()
+                    )
+                            && Objects.equals(
+                            oldItem.getRecipientUserId(),
+                            newItem.getRecipientUserId()
+                    )
+                            && Objects.equals(
+                            oldItem.getType(),
                             newItem.getType()
-                    ) && oldItem.getTitle().equals(
+                    )
+                            && Objects.equals(
+                            oldItem.getTitle(),
                             newItem.getTitle()
-                    ) && oldItem.getMessage().equals(
+                    )
+                            && Objects.equals(
+                            oldItem.getMessage(),
                             newItem.getMessage()
-                    ) && oldItem.getRelatedEntityType().equals(
-                            newItem.getRelatedEntityType()
-                    ) && oldItem.getRelatedEntityId().equals(
-                            newItem.getRelatedEntityId()
-                    ) && oldItem.getEventKey().equals(
-                            newItem.getEventKey()
-                    ) && oldItem.getCreatedAtMillis()
-                            == newItem.getCreatedAtMillis()
-                            && oldItem.isRead() == newItem.isRead()
-                            && oldItem.getReadAtMillis()
-                            == newItem.getReadAtMillis();
+                    )
+                            && Objects.equals(
+                            oldItem.getReferenceType(),
+                            newItem.getReferenceType()
+                    )
+                            && Objects.equals(
+                            oldItem.getReferenceId(),
+                            newItem.getReferenceId()
+                    )
+                            && Objects.equals(
+                            oldItem.getStatus(),
+                            newItem.getStatus()
+                    )
+                            && Objects.equals(
+                            oldItem.getReadAt(),
+                            newItem.getReadAt()
+                    )
+                            && Objects.equals(
+                            oldItem.getCreatedAt(),
+                            newItem.getCreatedAt()
+                    )
+                            && Objects.equals(
+                            oldItem.getUpdatedAt(),
+                            newItem.getUpdatedAt()
+                    );
                 }
             };
 
     private final OnNotificationActionListener actionListener;
+
+    private boolean interactionEnabled = true;
 
     public AdminNotificationAdapter(
             @NonNull OnNotificationActionListener actionListener
@@ -101,8 +135,10 @@ public final class AdminNotificationAdapter
         super(DIFF_CALLBACK);
 
         if (actionListener == null) {
+
             throw new IllegalArgumentException(
-                    "Notification Action Listener không được để trống."
+                    "Notification Action Listener "
+                            + "không được để trống."
             );
         }
 
@@ -115,51 +151,28 @@ public final class AdminNotificationAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View view = LayoutInflater.from(
-                parent.getContext()
-        ).inflate(
-                R.layout.item_admin_notification,
-                parent,
-                false
-        );
+        View view = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_notification,
+                        parent,
+                        false
+                );
 
         NotificationViewHolder holder =
                 new NotificationViewHolder(view);
 
-        holder.cardNotification.setOnClickListener(v -> {
-            int position = holder.getBindingAdapterPosition();
+        holder.cardNotification.setOnClickListener(
+                v -> dispatchNotificationClick(holder)
+        );
 
-            if (position == RecyclerView.NO_POSITION) {
-                return;
-            }
+        holder.btnDetail.setOnClickListener(
+                v -> dispatchNotificationClick(holder)
+        );
 
-            actionListener.onNotificationClick(
-                    getItem(position)
-            );
-        });
-
-        holder.btnOpenRelated.setOnClickListener(v -> {
-            int position = holder.getBindingAdapterPosition();
-
-            if (position == RecyclerView.NO_POSITION) {
-                return;
-            }
-
-            AdminNotification notification =
-                    getItem(position);
-
-            if (!notification.hasRelatedEntity()) {
-                return;
-            }
-
-            if (!actionListener.canOpenRelated(notification)) {
-                return;
-            }
-
-            actionListener.onOpenRelatedClick(
-                    notification
-            );
-        });
+        holder.btnOpenRelated.setOnClickListener(
+                v -> dispatchRelatedClick(holder)
+        );
 
         return holder;
     }
@@ -169,7 +182,7 @@ public final class AdminNotificationAdapter
             @NonNull NotificationViewHolder holder,
             int position
     ) {
-        AdminNotification notification =
+        NotificationResponse notification =
                 getItem(position);
 
         bindNotification(
@@ -180,49 +193,35 @@ public final class AdminNotificationAdapter
 
     private void bindNotification(
             @NonNull NotificationViewHolder holder,
-            @NonNull AdminNotification notification
+            @NonNull NotificationResponse notification
     ) {
         holder.txtCategory.setText(
                 notification.getTypeDisplayName()
         );
 
         holder.txtTitle.setText(
-                notification.getTitle()
+                displayText(
+                        notification.getTitle(),
+                        "Thông báo"
+                )
         );
 
         holder.txtMessage.setText(
-                notification.getMessage()
+                displayText(
+                        notification.getMessage(),
+                        "Không có nội dung."
+                )
         );
 
         holder.txtCreatedAt.setText(
                 formatDateTime(
-                        notification.getCreatedAtMillis()
+                        notification.getCreatedAtTimestamp()
                 )
         );
 
-        holder.imgType.setImageResource(
-                getNotificationIcon(
-                        notification.getType()
-                )
-        );
-
-        holder.imgType.setContentDescription(
-                notification.getTypeDisplayName()
-        );
-
-        int categoryColor = ContextCompat.getColor(
-                holder.itemView.getContext(),
-                getNotificationColor(
-                        notification.getType()
-                )
-        );
-
-        holder.imgType.setImageTintList(
-                ColorStateList.valueOf(categoryColor)
-        );
-
-        holder.txtCategory.setTextColor(
-                categoryColor
+        bindNotificationType(
+                holder,
+                notification
         );
 
         bindReadStatus(
@@ -234,36 +233,121 @@ public final class AdminNotificationAdapter
                 holder,
                 notification
         );
+
+        bindInteractionState(holder);
+    }
+
+    private void bindNotificationType(
+            @NonNull NotificationViewHolder holder,
+            @NonNull NotificationResponse notification
+    ) {
+        Context context =
+                holder.itemView.getContext();
+
+        int categoryColor =
+                getNotificationColor(
+                        context,
+                        notification.getType()
+                );
+
+        int surfaceColor =
+                ContextCompat.getColor(
+                        context,
+                        R.color.surface
+                );
+
+        holder.imgType.setImageResource(
+                getNotificationIcon(
+                        notification.getType()
+                )
+        );
+
+        holder.imgType.setContentDescription(
+                notification.getTypeDisplayName()
+        );
+
+        holder.imgType.setImageTintList(
+                ColorStateList.valueOf(categoryColor)
+        );
+
+        holder.txtCategory.setTextColor(
+                categoryColor
+        );
+
+        holder.cardIcon.setCardBackgroundColor(
+                ColorUtils.blendARGB(
+                        surfaceColor,
+                        categoryColor,
+                        0.12f
+                )
+        );
     }
 
     private void bindReadStatus(
             @NonNull NotificationViewHolder holder,
-            @NonNull AdminNotification notification
+            @NonNull NotificationResponse notification
     ) {
-        boolean unread = !notification.isRead();
+        Context context =
+                holder.itemView.getContext();
+
+        boolean unread =
+                notification.isUnread();
+
+        boolean read =
+                notification.isRead();
 
         holder.layoutUnread.setVisibility(
-                unread ? View.VISIBLE : View.GONE
+                unread
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        holder.cardUnreadDot.setCardBackgroundColor(
+                ContextCompat.getColor(
+                        context,
+                        R.color.status_pending
+                )
+        );
+
+        holder.txtReadStatus.setText(
+                notification.getStatusDisplayName()
+        );
+
+        holder.txtReadStatus.setVisibility(
+                unread
+                        ? View.GONE
+                        : View.VISIBLE
+        );
+
+        holder.txtReadStatus.setTextColor(
+                getStatusColor(
+                        context,
+                        notification.getStatus()
+                )
         );
 
         holder.txtTitle.setTypeface(
                 Typeface.DEFAULT,
-                unread ? Typeface.BOLD : Typeface.NORMAL
+                unread
+                        ? Typeface.BOLD
+                        : Typeface.NORMAL
         );
 
-        int backgroundColor = ContextCompat.getColor(
-                holder.itemView.getContext(),
-                unread
-                        ? R.color.primary_light
-                        : R.color.surface
-        );
+        int backgroundColor =
+                ContextCompat.getColor(
+                        context,
+                        unread
+                                ? R.color.primary_light
+                                : R.color.surface
+                );
 
-        int strokeColor = ContextCompat.getColor(
-                holder.itemView.getContext(),
-                unread
-                        ? R.color.primary
-                        : R.color.border_default
-        );
+        int strokeColor =
+                ContextCompat.getColor(
+                        context,
+                        unread
+                                ? R.color.primary
+                                : R.color.border_default
+                );
 
         holder.cardNotification.setCardBackgroundColor(
                 backgroundColor
@@ -272,20 +356,43 @@ public final class AdminNotificationAdapter
         holder.cardNotification.setStrokeColor(
                 strokeColor
         );
+
+        Long readTimestamp =
+                notification.getReadAtTimestamp();
+
+        boolean showReadAt =
+                read && readTimestamp != null;
+
+        holder.layoutReadAt.setVisibility(
+                showReadAt
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        holder.txtReadAt.setText(
+                showReadAt
+                        ? formatDateTime(readTimestamp)
+                        : ""
+        );
     }
 
     private void bindRelatedEntity(
             @NonNull NotificationViewHolder holder,
-            @NonNull AdminNotification notification
+            @NonNull NotificationResponse notification
     ) {
-        if (!notification.hasRelatedEntity()) {
+        if (!notification.hasReference()) {
+
             holder.layoutRelated.setVisibility(
                     View.GONE
             );
 
+            holder.txtRelated.setText("");
+
             holder.btnOpenRelated.setVisibility(
                     View.GONE
             );
+
+            holder.btnOpenRelated.setEnabled(false);
 
             return;
         }
@@ -294,150 +401,141 @@ public final class AdminNotificationAdapter
                 View.VISIBLE
         );
 
-        String relatedLabel = getRelatedEntityLabel(
-                notification.getRelatedEntityType()
-        );
-
-        String relatedText = relatedLabel
-                + ": "
-                + notification.getRelatedEntityId();
-
         holder.txtRelated.setText(
-                relatedText
+                formatRelatedEntity(notification)
         );
+
+        holder.btnOpenRelated.setText(
+                getRelatedActionLabel(notification)
+        );
+
+        boolean supportedReference =
+                notification.isBookingReference()
+                        || notification.isRescheduleReference();
 
         boolean canOpen =
-                actionListener.canOpenRelated(
+                supportedReference
+                        && actionListener.canOpenRelated(
                         notification
                 );
 
         holder.btnOpenRelated.setVisibility(
-                canOpen ? View.VISIBLE : View.GONE
+                canOpen
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        holder.btnOpenRelated.setEnabled(
+                interactionEnabled && canOpen
         );
     }
 
-    private static int getNotificationIcon(
-            @NonNull String type
+    private void bindInteractionState(
+            @NonNull NotificationViewHolder holder
     ) {
-        switch (type) {
-
-            case AdminNotification.TYPE_BOOKING_CREATED:
-                return android.R.drawable.ic_menu_add;
-
-            case AdminNotification.TYPE_BOOKING_CANCELLED:
-                return android.R.drawable.ic_menu_close_clear_cancel;
-
-            case AdminNotification.TYPE_BOOKING_STATUS_CHANGED:
-                return android.R.drawable.ic_menu_recent_history;
-
-            case AdminNotification.TYPE_RESCHEDULE_REQUEST:
-                return android.R.drawable.ic_menu_edit;
-
-            case AdminNotification.TYPE_RESCHEDULE_RESULT:
-                return android.R.drawable.ic_menu_today;
-
-            case AdminNotification.TYPE_LEAVE_REQUEST:
-                return android.R.drawable.ic_menu_today;
-
-            case AdminNotification.TYPE_REVIEW_CREATED:
-                return android.R.drawable.btn_star_big_on;
-
-            case AdminNotification.TYPE_SYSTEM_ALERT:
-                return android.R.drawable.ic_dialog_alert;
-
-            case AdminNotification.TYPE_GENERAL:
-                return android.R.drawable.ic_dialog_info;
-
-            default:
-                return android.R.drawable.ic_dialog_info;
-        }
-    }
-
-    private static int getNotificationColor(
-            @NonNull String type
-    ) {
-        switch (type) {
-
-            case AdminNotification.TYPE_BOOKING_CREATED:
-                return R.color.status_confirmed;
-
-            case AdminNotification.TYPE_BOOKING_CANCELLED:
-                return R.color.status_cancelled;
-
-            case AdminNotification.TYPE_BOOKING_STATUS_CHANGED:
-                return R.color.primary_dark;
-
-            case AdminNotification.TYPE_RESCHEDULE_REQUEST:
-                return R.color.status_pending;
-
-            case AdminNotification.TYPE_RESCHEDULE_RESULT:
-                return R.color.status_confirmed;
-
-            case AdminNotification.TYPE_LEAVE_REQUEST:
-                return R.color.status_pending;
-
-            case AdminNotification.TYPE_REVIEW_CREATED:
-                return R.color.status_completed;
-
-            case AdminNotification.TYPE_SYSTEM_ALERT:
-                return R.color.status_cancelled;
-
-            case AdminNotification.TYPE_GENERAL:
-                return R.color.primary_dark;
-
-            default:
-                return R.color.primary_dark;
-        }
-    }
-
-    @NonNull
-    private static String getRelatedEntityLabel(
-            @NonNull String relatedEntityType
-    ) {
-        switch (relatedEntityType) {
-
-            case AdminNotification.RELATED_TYPE_BOOKING:
-                return "Booking";
-
-            case AdminNotification.RELATED_TYPE_RESCHEDULE_REQUEST:
-                return "Đề xuất đổi lịch";
-
-            case AdminNotification.RELATED_TYPE_LEAVE_REQUEST:
-                return "Yêu cầu nghỉ phép";
-
-            case AdminNotification.RELATED_TYPE_REVIEW:
-                return "Đánh giá";
-
-            case AdminNotification.RELATED_TYPE_NONE:
-                return "Thông báo chung";
-
-            default:
-                return "Đối tượng liên quan";
-        }
-    }
-
-    @NonNull
-    private static String formatDateTime(
-            long timestamp
-    ) {
-        SimpleDateFormat formatter =
-                new SimpleDateFormat(
-                        "dd/MM/yyyy, HH:mm",
-                        new Locale("vi", "VN")
-                );
-
-        return formatter.format(
-                new Date(timestamp)
+        holder.cardNotification.setEnabled(
+                interactionEnabled
         );
+
+        holder.cardNotification.setClickable(
+                interactionEnabled
+        );
+
+        holder.cardNotification.setFocusable(
+                interactionEnabled
+        );
+
+        holder.btnDetail.setVisibility(
+                View.VISIBLE
+        );
+
+        holder.btnDetail.setEnabled(
+                interactionEnabled
+        );
+    }
+
+    private void dispatchNotificationClick(
+            @NonNull NotificationViewHolder holder
+    ) {
+        if (!interactionEnabled) {
+
+            return;
+        }
+
+        NotificationResponse notification =
+                getBoundNotification(holder);
+
+        if (notification == null) {
+
+            return;
+        }
+
+        actionListener.onNotificationClick(
+                notification
+        );
+    }
+
+    private void dispatchRelatedClick(
+            @NonNull NotificationViewHolder holder
+    ) {
+        if (!interactionEnabled) {
+
+            return;
+        }
+
+        NotificationResponse notification =
+                getBoundNotification(holder);
+
+        if (notification == null
+                || !notification.hasReference()) {
+
+            return;
+        }
+
+        if (!notification.isBookingReference()
+                && !notification.isRescheduleReference()) {
+
+            return;
+        }
+
+        if (!actionListener.canOpenRelated(notification)) {
+
+            return;
+        }
+
+        actionListener.onOpenRelatedClick(
+                notification
+        );
+    }
+
+    @Nullable
+    private NotificationResponse getBoundNotification(
+            @NonNull NotificationViewHolder holder
+    ) {
+        int position =
+                holder.getBindingAdapterPosition();
+
+        if (position == RecyclerView.NO_POSITION
+                || position < 0
+                || position >= getItemCount()) {
+
+            return null;
+        }
+
+        NotificationResponse notification =
+                getItem(position);
+
+        return notification.isValid()
+                ? notification
+                : null;
     }
 
     public void submitNotifications(
-            @Nullable List<AdminNotification> notifications
+            @Nullable List<NotificationResponse> notifications
     ) {
         if (notifications == null) {
-            submitList(
-                    new ArrayList<>()
-            );
+
+            clearNotifications();
 
             return;
         }
@@ -448,18 +546,45 @@ public final class AdminNotificationAdapter
     }
 
     public void clearNotifications() {
-        submitList(
-                new ArrayList<>()
-        );
+
+        submitList(null);
+    }
+
+    public void setInteractionEnabled(
+            boolean enabled
+    ) {
+        if (interactionEnabled == enabled) {
+
+            return;
+        }
+
+        interactionEnabled = enabled;
+
+        refreshInteractionState();
+    }
+
+    public void refreshInteractionState() {
+
+        int count = getItemCount();
+
+        if (count > 0) {
+
+            notifyItemRangeChanged(
+                    0,
+                    count
+            );
+        }
     }
 
     public int getUnreadItemCount() {
+
         int count = 0;
 
-        for (AdminNotification notification
+        for (NotificationResponse notification
                 : getCurrentList()) {
 
-            if (!notification.isRead()) {
+            if (notification.isUnread()) {
+
                 count++;
             }
         }
@@ -467,68 +592,440 @@ public final class AdminNotificationAdapter
         return count;
     }
 
+    public int getReadItemCount() {
+
+        int count = 0;
+
+        for (NotificationResponse notification
+                : getCurrentList()) {
+
+            if (notification.isRead()) {
+
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public static int getNotificationIcon(
+            @Nullable String type
+    ) {
+        if (type == null) {
+
+            return android.R.drawable.ic_dialog_info;
+        }
+
+        switch (type) {
+
+            case NotificationResponse.TYPE_BOOKING_CREATED:
+
+                return android.R.drawable.ic_menu_add;
+
+            case NotificationResponse.TYPE_BOOKING_CONFIRMED:
+
+                return android.R.drawable.checkbox_on_background;
+
+            case NotificationResponse.TYPE_BOOKING_CANCELLED:
+
+                return android.R.drawable.ic_menu_close_clear_cancel;
+
+            case NotificationResponse.TYPE_BOOKING_COMPLETED:
+
+                return android.R.drawable.checkbox_on_background;
+
+            case NotificationResponse.TYPE_RESCHEDULE_REQUESTED:
+
+                return android.R.drawable.ic_menu_edit;
+
+            case NotificationResponse.TYPE_RESCHEDULE_ACCEPTED:
+
+                return android.R.drawable.ic_menu_today;
+
+            case NotificationResponse.TYPE_RESCHEDULE_REJECTED:
+
+                return android.R.drawable.ic_menu_close_clear_cancel;
+
+            default:
+
+                return android.R.drawable.ic_dialog_info;
+        }
+    }
+
+    public static int getNotificationColor(
+            @NonNull Context context,
+            @Nullable String type
+    ) {
+        return ContextCompat.getColor(
+                context,
+                getNotificationColorResource(type)
+        );
+    }
+
+    private static int getNotificationColorResource(
+            @Nullable String type
+    ) {
+        if (type == null) {
+
+            return R.color.primary_dark;
+        }
+
+        switch (type) {
+
+            case NotificationResponse.TYPE_BOOKING_CREATED:
+
+            case NotificationResponse.TYPE_BOOKING_CONFIRMED:
+
+                return R.color.status_confirmed;
+
+            case NotificationResponse.TYPE_BOOKING_CANCELLED:
+
+            case NotificationResponse.TYPE_RESCHEDULE_REJECTED:
+
+                return R.color.status_cancelled;
+
+            case NotificationResponse.TYPE_BOOKING_COMPLETED:
+
+            case NotificationResponse.TYPE_RESCHEDULE_ACCEPTED:
+
+                return R.color.status_completed;
+
+            case NotificationResponse.TYPE_RESCHEDULE_REQUESTED:
+
+                return R.color.status_pending;
+
+            default:
+
+                return R.color.primary_dark;
+        }
+    }
+
+    public static int getStatusColor(
+            @NonNull Context context,
+            @Nullable String status
+    ) {
+        int colorResource =
+                R.color.text_secondary;
+
+        if (NotificationResponse.STATUS_UNREAD.equals(status)) {
+
+            colorResource =
+                    R.color.status_pending;
+
+        } else if (
+                NotificationResponse.STATUS_READ.equals(status)
+        ) {
+
+            colorResource =
+                    R.color.success;
+        }
+
+        return ContextCompat.getColor(
+                context,
+                colorResource
+        );
+    }
+
+    @NonNull
+    public static String getStatusDisplayName(
+            @Nullable String status
+    ) {
+        if (NotificationResponse.STATUS_UNREAD.equals(status)) {
+
+            return "Chưa đọc";
+        }
+
+        if (NotificationResponse.STATUS_READ.equals(status)) {
+
+            return "Đã đọc";
+        }
+
+        return "Không xác định";
+    }
+
+    @NonNull
+    public static String getTypeDisplayName(
+            @Nullable String type
+    ) {
+        if (type == null) {
+
+            return "Thông báo";
+        }
+
+        switch (type) {
+
+            case NotificationResponse.TYPE_BOOKING_CREATED:
+
+                return "Lịch hẹn mới";
+
+            case NotificationResponse.TYPE_BOOKING_CONFIRMED:
+
+                return "Xác nhận lịch hẹn";
+
+            case NotificationResponse.TYPE_BOOKING_CANCELLED:
+
+                return "Hủy lịch hẹn";
+
+            case NotificationResponse.TYPE_BOOKING_COMPLETED:
+
+                return "Hoàn thành lịch hẹn";
+
+            case NotificationResponse.TYPE_RESCHEDULE_REQUESTED:
+
+                return "Đề xuất đổi lịch";
+
+            case NotificationResponse.TYPE_RESCHEDULE_ACCEPTED:
+
+                return "Chấp nhận đổi lịch";
+
+            case NotificationResponse.TYPE_RESCHEDULE_REJECTED:
+
+                return "Từ chối đổi lịch";
+
+            default:
+
+                return "Thông báo";
+        }
+    }
+
+    @NonNull
+    public static String getRelatedEntityLabel(
+            @Nullable String referenceType
+    ) {
+        if (NotificationResponse.REFERENCE_TYPE_BOOKING.equals(
+                referenceType
+        )) {
+
+            return "Lịch hẹn";
+        }
+
+        if (NotificationResponse.REFERENCE_TYPE_RESCHEDULE.equals(
+                referenceType
+        )) {
+
+            return "Đề xuất đổi lịch";
+        }
+
+        return "Đối tượng liên quan";
+    }
+
+    @NonNull
+    public static String getRelatedActionLabel(
+            @NonNull NotificationResponse notification
+    ) {
+        if (notification.isBookingReference()) {
+
+            return "Xem lịch hẹn liên quan";
+        }
+
+        if (notification.isRescheduleReference()) {
+
+            return "Xem đề xuất đổi lịch";
+        }
+
+        return "Xem thông tin liên quan";
+    }
+
+    @NonNull
+    public static String formatRelatedEntity(
+            @NonNull NotificationResponse notification
+    ) {
+        if (!notification.hasReference()) {
+
+            return "Không có đối tượng liên quan.";
+        }
+
+        return getRelatedEntityLabel(
+                notification.getReferenceType()
+        )
+                + ": "
+                + displayText(
+                notification.getReferenceId(),
+                "Chưa xác định"
+        );
+    }
+
+    @NonNull
+    public static String formatDateTime(
+            @Nullable Long timestamp
+    ) {
+        if (timestamp == null) {
+
+            return "Chưa xác định";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        "HH:mm dd/MM/yyyy",
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    @NonNull
+    public static String formatDate(
+            @Nullable Long timestamp
+    ) {
+        if (timestamp == null) {
+
+            return "Chưa xác định";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy",
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    @NonNull
+    public static String displayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        if (value == null
+                || value.trim().isEmpty()) {
+
+            return fallback;
+        }
+
+        return value.trim();
+    }
+
     static final class NotificationViewHolder
             extends RecyclerView.ViewHolder {
 
         private final MaterialCardView cardNotification;
 
+        private final MaterialCardView cardIcon;
+
+        private final MaterialCardView cardUnreadDot;
+
         private final ImageView imgType;
 
         private final TextView txtCategory;
+
         private final TextView txtTitle;
+
         private final TextView txtMessage;
+
         private final TextView txtCreatedAt;
+
+        private final TextView txtReadStatus;
+
+        private final TextView txtReadAt;
+
         private final TextView txtRelated;
 
         private final LinearLayout layoutUnread;
+
+        private final LinearLayout layoutReadAt;
+
         private final LinearLayout layoutRelated;
 
         private final MaterialButton btnOpenRelated;
+
+        private final MaterialButton btnDetail;
 
         private NotificationViewHolder(
                 @NonNull View itemView
         ) {
             super(itemView);
 
-            cardNotification = itemView.findViewById(
-                    R.id.cardAdminNotificationItem
-            );
+            cardNotification =
+                    itemView.findViewById(
+                            R.id.cardAdminNotificationItem
+                    );
 
-            imgType = itemView.findViewById(
-                    R.id.imgAdminNotificationItemType
-            );
+            cardIcon =
+                    itemView.findViewById(
+                            R.id.cardAdminNotificationItemIcon
+                    );
 
-            txtCategory = itemView.findViewById(
-                    R.id.txtAdminNotificationItemCategory
-            );
+            cardUnreadDot =
+                    itemView.findViewById(
+                            R.id.cardAdminNotificationUnreadDot
+                    );
 
-            txtTitle = itemView.findViewById(
-                    R.id.txtAdminNotificationItemTitle
-            );
+            imgType =
+                    itemView.findViewById(
+                            R.id.imgAdminNotificationItemType
+                    );
 
-            txtMessage = itemView.findViewById(
-                    R.id.txtAdminNotificationItemMessage
-            );
+            txtCategory =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemCategory
+                    );
 
-            txtCreatedAt = itemView.findViewById(
-                    R.id.txtAdminNotificationItemCreatedAt
-            );
+            txtTitle =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemTitle
+                    );
 
-            txtRelated = itemView.findViewById(
-                    R.id.txtAdminNotificationItemRelated
-            );
+            txtMessage =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemMessage
+                    );
 
-            layoutUnread = itemView.findViewById(
-                    R.id.layoutAdminNotificationItemUnread
-            );
+            txtCreatedAt =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemCreatedAt
+                    );
 
-            layoutRelated = itemView.findViewById(
-                    R.id.layoutAdminNotificationItemRelated
-            );
+            txtReadStatus =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemReadStatus
+                    );
 
-            btnOpenRelated = itemView.findViewById(
-                    R.id.btnAdminNotificationItemOpenRelated
-            );
+            txtReadAt =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemReadAt
+                    );
+
+            txtRelated =
+                    itemView.findViewById(
+                            R.id.txtAdminNotificationItemRelated
+                    );
+
+            layoutUnread =
+                    itemView.findViewById(
+                            R.id.layoutAdminNotificationItemUnread
+                    );
+
+            layoutReadAt =
+                    itemView.findViewById(
+                            R.id.layoutAdminNotificationItemReadAt
+                    );
+
+            layoutRelated =
+                    itemView.findViewById(
+                            R.id.layoutAdminNotificationItemRelated
+                    );
+
+            btnOpenRelated =
+                    itemView.findViewById(
+                            R.id.btnAdminNotificationItemOpenRelated
+                    );
+
+            btnDetail =
+                    itemView.findViewById(
+                            R.id.btnAdminNotificationItemDetail
+                    );
         }
     }
 }

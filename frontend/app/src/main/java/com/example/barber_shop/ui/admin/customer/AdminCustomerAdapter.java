@@ -1,4 +1,3 @@
-
 package com.example.barber_shop.ui.admin.customer;
 
 import android.content.Context;
@@ -15,27 +14,42 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.model.User;
+import com.example.barber_shop.data.remote.dto.request.CreateRescheduleRequest;
+import com.example.barber_shop.data.remote.dto.response.BookingResponse;
+import com.example.barber_shop.data.remote.dto.response.UserProfileResponse;
+import com.example.barber_shop.data.repository.AdminCustomerRemoteRepository;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TimeZone;
 
 public final class AdminCustomerAdapter
         extends RecyclerView.Adapter<AdminCustomerAdapter.CustomerViewHolder> {
 
-    public interface OnCustomerClickListener {
-        void onCustomerClick(@NonNull User customer);
-    }
-
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
+    public static final int UNKNOWN_BOOKING_COUNT = -1;
+
+    public interface OnCustomerClickListener {
+
+        void onCustomerClick(
+                @NonNull UserProfileResponse customer
+        );
+    }
 
     private final List<CustomerItem> customerItems =
             new ArrayList<>();
@@ -47,11 +61,12 @@ public final class AdminCustomerAdapter
 
     private static final class CustomerItem {
 
-        private final User customer;
+        private final UserProfileResponse customer;
+
         private final int bookingCount;
 
         private CustomerItem(
-                @NonNull User customer,
+                @NonNull UserProfileResponse customer,
                 int bookingCount
         ) {
             this.customer = customer;
@@ -71,13 +86,13 @@ public final class AdminCustomerAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View itemView = LayoutInflater.from(
-                parent.getContext()
-        ).inflate(
-                R.layout.item_admin_customer,
-                parent,
-                false
-        );
+        View itemView = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_customer,
+                        parent,
+                        false
+                );
 
         return new CustomerViewHolder(itemView);
     }
@@ -90,7 +105,15 @@ public final class AdminCustomerAdapter
         CustomerItem item = customerItems.get(position);
 
         bindCustomerInformation(holder, item.customer);
+
+        bindAvatar(holder, item.customer);
+
+        bindAccountStatus(holder, item.customer);
+
+        bindCreatedAt(holder, item.customer);
+
         bindBookingInformation(holder, item.bookingCount);
+
         bindClickListener(holder);
     }
 
@@ -99,33 +122,53 @@ public final class AdminCustomerAdapter
         return customerItems.size();
     }
 
+    @Override
+    public void onViewRecycled(
+            @NonNull CustomerViewHolder holder
+    ) {
+        holder.cardCustomer.setOnClickListener(null);
+
+        holder.btnDetail.setOnClickListener(null);
+
+        super.onViewRecycled(holder);
+    }
+
     public void updateCustomers(
-            @NonNull List<User> customers,
-            @Nullable List<Booking> bookings
+            @NonNull List<UserProfileResponse> customers,
+            @Nullable List<BookingResponse> bookings
     ) {
         Map<String, Integer> bookingCounts =
                 calculateBookingCounts(bookings);
 
+        boolean bookingDataAvailable = bookings != null;
+
         List<CustomerItem> updatedItems =
                 new ArrayList<>();
 
-        for (User customer : customers) {
-            if (customer == null || !customer.isCustomer()) {
+        Set<String> customerIds =
+                new HashSet<>();
+
+        for (UserProfileResponse customer : customers) {
+
+            if (!AdminCustomerRemoteRepository
+                    .isValidCustomer(customer)) {
+
                 continue;
             }
 
-            String customerId = normalize(
-                    customer.getUserId()
+            String customerId = normalizeId(
+                    customer.getId()
             );
 
-            if (customerId == null) {
+            if (customerId == null
+                    || !customerIds.add(customerId)) {
+
                 continue;
             }
 
-            int bookingCount = bookingCounts.getOrDefault(
-                    customerId,
-                    0
-            );
+            int bookingCount = bookingDataAvailable
+                    ? bookingCounts.getOrDefault(customerId, 0)
+                    : UNKNOWN_BOOKING_COUNT;
 
             updatedItems.add(
                     new CustomerItem(
@@ -157,18 +200,17 @@ public final class AdminCustomerAdapter
                                     int oldItemPosition,
                                     int newItemPosition
                             ) {
-                                User oldCustomer =
-                                        oldItems.get(
-                                                oldItemPosition
-                                        ).customer;
+                                UserProfileResponse oldCustomer =
+                                        oldItems.get(oldItemPosition)
+                                                .customer;
 
-                                User newCustomer =
-                                        updatedItems.get(
-                                                newItemPosition
-                                        ).customer;
+                                UserProfileResponse newCustomer =
+                                        updatedItems.get(newItemPosition)
+                                                .customer;
 
-                                return oldCustomer.getUserId().equals(
-                                        newCustomer.getUserId()
+                                return sameId(
+                                        oldCustomer.getId(),
+                                        newCustomer.getId()
                                 );
                             }
 
@@ -186,46 +228,67 @@ public final class AdminCustomerAdapter
                 );
 
         customerItems.clear();
+
         customerItems.addAll(updatedItems);
 
         diffResult.dispatchUpdatesTo(this);
     }
 
     public void clearCustomers() {
+
         updateCustomers(
                 new ArrayList<>(),
                 null
         );
     }
 
-    public void setInteractionEnabled(boolean enabled) {
+    public void setInteractionEnabled(
+            boolean enabled
+    ) {
         if (interactionEnabled == enabled) {
+
             return;
         }
 
         interactionEnabled = enabled;
+
         notifyDataSetChanged();
     }
 
-    private Map<String, Integer> calculateBookingCounts(
-            @Nullable List<Booking> bookings
+    @NonNull
+    public static Map<String, Integer> calculateBookingCounts(
+            @Nullable List<BookingResponse> bookings
     ) {
-        Map<String, Integer> result = new HashMap<>();
+        Map<String, Integer> result =
+                new HashMap<>();
 
         if (bookings == null) {
+
             return result;
         }
 
-        for (Booking booking : bookings) {
+        Set<String> bookingIds =
+                new HashSet<>();
+
+        for (BookingResponse booking : bookings) {
+
             if (booking == null) {
+
                 continue;
             }
 
-            String customerId = normalize(
+            String bookingId = normalizeId(
+                    booking.getId()
+            );
+
+            String customerId = normalizeId(
                     booking.getCustomerId()
             );
 
-            if (customerId == null) {
+            if (bookingId == null
+                    || customerId == null
+                    || !bookingIds.add(bookingId)) {
+
                 continue;
             }
 
@@ -245,7 +308,7 @@ public final class AdminCustomerAdapter
 
     private void bindCustomerInformation(
             @NonNull CustomerViewHolder holder,
-            @NonNull User customer
+            @NonNull UserProfileResponse customer
     ) {
         holder.txtName.setText(
                 displayText(
@@ -256,7 +319,7 @@ public final class AdminCustomerAdapter
 
         holder.txtCode.setText(
                 "Mã KH: " + displayText(
-                        customer.getUserId(),
+                        customer.getId(),
                         "—"
                 )
         );
@@ -276,84 +339,124 @@ public final class AdminCustomerAdapter
         );
     }
 
+    private void bindAvatar(
+            @NonNull CustomerViewHolder holder,
+            @NonNull UserProfileResponse customer
+    ) {
+        holder.txtAvatar.setText(
+                getAvatarInitial(
+                        customer.getFullName()
+                )
+        );
+
+        holder.cardAvatar.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void bindAccountStatus(
+            @NonNull CustomerViewHolder holder,
+            @NonNull UserProfileResponse customer
+    ) {
+        Context context =
+                holder.itemView.getContext();
+
+        String status = customer.getStatus();
+
+        int statusColor = getAccountStatusColor(
+                context,
+                status
+        );
+
+        holder.cardAccountStatus.setVisibility(
+                View.VISIBLE
+        );
+
+        applyStatusStyle(
+                context,
+                holder.cardAccountStatus,
+                holder.txtAccountStatus,
+                getAccountStatusDisplayName(status),
+                statusColor
+        );
+    }
+
+    private void bindCreatedAt(
+            @NonNull CustomerViewHolder holder,
+            @NonNull UserProfileResponse customer
+    ) {
+        holder.txtCreatedAt.setText(
+                formatDate(
+                        customer.getCreatedAt()
+                )
+        );
+
+        holder.layoutCreatedAt.setVisibility(
+                View.VISIBLE
+        );
+    }
+
     private void bindBookingInformation(
             @NonNull CustomerViewHolder holder,
             int bookingCount
     ) {
-        holder.txtBookingCount.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "%d lịch hẹn",
-                        bookingCount
-                )
+        Context context =
+                holder.itemView.getContext();
+
+        int statusColor = getBookingStatusColor(
+                context,
+                bookingCount
         );
 
-        Context context = holder.itemView.getContext();
+        holder.txtBookingCount.setText(
+                formatBookingCount(bookingCount)
+        );
 
+        applyStatusStyle(
+                context,
+                holder.cardStatus,
+                holder.txtStatus,
+                getBookingStatusDisplayName(bookingCount),
+                statusColor
+        );
+    }
+
+    private static void applyStatusStyle(
+            @NonNull Context context,
+            @NonNull MaterialCardView card,
+            @NonNull TextView textView,
+            @NonNull String label,
+            int color
+    ) {
         int surfaceColor = ContextCompat.getColor(
                 context,
                 R.color.surface
         );
 
-        if (bookingCount > 0) {
-            int statusColor = ContextCompat.getColor(
-                    context,
-                    R.color.status_completed
-            );
+        textView.setText(label);
 
-            holder.txtStatus.setText(
-                    "Đã đặt lịch"
-            );
+        textView.setTextColor(color);
 
-            holder.txtStatus.setTextColor(
-                    statusColor
-            );
-
-            holder.cardStatus.setCardBackgroundColor(
-                    ColorUtils.blendARGB(
-                            surfaceColor,
-                            statusColor,
-                            0.12f
-                    )
-            );
-
-        } else {
-            int statusColor = ContextCompat.getColor(
-                    context,
-                    R.color.status_pending
-            );
-
-            holder.txtStatus.setText(
-                    "Chưa đặt lịch"
-            );
-
-            holder.txtStatus.setTextColor(
-                    statusColor
-            );
-
-            holder.cardStatus.setCardBackgroundColor(
-                    ColorUtils.blendARGB(
-                            surfaceColor,
-                            statusColor,
-                            0.12f
-                    )
-            );
-        }
+        card.setCardBackgroundColor(
+                ColorUtils.blendARGB(
+                        surfaceColor,
+                        color,
+                        0.12f
+                )
+        );
     }
 
     private void bindClickListener(
             @NonNull CustomerViewHolder holder
     ) {
-        boolean clickable =
-                interactionEnabled && clickListener != null;
-
-        holder.cardCustomer.setEnabled(clickable);
-        holder.cardCustomer.setClickable(clickable);
-        holder.btnDetail.setEnabled(clickable);
+        boolean clickable = interactionEnabled
+                && clickListener != null;
 
         View.OnClickListener listener = view -> {
+
             if (!interactionEnabled
                     || clickListener == null) {
+
                 return;
             }
 
@@ -361,11 +464,13 @@ public final class AdminCustomerAdapter
                     holder.getBindingAdapterPosition();
 
             if (position == RecyclerView.NO_POSITION
+                    || position < 0
                     || position >= customerItems.size()) {
+
                 return;
             }
 
-            User customer =
+            UserProfileResponse customer =
                     customerItems.get(position).customer;
 
             clickListener.onCustomerClick(customer);
@@ -378,35 +483,303 @@ public final class AdminCustomerAdapter
         holder.btnDetail.setOnClickListener(
                 clickable ? listener : null
         );
+
+        holder.cardCustomer.setEnabled(clickable);
+
+        holder.cardCustomer.setClickable(clickable);
+
+        holder.cardCustomer.setFocusable(clickable);
+
+        holder.btnDetail.setEnabled(clickable);
+    }
+
+    @NonNull
+    public static String getAccountStatusDisplayName(
+            @Nullable String status
+    ) {
+        if (AdminCustomerRemoteRepository.STATUS_ACTIVE
+                .equals(status)) {
+
+            return "Đang hoạt động";
+        }
+
+        if (AdminCustomerRemoteRepository.STATUS_INACTIVE
+                .equals(status)) {
+
+            return "Đã vô hiệu hóa";
+        }
+
+        return "Chưa xác định";
+    }
+
+    public static int getAccountStatusColor(
+            @NonNull Context context,
+            @Nullable String status
+    ) {
+        int colorResource = R.color.text_secondary;
+
+        if (AdminCustomerRemoteRepository.STATUS_ACTIVE
+                .equals(status)) {
+
+            colorResource = R.color.success;
+
+        } else if (
+                AdminCustomerRemoteRepository.STATUS_INACTIVE
+                        .equals(status)
+        ) {
+
+            colorResource = R.color.error;
+        }
+
+        return ContextCompat.getColor(
+                context,
+                colorResource
+        );
+    }
+
+    @NonNull
+    public static String getAccountStatusDescription(
+            @Nullable String status
+    ) {
+        if (AdminCustomerRemoteRepository.STATUS_ACTIVE
+                .equals(status)) {
+
+            return "Tài khoản khách hàng đang hoạt động.";
+        }
+
+        if (AdminCustomerRemoteRepository.STATUS_INACTIVE
+                .equals(status)) {
+
+            return "Tài khoản khách hàng đã bị vô hiệu hóa.";
+        }
+
+        return "Chưa xác định được trạng thái tài khoản.";
+    }
+
+    @NonNull
+    public static String getBookingStatusDisplayName(
+            int bookingCount
+    ) {
+        if (bookingCount < 0) {
+
+            return "Chưa xác định";
+        }
+
+        if (bookingCount == 0) {
+
+            return "Chưa đặt lịch";
+        }
+
+        return "Đã đặt lịch";
+    }
+
+    public static int getBookingStatusColor(
+            @NonNull Context context,
+            int bookingCount
+    ) {
+        int colorResource;
+
+        if (bookingCount < 0) {
+
+            colorResource = R.color.text_secondary;
+
+        } else if (bookingCount == 0) {
+
+            colorResource = R.color.status_pending;
+
+        } else {
+
+            colorResource = R.color.status_completed;
+        }
+
+        return ContextCompat.getColor(
+                context,
+                colorResource
+        );
+    }
+
+    @NonNull
+    public static String formatBookingCount(
+            int bookingCount
+    ) {
+        if (bookingCount < 0) {
+
+            return "—";
+        }
+
+        return String.format(
+                VIETNAM_LOCALE,
+                "%d lịch hẹn",
+                bookingCount
+        );
+    }
+
+    @NonNull
+    public static String getAvatarInitial(
+            @Nullable String fullName
+    ) {
+        String normalized = normalize(fullName);
+
+        if (normalized == null) {
+
+            return "?";
+        }
+
+        String[] nameParts = normalized.split("\\s+");
+
+        String lastName =
+                nameParts[nameParts.length - 1];
+
+        int codePoint =
+                lastName.codePointAt(0);
+
+        return new String(
+                Character.toChars(codePoint)
+        ).toUpperCase(VIETNAM_LOCALE);
+    }
+
+    @NonNull
+    public static String formatDate(
+            @Nullable String value
+    ) {
+        return formatTimestamp(
+                value,
+                "dd/MM/yyyy"
+        );
+    }
+
+    @NonNull
+    public static String formatDateTime(
+            @Nullable String value
+    ) {
+        return formatTimestamp(
+                value,
+                "HH:mm dd/MM/yyyy"
+        );
+    }
+
+    @NonNull
+    private static String formatTimestamp(
+            @Nullable String value,
+            @NonNull String pattern
+    ) {
+        Long timestamp =
+                CreateRescheduleRequest.parseIsoTimestamp(
+                        normalize(value)
+                );
+
+        if (timestamp == null) {
+
+            return "Chưa xác định";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    @NonNull
+    public static String formatBirthDate(
+            @Nullable String value
+    ) {
+        String normalized = normalize(value);
+
+        if (normalized == null) {
+
+            return "Chưa cập nhật";
+        }
+
+        if (!normalized.matches(
+                "[0-9]{4}-[0-9]{2}-[0-9]{2}"
+        )) {
+
+            return "Chưa xác định";
+        }
+
+        SimpleDateFormat inputFormat =
+                new SimpleDateFormat(
+                        "yyyy-MM-dd",
+                        Locale.US
+                );
+
+        inputFormat.setLenient(false);
+
+        inputFormat.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        SimpleDateFormat outputFormat =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy",
+                        VIETNAM_LOCALE
+                );
+
+        outputFormat.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        try {
+
+            Date date = inputFormat.parse(normalized);
+
+            if (date != null) {
+
+                return outputFormat.format(date);
+            }
+
+        } catch (java.text.ParseException exception) {
+
+            return "Chưa xác định";
+        }
+
+        return "Chưa xác định";
     }
 
     private static boolean isSameContent(
             @NonNull CustomerItem first,
             @NonNull CustomerItem second
     ) {
-        User firstCustomer = first.customer;
-        User secondCustomer = second.customer;
+        UserProfileResponse a = first.customer;
 
-        return Objects.equals(
-                firstCustomer.getUserId(),
-                secondCustomer.getUserId()
-        ) && Objects.equals(
-                firstCustomer.getFullName(),
-                secondCustomer.getFullName()
-        ) && Objects.equals(
-                firstCustomer.getEmail(),
-                secondCustomer.getEmail()
-        ) && Objects.equals(
-                firstCustomer.getPhoneNumber(),
-                secondCustomer.getPhoneNumber()
-        ) && Objects.equals(
-                firstCustomer.getRole(),
-                secondCustomer.getRole()
-        ) && first.bookingCount == second.bookingCount;
+        UserProfileResponse b = second.customer;
+
+        return Objects.equals(a.getId(), b.getId())
+                && Objects.equals(a.getFullName(), b.getFullName())
+                && Objects.equals(a.getEmail(), b.getEmail())
+                && Objects.equals(a.getPhoneNumber(), b.getPhoneNumber())
+                && Objects.equals(a.getBirthDate(), b.getBirthDate())
+                && Objects.equals(a.getAddress(), b.getAddress())
+                && Objects.equals(a.getRole(), b.getRole())
+                && Objects.equals(a.getStatus(), b.getStatus())
+                && Objects.equals(a.getCreatedAt(), b.getCreatedAt())
+                && Objects.equals(a.getUpdatedAt(), b.getUpdatedAt())
+                && first.bookingCount == second.bookingCount;
+    }
+
+    private static boolean sameId(
+            @Nullable String first,
+            @Nullable String second
+    ) {
+        String firstId = normalizeId(first);
+
+        String secondId = normalizeId(second);
+
+        return firstId != null
+                && firstId.equals(secondId);
     }
 
     @NonNull
-    private static String displayText(
+    public static String displayText(
             @Nullable String value,
             @NonNull String fallback
     ) {
@@ -422,6 +795,7 @@ public final class AdminCustomerAdapter
             @Nullable String value
     ) {
         if (value == null) {
+
             return null;
         }
 
@@ -432,18 +806,51 @@ public final class AdminCustomerAdapter
                 : normalized;
     }
 
+    @Nullable
+    public static String normalizeId(
+            @Nullable String value
+    ) {
+        String normalized = normalize(value);
+
+        if (!AdminCustomerRemoteRepository
+                .isValidUuid(normalized)) {
+
+            return null;
+        }
+
+        return normalized.toLowerCase(Locale.ROOT);
+    }
+
     static final class CustomerViewHolder
             extends RecyclerView.ViewHolder {
 
         private final MaterialCardView cardCustomer;
+
         private final MaterialCardView cardStatus;
 
+        private final MaterialCardView cardAvatar;
+
+        private final MaterialCardView cardAccountStatus;
+
         private final TextView txtName;
+
         private final TextView txtCode;
+
         private final TextView txtStatus;
+
         private final TextView txtEmail;
+
         private final TextView txtPhone;
+
         private final TextView txtBookingCount;
+
+        private final TextView txtAvatar;
+
+        private final TextView txtAccountStatus;
+
+        private final TextView txtCreatedAt;
+
+        private final View layoutCreatedAt;
 
         private final MaterialButton btnDetail;
 
@@ -458,6 +865,14 @@ public final class AdminCustomerAdapter
 
             cardStatus = itemView.findViewById(
                     R.id.cardAdminCustomerItemStatus
+            );
+
+            cardAvatar = itemView.findViewById(
+                    R.id.cardAdminCustomerItemAvatar
+            );
+
+            cardAccountStatus = itemView.findViewById(
+                    R.id.cardAdminCustomerItemAccountStatus
             );
 
             txtName = itemView.findViewById(
@@ -482,6 +897,22 @@ public final class AdminCustomerAdapter
 
             txtBookingCount = itemView.findViewById(
                     R.id.txtAdminCustomerItemBookingCount
+            );
+
+            txtAvatar = itemView.findViewById(
+                    R.id.txtAdminCustomerItemAvatar
+            );
+
+            txtAccountStatus = itemView.findViewById(
+                    R.id.txtAdminCustomerItemAccountStatus
+            );
+
+            txtCreatedAt = itemView.findViewById(
+                    R.id.txtAdminCustomerItemCreatedAt
+            );
+
+            layoutCreatedAt = itemView.findViewById(
+                    R.id.layoutAdminCustomerItemCreatedAt
             );
 
             btnDetail = itemView.findViewById(

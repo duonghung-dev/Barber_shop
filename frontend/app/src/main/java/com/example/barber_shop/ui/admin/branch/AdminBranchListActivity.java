@@ -3,15 +3,17 @@ package com.example.barber_shop.ui.admin.branch;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -21,23 +23,21 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.repository.AdminBranchRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.textfield.TextInputEditText;
 
-import java.util.ArrayList;
+import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-public class AdminBranchListActivity extends AppCompatActivity {
+public class AdminBranchListActivity
+        extends AppCompatActivity {
 
-    private static final String TAG =
-            "AdminBranchListActivity";
+    private static final long SEARCH_DELAY = 350L;
 
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
@@ -70,16 +70,17 @@ public class AdminBranchListActivity extends AppCompatActivity {
 
     private SessionManager sessionManager;
 
-    private final ExecutorService branchExecutor =
-            Executors.newSingleThreadExecutor();
+    private final Handler searchHandler =
+            new Handler(Looper.getMainLooper());
 
-    private final List<Branch> allBranches =
-            new ArrayList<>();
+    private final Runnable searchRunnable =
+            this::loadBranches;
 
-    private boolean isDataReady = false;
-    private boolean isRedirectingToLogin = false;
+    private boolean isRedirectingToLogin;
 
-    private int loadRequestVersion = 0;
+    private boolean isScreenActive;
+
+    private int loadRequestVersion;
 
     private enum ContentState {
         LOADING,
@@ -89,13 +90,18 @@ public class AdminBranchListActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(
+            Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
 
         if (!hasValidAdminSession()) {
+
             openLogin();
+
             return;
         }
 
@@ -106,8 +112,11 @@ public class AdminBranchListActivity extends AppCompatActivity {
         );
 
         setupWindowInsets();
+
         initViews();
+
         setupRecyclerView();
+
         setupListeners();
     }
 
@@ -115,7 +124,10 @@ public class AdminBranchListActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
             return;
         }
 
@@ -123,25 +135,52 @@ public class AdminBranchListActivity extends AppCompatActivity {
             return;
         }
 
+        isScreenActive = true;
+
         loadBranches();
     }
 
+    @Override
+    protected void onPause() {
+
+        isScreenActive = false;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
+
+        ++loadRequestVersion;
+
+        super.onPause();
+    }
+
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminBranchListRoot
         );
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        int initialLeft =
+                root.getPaddingLeft();
+
+        int initialTop =
+                root.getPaddingTop();
+
+        int initialRight =
+                root.getPaddingRight();
+
+        int initialBottom =
+                root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -154,10 +193,13 @@ public class AdminBranchListActivity extends AppCompatActivity {
                 }
         );
 
-        ViewCompat.requestApplyInsets(root);
+        ViewCompat.requestApplyInsets(
+                root
+        );
     }
 
     private void initViews() {
+
         toolbarAdminBranchList = findViewById(
                 R.id.toolbarAdminBranchList
         );
@@ -220,15 +262,19 @@ public class AdminBranchListActivity extends AppCompatActivity {
     }
 
     private void setupRecyclerView() {
-        branchAdapter = new AdminBranchAdapter(
-                this::openBranchDetail
-        );
+
+        branchAdapter =
+                new AdminBranchAdapter(
+                        this::openBranchDetail
+                );
 
         recyclerAdminBranches.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        recyclerAdminBranches.setHasFixedSize(false);
+        recyclerAdminBranches.setHasFixedSize(
+                false
+        );
 
         recyclerAdminBranches.setAdapter(
                 branchAdapter
@@ -236,9 +282,12 @@ public class AdminBranchListActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
-        toolbarAdminBranchList.setNavigationOnClickListener(
-                v -> getOnBackPressedDispatcher().onBackPressed()
-        );
+
+        toolbarAdminBranchList
+                .setNavigationOnClickListener(
+                        view -> getOnBackPressedDispatcher()
+                                .onBackPressed()
+                );
 
         edtAdminBranchSearch.addTextChangedListener(
                 new TextWatcher() {
@@ -259,14 +308,12 @@ public class AdminBranchListActivity extends AppCompatActivity {
                             int before,
                             int count
                     ) {
-                        if (isDataReady) {
-                            applyFilters();
-                        }
+                        scheduleSearch();
                     }
 
                     @Override
                     public void afterTextChanged(
-                            Editable s
+                            Editable editable
                     ) {
                     }
                 }
@@ -275,148 +322,203 @@ public class AdminBranchListActivity extends AppCompatActivity {
         chipGroupAdminBranchStatus
                 .setOnCheckedStateChangeListener(
                         (group, checkedIds) -> {
-                            if (isDataReady) {
-                                applyFilters();
+
+                            if (isScreenActive) {
+                                loadBranches();
                             }
                         }
                 );
 
         btnAdminBranchRetry.setOnClickListener(
-                v -> loadBranches()
+                view -> loadBranches()
         );
 
         btnAdminAddBranch.setOnClickListener(
-                v -> openAddBranch()
+                view -> openAddBranch()
         );
     }
 
-    private void loadBranches() {
-        if (!ensureAdminSession()) {
+    private void scheduleSearch() {
+
+        if (!isScreenActive
+                || isRedirectingToLogin
+                || isFinishing()
+                || isDestroyed()) {
+
             return;
         }
 
-        if (branchExecutor.isShutdown()) {
-            return;
-        }
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
 
-        isDataReady = false;
-
-        int currentRequestVersion =
-                ++loadRequestVersion;
+        ++loadRequestVersion;
 
         txtAdminBranchResultCount.setText(
-                "Đang tải danh sách chi nhánh..."
+                "Đang tìm kiếm chi nhánh..."
         );
+
+        branchAdapter.clearBranches();
 
         showContentState(
                 ContentState.LOADING
         );
 
-        branchExecutor.execute(() -> {
-            try {
-                List<Branch> branches =
-                        BranchRepository.getManagedBranches(
-                                getApplicationContext()
-                        );
-
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    allBranches.clear();
-                    allBranches.addAll(branches);
-
-                    isDataReady = true;
-
-                    applyFilters();
-                });
-
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tải danh sách chi nhánh.",
-                        exception
-                );
-
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    handleLoadError();
-                });
-            }
-        });
+        searchHandler.postDelayed(
+                searchRunnable,
+                SEARCH_DELAY
+        );
     }
 
-    private boolean canHandleLoadResult(
-            int requestVersion
-    ) {
-        if (isFinishing()
-                || isDestroyed()
-                || isRedirectingToLogin) {
-            return false;
-        }
+    private void loadBranches() {
 
-        if (requestVersion != loadRequestVersion) {
-            return false;
-        }
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
 
-        return ensureAdminSession();
-    }
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()) {
 
-    private void applyFilters() {
-        if (!isDataReady) {
             return;
         }
 
-        String searchQuery = getSearchQuery();
+        if (!ensureAdminSession()) {
+            return;
+        }
 
-        int selectedStatusId =
+        int currentRequestVersion =
+                ++loadRequestVersion;
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        String search =
+                getSearchKeyword();
+
+        String status =
+                getSelectedStatus();
+
+        txtAdminBranchResultCount.setText(
+                "Đang tải danh sách chi nhánh..."
+        );
+
+        branchAdapter.clearBranches();
+
+        showContentState(
+                ContentState.LOADING
+        );
+
+        AdminBranchRemoteRepository.getBranches(
+                this,
+                search,
+                status,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<List<BranchResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        if (!canHandleLoadResult(
+                                currentRequestVersion,
+                                snapshot
+                        )) {
+
+                            return;
+                        }
+
+                        handleLoadSuccess(
+                                branches,
+                                search,
+                                status
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleLoadResult(
+                                currentRequestVersion,
+                                snapshot
+                        )) {
+
+                            return;
+                        }
+
+                        handleLoadError(
+                                message
+                        );
+                    }
+                }
+        );
+    }
+
+    private String getSearchKeyword() {
+
+        Editable editable =
+                edtAdminBranchSearch.getText();
+
+        if (editable == null) {
+            return null;
+        }
+
+        String keyword =
+                editable.toString().trim();
+
+        return keyword.isEmpty()
+                ? null
+                : keyword;
+    }
+
+    private String getSelectedStatus() {
+
+        int checkedId =
                 chipGroupAdminBranchStatus
                         .getCheckedChipId();
 
-        List<Branch> filteredBranches =
-                new ArrayList<>();
+        if (checkedId == R.id.chipAdminBranchActive) {
 
-        for (Branch branch : allBranches) {
-            if (!matchesSearch(
-                    branch,
-                    searchQuery
-            )) {
-                continue;
-            }
-
-            if (!matchesStatus(
-                    branch,
-                    selectedStatusId
-            )) {
-                continue;
-            }
-
-            filteredBranches.add(branch);
+            return AdminBranchRemoteRepository
+                    .STATUS_ACTIVE;
         }
 
+        if (checkedId == R.id.chipAdminBranchInactive) {
+
+            return AdminBranchRemoteRepository
+                    .STATUS_INACTIVE;
+        }
+
+        return AdminBranchRemoteRepository
+                .STATUS_ALL;
+    }
+
+    private void handleLoadSuccess(
+            @NonNull List<BranchResponse> branches,
+            String search,
+            String status
+    ) {
         branchAdapter.updateBranches(
-                filteredBranches
+                branches
         );
 
-        updateResultCount(
-                filteredBranches.size(),
-                allBranches.size(),
-                searchQuery,
-                selectedStatusId
+        String formattedCount =
+                NumberFormat
+                        .getIntegerInstance(
+                                VIETNAM_LOCALE
+                        )
+                        .format(branches.size());
+
+        txtAdminBranchResultCount.setText(
+                formattedCount + " chi nhánh"
         );
 
-        if (filteredBranches.isEmpty()) {
+        if (branches.isEmpty()) {
+
             showEmptyState(
-                    searchQuery,
-                    selectedStatusId
+                    search,
+                    status
             );
 
             return;
@@ -427,137 +529,39 @@ public class AdminBranchListActivity extends AppCompatActivity {
         );
     }
 
-    private String getSearchQuery() {
-        if (edtAdminBranchSearch.getText() == null) {
-            return "";
-        }
-
-        return edtAdminBranchSearch.getText()
-                .toString()
-                .trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesSearch(
-            Branch branch,
-            String searchQuery
-    ) {
-        if (searchQuery.isEmpty()) {
-            return true;
-        }
-
-        String branchName =
-                normalizeSearchText(
-                        branch.getName()
-                );
-
-        String branchAddress =
-                normalizeSearchText(
-                        branch.getAddress()
-                );
-
-        return branchName.contains(searchQuery)
-                || branchAddress.contains(searchQuery);
-    }
-
-    private String normalizeSearchText(
-            String value
-    ) {
-        if (value == null) {
-            return "";
-        }
-
-        return value.trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesStatus(
-            Branch branch,
-            int selectedStatusId
-    ) {
-        if (selectedStatusId
-                == R.id.chipAdminBranchActive) {
-            return branch.isActive();
-        }
-
-        if (selectedStatusId
-                == R.id.chipAdminBranchInactive) {
-            return branch.isInactive();
-        }
-
-        return true;
-    }
-
-    private void updateResultCount(
-            int filteredCount,
-            int totalCount,
-            String searchQuery,
-            int selectedStatusId
-    ) {
-        boolean isFiltering =
-                !searchQuery.isEmpty()
-                        || selectedStatusId
-                        == R.id.chipAdminBranchActive
-                        || selectedStatusId
-                        == R.id.chipAdminBranchInactive;
-
-        if (isFiltering) {
-            txtAdminBranchResultCount.setText(
-                    String.format(
-                            VIETNAM_LOCALE,
-                            "Hiển thị %d/%d chi nhánh",
-                            filteredCount,
-                            totalCount
-                    )
-            );
-
-            return;
-        }
-
-        txtAdminBranchResultCount.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "%d chi nhánh",
-                        totalCount
-                )
-        );
-    }
-
     private void showEmptyState(
-            String searchQuery,
-            int selectedStatusId
+            String search,
+            String status
     ) {
-        if (allBranches.isEmpty()) {
-            txtAdminBranchEmptyTitle.setText(
-                    "Chưa có chi nhánh nào"
-            );
+        boolean hasSearch =
+                search != null
+                        && !search.trim().isEmpty();
 
-            txtAdminBranchEmptyMessage.setText(
-                    "Hiện chưa có chi nhánh được lưu "
-                            + "trong dữ liệu quản trị trên thiết bị."
-            );
+        boolean hasStatusFilter =
+                status != null
+                        && !AdminBranchRemoteRepository
+                        .STATUS_ALL.equals(status);
 
-        } else if (!searchQuery.isEmpty()
-                || selectedStatusId
-                != R.id.chipAdminBranchAll) {
+        if (hasSearch || hasStatusFilter) {
 
             txtAdminBranchEmptyTitle.setText(
                     "Không tìm thấy chi nhánh"
             );
 
             txtAdminBranchEmptyMessage.setText(
-                    "Không có chi nhánh phù hợp. "
-                            + "Hãy thử thay đổi từ khóa "
+                    "Không có chi nhánh phù hợp với từ khóa "
                             + "hoặc bộ lọc trạng thái."
             );
 
         } else {
+
             txtAdminBranchEmptyTitle.setText(
                     "Danh sách chi nhánh trống"
             );
 
             txtAdminBranchEmptyMessage.setText(
-                    "Chưa có chi nhánh nào để hiển thị."
+                    "Chưa có chi nhánh nào. "
+                            + "Bạn có thể thêm chi nhánh mới."
             );
         }
 
@@ -566,11 +570,9 @@ public class AdminBranchListActivity extends AppCompatActivity {
         );
     }
 
-    private void handleLoadError() {
-        isDataReady = false;
-
-        allBranches.clear();
-
+    private void handleLoadError(
+            String message
+    ) {
         branchAdapter.clearBranches();
 
         txtAdminBranchResultCount.setText(
@@ -578,8 +580,11 @@ public class AdminBranchListActivity extends AppCompatActivity {
         );
 
         txtAdminBranchErrorMessage.setText(
-                "Không thể đọc dữ liệu chi nhánh đã lưu. "
-                        + "Vui lòng thử lại."
+                message == null
+                        || message.trim().isEmpty()
+                        ? "Không thể tải dữ liệu chi nhánh. "
+                          + "Vui lòng kiểm tra kết nối và thử lại."
+                        : message
         );
 
         showContentState(
@@ -588,7 +593,7 @@ public class AdminBranchListActivity extends AppCompatActivity {
     }
 
     private void showContentState(
-            ContentState state
+            @NonNull ContentState state
     ) {
         boolean isLoading =
                 state == ContentState.LOADING;
@@ -603,15 +608,21 @@ public class AdminBranchListActivity extends AppCompatActivity {
                 state == ContentState.ERROR;
 
         progressAdminBranchHeader.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         recyclerAdminBranches.setVisibility(
-                isList ? View.VISIBLE : View.GONE
+                isList
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchLoading.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchUnavailable.setVisibility(
@@ -619,24 +630,34 @@ public class AdminBranchListActivity extends AppCompatActivity {
         );
 
         layoutAdminBranchEmpty.setVisibility(
-                isEmpty ? View.VISIBLE : View.GONE
+                isEmpty
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchError.setVisibility(
-                isError ? View.VISIBLE : View.GONE
+                isError
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        btnAdminBranchRetry.setEnabled(
+                !isLoading
         );
     }
 
     private void openBranchDetail(
-            Branch branch
+            @NonNull BranchResponse branch
     ) {
         if (!ensureAdminSession()) {
             return;
         }
 
-        if (branch == null
-                || branch.getId() == null
-                || branch.getId().trim().isEmpty()) {
+        String branchId =
+                branch.getId();
+
+        if (branchId == null
+                || branchId.trim().isEmpty()) {
 
             Toast.makeText(
                     this,
@@ -647,35 +668,68 @@ public class AdminBranchListActivity extends AppCompatActivity {
             return;
         }
 
-        Intent intent = new Intent(
-                AdminBranchListActivity.this,
-                AdminBranchDetailActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminBranchDetailActivity.class
+                );
 
         intent.putExtra(
                 AdminBranchDetailActivity.EXTRA_BRANCH_ID,
-                branch.getId().trim()
+                branchId.trim()
         );
 
-        startActivity(intent);
+        startActivity(
+                intent
+        );
     }
 
     private void openAddBranch() {
+
         if (!ensureAdminSession()) {
             return;
         }
 
-        Intent intent = new Intent(
-                AdminBranchListActivity.this,
-                AdminBranchFormActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminBranchFormActivity.class
+                );
 
-        startActivity(intent);
+        startActivity(
+                intent
+        );
+    }
+
+    private boolean canHandleLoadResult(
+            int requestVersion,
+            SessionManager.SessionSnapshot snapshot
+    ) {
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || requestVersion != loadRequestVersion) {
+
+            return false;
+        }
+
+        if (!ensureAdminSession()) {
+            return false;
+        }
+
+        return snapshot != null
+                && sessionManager.isCurrentSession(
+                snapshot
+        );
     }
 
     private boolean hasValidAdminSession() {
+
         if (sessionManager == null
-                || !sessionManager.isAdmin()) {
+                || !sessionManager.isAdmin()
+                || !sessionManager.hasAuthenticatedSession()) {
+
             return false;
         }
 
@@ -687,38 +741,69 @@ public class AdminBranchListActivity extends AppCompatActivity {
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
+
             return;
         }
 
         isRedirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminBranchListActivity.this,
-                LoginActivity.class
+        isScreenActive = false;
+
+        ++loadRequestVersion;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
         );
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
 
-        startActivity(intent);
+        startActivity(
+                intent
+        );
+
         finish();
     }
 
     @Override
     protected void onDestroy() {
-        branchExecutor.shutdownNow();
+
+        isScreenActive = false;
+
+        ++loadRequestVersion;
+
+        searchHandler.removeCallbacksAndMessages(
+                null
+        );
+
+        if (recyclerAdminBranches != null) {
+
+            recyclerAdminBranches.setAdapter(
+                    null
+            );
+        }
 
         super.onDestroy();
     }

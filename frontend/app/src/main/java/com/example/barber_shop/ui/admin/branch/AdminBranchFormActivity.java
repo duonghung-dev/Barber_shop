@@ -1,9 +1,10 @@
 
 package com.example.barber_shop.ui.admin.branch;
 
+import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -14,6 +15,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -21,21 +23,18 @@ import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.repository.AdminBranchRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.Chip;
-import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.Arrays;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 public class AdminBranchFormActivity extends AppCompatActivity {
@@ -43,26 +42,32 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     public static final String EXTRA_BRANCH_ID =
             AdminBranchDetailActivity.EXTRA_BRANCH_ID;
 
-    private static final String TAG =
-            "AdminBranchFormActivity";
+    private static final String STATE_INPUT =
+            "state_admin_branch_form_input";
 
-    private static final Pattern BRANCH_CODE_PATTERN =
-            Pattern.compile("^[A-Za-z0-9_-]{3,30}$");
+    private static final String STATE_SAVING =
+            "state_admin_branch_form_saving";
 
-    private static final Pattern WORKING_HOURS_PATTERN =
+    private static final String STATE_SESSION =
+            "state_admin_branch_form_session";
+
+    private static final Pattern TIME_PATTERN =
             Pattern.compile(
-                    "^([01]\\d|2[0-3]):([0-5]\\d)\\s*-\\s*"
-                            + "([01]\\d|2[0-3]):([0-5]\\d)$"
+                    "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
             );
 
-    private static final String STATE_NAME =
-            "state_admin_branch_form_name";
+    private static final Pattern PHONE_PATTERN =
+            Pattern.compile(
+                    "^(?:0\\d{9,10}|\\+84\\d{9,10})$"
+            );
 
-    private static final String STATE_ADDRESS =
-            "state_admin_branch_form_address";
-
-    private static final String STATE_WORKING_HOURS =
-            "state_admin_branch_form_working_hours";
+    private static final int FIELD_NAME = 0;
+    private static final int FIELD_ADDRESS = 1;
+    private static final int FIELD_PHONE = 2;
+    private static final int FIELD_OPENING = 3;
+    private static final int FIELD_CLOSING = 4;
+    private static final int FIELD_IMAGE = 5;
+    private static final int FIELD_DESCRIPTION = 6;
 
     private MaterialToolbar toolbarAdminBranchForm;
 
@@ -70,32 +75,18 @@ public class AdminBranchFormActivity extends AppCompatActivity {
 
     private TextView txtAdminBranchFormHeading;
     private TextView txtAdminBranchFormSubtitle;
-
-    private TextInputLayout tilAdminBranchFormCode;
-    private TextInputLayout tilAdminBranchFormName;
-    private TextInputLayout tilAdminBranchFormAddress;
-    private TextInputLayout tilAdminBranchFormWorkingHours;
-
-    private TextInputEditText edtAdminBranchFormCode;
-    private TextInputEditText edtAdminBranchFormName;
-    private TextInputEditText edtAdminBranchFormAddress;
-    private TextInputEditText edtAdminBranchFormWorkingHours;
-
-    private ChipGroup chipGroupAdminBranchFormStatus;
-
-    private Chip chipAdminBranchFormActive;
-    private Chip chipAdminBranchFormInactive;
-
-    private View layoutAdminBranchFormCreateStatus;
-    private View layoutAdminBranchFormEditStatus;
-
     private TextView txtAdminBranchFormCurrentStatus;
+    private TextView txtAdminBranchFormStorageNote;
+    private TextView txtAdminBranchFormError;
 
+    private TextInputLayout[] inputLayouts;
+    private TextInputEditText[] inputFields;
+
+    private View layoutAdminBranchFormEditStatus;
     private View layoutAdminBranchFormLoading;
     private View layoutAdminBranchFormError;
     private View layoutAdminBranchFormActions;
-
-    private TextView txtAdminBranchFormError;
+    private View cardAdminBranchFormHoursNote;
 
     private View btnAdminBranchFormRetry;
 
@@ -106,63 +97,31 @@ public class AdminBranchFormActivity extends AppCompatActivity {
 
     private SessionManager sessionManager;
 
-    private final ExecutorService branchExecutor =
-            Executors.newSingleThreadExecutor();
-
     @Nullable
-    private Branch currentBranch;
+    private BranchResponse currentBranch;
 
     @Nullable
     private String branchId;
 
     @Nullable
-    private Bundle pendingInputState;
+    private String[] pendingInput;
 
-    private boolean isEditMode = false;
-    private boolean isFormReady = false;
-    private boolean isSaving = false;
-    private boolean isRedirectingToLogin = false;
+    private String[] originalInput = {
+            "", "", "", "", "", "", ""
+    };
 
-    private int loadRequestVersion = 0;
+    private boolean isEditMode;
+    private boolean isFormReady;
+    private boolean isSaving;
+    private boolean isRedirectingToLogin;
+    private boolean wasSavingBeforeRecreation;
 
-    private static final class FormData {
+    private int requestVersion;
 
-        private final String id;
-        private final String name;
-        private final String address;
-        private final String workingHours;
-        private final String status;
-
-        private FormData(
-                String id,
-                String name,
-                String address,
-                String workingHours,
-                String status
-        ) {
-            this.id = id;
-            this.name = name;
-            this.address = address;
-            this.workingHours = workingHours;
-            this.status = status;
-        }
-    }
-
-    private static final class SaveResult {
-
-        private final boolean success;
-        private final boolean duplicateId;
-        private final String message;
-
-        private SaveResult(
-                boolean success,
-                boolean duplicateId,
-                String message
-        ) {
-            this.success = success;
-            this.duplicateId = duplicateId;
-            this.message = message;
-        }
+    private enum FormState {
+        LOADING,
+        CONTENT,
+        ERROR
     }
 
     @Override
@@ -183,17 +142,30 @@ public class AdminBranchFormActivity extends AppCompatActivity {
         );
 
         setupWindowInsets();
+
         initViews();
+
         readFormMode();
+
         setupFormMode();
+
         setupListeners();
+
         setupBackPressed();
 
+        restoreSavedInput(savedInstanceState);
+
         if (isEditMode) {
-            pendingInputState = savedInstanceState;
+
             loadBranchForEdit();
+
         } else {
-            showFormContent();
+
+            restorePendingInput();
+
+            showFormState(FormState.CONTENT);
+
+            showInterruptedSaveWarning();
         }
     }
 
@@ -201,7 +173,10 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
             return;
         }
 
@@ -209,21 +184,25 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     }
 
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminBranchFormRoot
         );
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        int initialLeft = root.getPaddingLeft();
+        int initialTop = root.getPaddingTop();
+        int initialRight = root.getPaddingRight();
+        int initialBottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -240,6 +219,7 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     }
 
     private void initViews() {
+
         toolbarAdminBranchForm = findViewById(
                 R.id.toolbarAdminBranchForm
         );
@@ -256,60 +236,44 @@ public class AdminBranchFormActivity extends AppCompatActivity {
                 R.id.txtAdminBranchFormSubtitle
         );
 
-        tilAdminBranchFormCode = findViewById(
-                R.id.tilAdminBranchFormCode
+        txtAdminBranchFormCurrentStatus = findViewById(
+                R.id.txtAdminBranchFormCurrentStatus
         );
 
-        tilAdminBranchFormName = findViewById(
-                R.id.tilAdminBranchFormName
+        txtAdminBranchFormStorageNote = findViewById(
+                R.id.txtAdminBranchFormStorageNote
         );
 
-        tilAdminBranchFormAddress = findViewById(
-                R.id.tilAdminBranchFormAddress
+        txtAdminBranchFormError = findViewById(
+                R.id.txtAdminBranchFormError
         );
 
-        tilAdminBranchFormWorkingHours = findViewById(
-                R.id.tilAdminBranchFormWorkingHours
-        );
+        inputLayouts = new TextInputLayout[] {
+                findViewById(R.id.tilAdminBranchFormName),
+                findViewById(R.id.tilAdminBranchFormAddress),
+                findViewById(R.id.tilAdminBranchFormPhone),
+                findViewById(R.id.tilAdminBranchFormOpeningTime),
+                findViewById(R.id.tilAdminBranchFormClosingTime),
+                findViewById(R.id.tilAdminBranchFormImageUrl),
+                findViewById(R.id.tilAdminBranchFormDescription)
+        };
 
-        edtAdminBranchFormCode = findViewById(
-                R.id.edtAdminBranchFormCode
-        );
+        inputFields = new TextInputEditText[] {
+                findViewById(R.id.edtAdminBranchFormName),
+                findViewById(R.id.edtAdminBranchFormAddress),
+                findViewById(R.id.edtAdminBranchFormPhone),
+                findViewById(R.id.edtAdminBranchFormOpeningTime),
+                findViewById(R.id.edtAdminBranchFormClosingTime),
+                findViewById(R.id.edtAdminBranchFormImageUrl),
+                findViewById(R.id.edtAdminBranchFormDescription)
+        };
 
-        edtAdminBranchFormName = findViewById(
-                R.id.edtAdminBranchFormName
-        );
-
-        edtAdminBranchFormAddress = findViewById(
-                R.id.edtAdminBranchFormAddress
-        );
-
-        edtAdminBranchFormWorkingHours = findViewById(
-                R.id.edtAdminBranchFormWorkingHours
-        );
-
-        chipGroupAdminBranchFormStatus = findViewById(
-                R.id.chipGroupAdminBranchFormStatus
-        );
-
-        chipAdminBranchFormActive = findViewById(
-                R.id.chipAdminBranchFormActive
-        );
-
-        chipAdminBranchFormInactive = findViewById(
-                R.id.chipAdminBranchFormInactive
-        );
-
-        layoutAdminBranchFormCreateStatus = findViewById(
-                R.id.layoutAdminBranchFormCreateStatus
-        );
+        for (TextInputEditText field : inputFields) {
+            field.setSaveEnabled(false);
+        }
 
         layoutAdminBranchFormEditStatus = findViewById(
                 R.id.layoutAdminBranchFormEditStatus
-        );
-
-        txtAdminBranchFormCurrentStatus = findViewById(
-                R.id.txtAdminBranchFormCurrentStatus
         );
 
         layoutAdminBranchFormLoading = findViewById(
@@ -324,8 +288,8 @@ public class AdminBranchFormActivity extends AppCompatActivity {
                 R.id.layoutAdminBranchFormActions
         );
 
-        txtAdminBranchFormError = findViewById(
-                R.id.txtAdminBranchFormError
+        cardAdminBranchFormHoursNote = findViewById(
+                R.id.cardAdminBranchFormHoursNote
         );
 
         btnAdminBranchFormRetry = findViewById(
@@ -346,31 +310,29 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     }
 
     private void readFormMode() {
+
         Intent intent = getIntent();
 
         isEditMode = intent != null
                 && intent.hasExtra(EXTRA_BRANCH_ID);
 
         if (!isEditMode) {
+
             branchId = null;
+
             return;
         }
 
-        String receivedId = intent.getStringExtra(
-                EXTRA_BRANCH_ID
-        );
+        String receivedId =
+                intent.getStringExtra(EXTRA_BRANCH_ID);
 
-        if (receivedId == null
-                || receivedId.trim().isEmpty()) {
-            branchId = null;
-            return;
-        }
-
-        branchId = receivedId.trim();
+        branchId = safeText(receivedId);
     }
 
     private void setupFormMode() {
+
         if (isEditMode) {
+
             toolbarAdminBranchForm.setTitle(
                     "Chỉnh sửa chi nhánh"
             );
@@ -380,25 +342,29 @@ public class AdminBranchFormActivity extends AppCompatActivity {
             );
 
             txtAdminBranchFormSubtitle.setText(
-                    "Cập nhật thông tin chi nhánh. "
-                            + "Mã và trạng thái được quản lý riêng."
+                    "Cập nhật thông tin chi nhánh trong hệ thống."
             );
 
-            btnAdminBranchFormSave.setText(
-                    "Lưu thay đổi"
-            );
-
-            layoutAdminBranchFormCreateStatus.setVisibility(
-                    View.GONE
+            txtAdminBranchFormStorageNote.setText(
+                    "Mã chi nhánh không thể thay đổi. "
+                            + "Trạng thái hoạt động được quản lý "
+                            + "tại màn hình chi tiết chi nhánh."
             );
 
             layoutAdminBranchFormEditStatus.setVisibility(
                     View.VISIBLE
             );
 
-            edtAdminBranchFormCode.setEnabled(false);
+            cardAdminBranchFormHoursNote.setVisibility(
+                    View.VISIBLE
+            );
+
+            btnAdminBranchFormSave.setText(
+                    "Lưu thay đổi"
+            );
 
         } else {
+
             toolbarAdminBranchForm.setTitle(
                     "Thêm chi nhánh"
             );
@@ -408,51 +374,65 @@ public class AdminBranchFormActivity extends AppCompatActivity {
             );
 
             txtAdminBranchFormSubtitle.setText(
-                    "Nhập thông tin để tạo một chi nhánh "
-                            + "mới trong hệ thống quản trị."
+                    "Nhập thông tin để tạo một cơ sở "
+                            + "salon mới trong hệ thống."
             );
 
-            btnAdminBranchFormSave.setText(
-                    "Thêm chi nhánh"
-            );
-
-            layoutAdminBranchFormCreateStatus.setVisibility(
-                    View.VISIBLE
+            txtAdminBranchFormStorageNote.setText(
+                    "Mã chi nhánh được hệ thống tự động tạo. "
+                            + "Thông tin sẽ được gửi đến máy chủ "
+                            + "khi bạn lưu."
             );
 
             layoutAdminBranchFormEditStatus.setVisibility(
                     View.GONE
             );
 
-            chipGroupAdminBranchFormStatus.check(
-                    R.id.chipAdminBranchFormActive
+            cardAdminBranchFormHoursNote.setVisibility(
+                    View.GONE
+            );
+
+            btnAdminBranchFormSave.setText(
+                    "Thêm chi nhánh"
             );
         }
+
+        findViewById(
+                R.id.layoutAdminBranchFormCreateStatus
+        ).setVisibility(View.GONE);
     }
 
     private void setupListeners() {
-        toolbarAdminBranchForm.setNavigationOnClickListener(
-                v -> requestExit()
-        );
+
+        toolbarAdminBranchForm
+                .setNavigationOnClickListener(
+                        view -> requestExit()
+                );
 
         btnAdminBranchFormCancel.setOnClickListener(
-                v -> requestExit()
+                view -> requestExit()
         );
 
         btnAdminBranchFormSave.setOnClickListener(
-                v -> validateAndSave()
+                view -> validateAndSave()
         );
 
         btnAdminBranchFormRetry.setOnClickListener(
-                v -> {
-                    if (isEditMode) {
+                view -> {
+
+                    if (isEditMode && !isSaving) {
                         loadBranchForEdit();
                     }
                 }
         );
+
+        setupTimeField(FIELD_OPENING);
+
+        setupTimeField(FIELD_CLOSING);
     }
 
     private void setupBackPressed() {
+
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
@@ -465,661 +445,744 @@ public class AdminBranchFormActivity extends AppCompatActivity {
         );
     }
 
-    private void loadBranchForEdit() {
-        if (!ensureAdminSession()) {
+    private void setupTimeField(int fieldIndex) {
+
+        TextInputEditText field =
+                inputFields[fieldIndex];
+
+        field.setKeyListener(null);
+
+        field.setCursorVisible(false);
+
+        field.setShowSoftInputOnFocus(false);
+
+        field.setFocusable(true);
+
+        field.setClickable(true);
+
+        field.setOnClickListener(
+                view -> showTimePicker(fieldIndex)
+        );
+    }
+
+    private void showTimePicker(int fieldIndex) {
+
+        if (!isFormReady
+                || isSaving
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        if (branchId == null || branchId.isEmpty()) {
+        String currentValue =
+                getInputText(fieldIndex);
+
+        int defaultHour =
+                fieldIndex == FIELD_OPENING ? 8 : 21;
+
+        int defaultMinute = 0;
+
+        if (TIME_PATTERN.matcher(currentValue).matches()) {
+
+            defaultHour = Integer.parseInt(
+                    currentValue.substring(0, 2)
+            );
+
+            defaultMinute = Integer.parseInt(
+                    currentValue.substring(3, 5)
+            );
+        }
+
+        TimePickerDialog dialog =
+                new TimePickerDialog(
+                        this,
+                        (view, hourOfDay, minute) -> {
+
+                            String selectedTime =
+                                    String.format(
+                                            Locale.US,
+                                            "%02d:%02d",
+                                            hourOfDay,
+                                            minute
+                                    );
+
+                            inputFields[fieldIndex]
+                                    .setText(selectedTime);
+
+                            inputLayouts[FIELD_OPENING]
+                                    .setError(null);
+
+                            inputLayouts[FIELD_CLOSING]
+                                    .setError(null);
+
+                            String openingTime =
+                                    getInputText(FIELD_OPENING);
+
+                            String closingTime =
+                                    getInputText(FIELD_CLOSING);
+
+                            if (isValidTime(openingTime)
+                                    && isValidTime(closingTime)
+                                    && openingTime.compareTo(
+                                    closingTime
+                            ) >= 0) {
+
+                                inputLayouts[FIELD_CLOSING]
+                                        .setError(
+                                                "Giờ đóng cửa phải lớn hơn giờ mở cửa."
+                                        );
+                            }
+                        },
+                        defaultHour,
+                        defaultMinute,
+                        true
+                );
+
+        dialog.setTitle(
+                fieldIndex == FIELD_OPENING
+                        ? "Chọn giờ mở cửa"
+                        : "Chọn giờ đóng cửa"
+        );
+
+        dialog.show();
+    }
+
+    private void loadBranchForEdit() {
+
+        if (!ensureAdminSession()
+                || isSaving) {
+
+            return;
+        }
+
+        if (safeText(branchId).isEmpty()) {
+
             showFormError(
                     "Không tìm thấy mã chi nhánh cần chỉnh sửa."
             );
+
             return;
         }
 
-        if (branchExecutor.isShutdown()) {
-            return;
-        }
+        int version =
+                ++requestVersion;
 
-        isFormReady = false;
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
 
-        int currentRequestVersion =
-                ++loadRequestVersion;
+        currentBranch = null;
 
-        showFormLoading();
+        showFormState(FormState.LOADING);
 
-        branchExecutor.execute(() -> {
-            try {
-                Branch branch =
-                        BranchRepository.findManagedById(
-                                getApplicationContext(),
-                                branchId
+        AdminBranchRemoteRepository.getBranchById(
+                this,
+                branchId,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<BranchResponse>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (!canHandleResult(
+                                version,
+                                snapshot
+                        )) {
+
+                            return;
+                        }
+
+                        if (!branchId.equalsIgnoreCase(
+                                branch.getId()
+                        )) {
+
+                            showFormError(
+                                    "Dữ liệu chi nhánh trả về không chính xác."
+                            );
+
+                            return;
+                        }
+
+                        currentBranch = branch;
+
+                        bindBranchForEdit(branch);
+
+                        restorePendingInput();
+
+                        showFormState(
+                                FormState.CONTENT
                         );
 
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
+                        showInterruptedSaveWarning();
                     }
 
-                    if (branch == null) {
-                        showFormError(
-                                "Chi nhánh không tồn tại "
-                                        + "hoặc không còn trong "
-                                        + "danh sách quản lý."
-                        );
-                        return;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(
+                                version,
+                                snapshot
+                        )) {
+
+                            return;
+                        }
+
+                        showFormError(message);
                     }
-
-                    currentBranch = branch;
-
-                    bindBranchForEdit(branch);
-
-                    restorePendingInput();
-
-                    showFormContent();
-                });
-
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tải chi nhánh để chỉnh sửa.",
-                        exception
-                );
-
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    showFormError(
-                            "Không thể đọc thông tin chi nhánh. "
-                                    + "Vui lòng thử lại."
-                    );
-                });
-            }
-        });
-    }
-
-    private boolean canHandleLoadResult(
-            int requestVersion
-    ) {
-        if (isFinishing()
-                || isDestroyed()
-                || isRedirectingToLogin) {
-            return false;
-        }
-
-        if (requestVersion != loadRequestVersion) {
-            return false;
-        }
-
-        return ensureAdminSession();
+                }
+        );
     }
 
     private void bindBranchForEdit(
-            @NonNull Branch branch
+            @NonNull BranchResponse branch
     ) {
-        edtAdminBranchFormCode.setText(
-                branch.getId()
+        originalInput = new String[] {
+                safeText(branch.getName()),
+                safeText(branch.getAddress()),
+                safeText(branch.getPhoneNumber()),
+                safeText(branch.getOpeningTime()),
+                safeText(branch.getClosingTime()),
+                safeText(branch.getImageUrl()),
+                safeText(branch.getDescription())
+        };
+
+        setInputValues(originalInput);
+
+        bindCurrentStatus(
+                branch.getStatus()
         );
+    }
 
-        edtAdminBranchFormName.setText(
-                branch.getName()
-        );
+    private void bindCurrentStatus(
+            @Nullable String status
+    ) {
+        String label;
 
-        edtAdminBranchFormAddress.setText(
-                branch.getAddress()
-        );
+        int color;
 
-        edtAdminBranchFormWorkingHours.setText(
-                branch.getWorkingHours()
-        );
+        if (AdminBranchRemoteRepository
+                .STATUS_ACTIVE.equals(status)) {
 
-        if (branch.isActive()) {
-            txtAdminBranchFormCurrentStatus.setText(
-                    "Đang hoạt động"
-            );
+            label = "Đang hoạt động";
 
-        } else if (branch.isInactive()) {
-            txtAdminBranchFormCurrentStatus.setText(
-                    "Ngừng hoạt động"
-            );
+            color = R.color.status_completed;
+
+        } else if (AdminBranchRemoteRepository
+                .STATUS_INACTIVE.equals(status)) {
+
+            label = "Ngừng hoạt động";
+
+            color = R.color.status_cancelled;
 
         } else {
-            txtAdminBranchFormCurrentStatus.setText(
-                    "Chưa xác định"
-            );
+
+            label = "Chưa xác định";
+
+            color = R.color.text_secondary;
         }
+
+        txtAdminBranchFormCurrentStatus.setText(
+                label
+        );
+
+        txtAdminBranchFormCurrentStatus.setTextColor(
+                ContextCompat.getColor(
+                        this,
+                        color
+                )
+        );
     }
 
-    private void restorePendingInput() {
-        if (pendingInputState == null) {
-            return;
-        }
+    private void showFormState(
+            @NonNull FormState state
+    ) {
+        isFormReady =
+                state == FormState.CONTENT;
 
-        if (pendingInputState.containsKey(STATE_NAME)) {
-            edtAdminBranchFormName.setText(
-                    pendingInputState.getString(
-                            STATE_NAME,
-                            ""
-                    )
-            );
-        }
-
-        if (pendingInputState.containsKey(STATE_ADDRESS)) {
-            edtAdminBranchFormAddress.setText(
-                    pendingInputState.getString(
-                            STATE_ADDRESS,
-                            ""
-                    )
-            );
-        }
-
-        if (pendingInputState.containsKey(
-                STATE_WORKING_HOURS
-        )) {
-            edtAdminBranchFormWorkingHours.setText(
-                    pendingInputState.getString(
-                            STATE_WORKING_HOURS,
-                            ""
-                    )
-            );
-        }
-
-        pendingInputState = null;
-    }
-
-    private void showFormLoading() {
         scrollAdminBranchFormContent.setVisibility(
-                View.GONE
+                isFormReady
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchFormLoading.setVisibility(
-                View.VISIBLE
+                state == FormState.LOADING
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchFormError.setVisibility(
-                View.GONE
+                state == FormState.ERROR
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBranchFormActions.setVisibility(
-                View.GONE
-        );
-    }
-
-    private void showFormContent() {
-        isFormReady = true;
-
-        scrollAdminBranchFormContent.setVisibility(
-                View.VISIBLE
+                isFormReady
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
-        layoutAdminBranchFormLoading.setVisibility(
-                View.GONE
+        btnAdminBranchFormRetry.setEnabled(
+                state != FormState.LOADING
         );
 
-        layoutAdminBranchFormError.setVisibility(
-                View.GONE
-        );
-
-        layoutAdminBranchFormActions.setVisibility(
-                View.VISIBLE
-        );
+        setSaving(isSaving);
     }
 
     private void showFormError(
-            String message
+            @Nullable String message
     ) {
-        isFormReady = false;
         currentBranch = null;
 
+        String errorMessage =
+                safeText(message);
+
+        if (errorMessage.isEmpty()) {
+
+            errorMessage =
+                    "Không thể tải thông tin chi nhánh. "
+                            + "Vui lòng thử lại.";
+        }
+
         txtAdminBranchFormError.setText(
-                message
+                errorMessage
         );
 
-        scrollAdminBranchFormContent.setVisibility(
-                View.GONE
-        );
-
-        layoutAdminBranchFormLoading.setVisibility(
-                View.GONE
-        );
-
-        layoutAdminBranchFormError.setVisibility(
-                View.VISIBLE
-        );
-
-        layoutAdminBranchFormActions.setVisibility(
-                View.GONE
+        showFormState(
+                FormState.ERROR
         );
     }
 
     private void validateAndSave() {
-        if (!ensureAdminSession()) {
-            return;
-        }
 
-        if (!isFormReady || isSaving) {
+        if (!ensureAdminSession()
+                || !isFormReady
+                || isSaving) {
+
             return;
         }
 
         clearInputErrors();
 
-        String id = isEditMode
-                ? branchId
-                : getInputText(edtAdminBranchFormCode)
-                .toUpperCase(Locale.ROOT);
+        String[] values =
+                getInputValues();
 
-        String name = getInputText(
-                edtAdminBranchFormName
-        );
+        if (!validateInput(values)) {
 
-        String address = getInputText(
-                edtAdminBranchFormAddress
-        );
-
-        String workingHours = getInputText(
-                edtAdminBranchFormWorkingHours
-        );
-
-        boolean isValid = true;
-
-        if (id == null || id.isEmpty()) {
-            tilAdminBranchFormCode.setError(
-                    "Vui lòng nhập mã chi nhánh."
-            );
-            isValid = false;
-
-        } else if (!BRANCH_CODE_PATTERN.matcher(id)
-                .matches()) {
-
-            tilAdminBranchFormCode.setError(
-                    "Mã phải có 3–30 ký tự, "
-                            + "chỉ gồm chữ, số, _ hoặc -."
-            );
-
-            isValid = false;
-        }
-
-        if (name.isEmpty()) {
-            tilAdminBranchFormName.setError(
-                    "Vui lòng nhập tên chi nhánh."
-            );
-            isValid = false;
-        }
-
-        if (address.isEmpty()) {
-            tilAdminBranchFormAddress.setError(
-                    "Vui lòng nhập địa chỉ chi nhánh."
-            );
-            isValid = false;
-        }
-
-        Matcher hoursMatcher =
-                WORKING_HOURS_PATTERN.matcher(
-                        workingHours
-                );
-
-        if (workingHours.isEmpty()) {
-            tilAdminBranchFormWorkingHours.setError(
-                    "Vui lòng nhập giờ hoạt động."
-            );
-
-            isValid = false;
-
-        } else if (!hoursMatcher.matches()) {
-            tilAdminBranchFormWorkingHours.setError(
-                    "Giờ hoạt động phải theo định dạng "
-                            + "HH:mm - HH:mm."
-            );
-
-            isValid = false;
-
-        } else {
-            int openingMinutes =
-                    Integer.parseInt(
-                            hoursMatcher.group(1)
-                    ) * 60
-                            + Integer.parseInt(
-                            hoursMatcher.group(2)
-                    );
-
-            int closingMinutes =
-                    Integer.parseInt(
-                            hoursMatcher.group(3)
-                    ) * 60
-                            + Integer.parseInt(
-                            hoursMatcher.group(4)
-                    );
-
-            if (closingMinutes <= openingMinutes) {
-                tilAdminBranchFormWorkingHours.setError(
-                        "Giờ đóng cửa phải sau giờ mở cửa "
-                                + "trong cùng một ngày."
-                );
-
-                isValid = false;
-            }
-        }
-
-        String status;
-
-        if (isEditMode) {
-            if (currentBranch == null
-                    || !currentBranch.hasKnownStatus()) {
-
-                Toast.makeText(
-                        this,
-                        "Trạng thái chi nhánh chưa hợp lệ.",
-                        Toast.LENGTH_SHORT
-                ).show();
-
-                return;
-            }
-
-            status = currentBranch.getStatus();
-
-        } else {
-            int selectedStatusId =
-                    chipGroupAdminBranchFormStatus
-                            .getCheckedChipId();
-
-            if (selectedStatusId
-                    == R.id.chipAdminBranchFormActive) {
-
-                status = Branch.STATUS_ACTIVE;
-
-            } else if (selectedStatusId
-                    == R.id.chipAdminBranchFormInactive) {
-
-                status = Branch.STATUS_INACTIVE;
-
-            } else {
-                Toast.makeText(
-                        this,
-                        "Vui lòng chọn trạng thái chi nhánh.",
-                        Toast.LENGTH_SHORT
-                ).show();
-
-                return;
-            }
-        }
-
-        if (!isValid) {
-            scrollAdminBranchFormContent.smoothScrollTo(
-                    0,
-                    0
-            );
             return;
         }
 
-        String normalizedWorkingHours =
-                normalizeWorkingHours(
-                        hoursMatcher
+        if (isEditMode) {
+
+            if (currentBranch == null
+                    || safeText(branchId).isEmpty()) {
+
+                showFormError(
+                        "Không tìm thấy thông tin chi nhánh cần cập nhật."
                 );
 
-        FormData formData = new FormData(
-                id,
-                name,
-                address,
-                normalizedWorkingHours,
-                status
-        );
+                return;
+            }
 
-        saveBranch(formData);
+            if (Arrays.equals(
+                    originalInput,
+                    values
+            )) {
+
+                Toast.makeText(
+                        this,
+                        "Bạn chưa thay đổi thông tin chi nhánh.",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                return;
+            }
+        }
+
+        saveBranch(values);
+    }
+
+    private boolean validateInput(
+            @NonNull String[] values
+    ) {
+        String name =
+                values[FIELD_NAME];
+
+        String address =
+                values[FIELD_ADDRESS];
+
+        String phone =
+                values[FIELD_PHONE];
+
+        String openingTime =
+                values[FIELD_OPENING];
+
+        String closingTime =
+                values[FIELD_CLOSING];
+
+        String imageUrl =
+                values[FIELD_IMAGE];
+
+        String description =
+                values[FIELD_DESCRIPTION];
+
+        boolean valid = true;
+
+        for (int i = 0; i < values.length; i++) {
+
+            if (values[i].indexOf('\u0000') >= 0) {
+
+                inputLayouts[i].setError(
+                        "Thông tin chứa ký tự không hợp lệ."
+                );
+
+                valid = false;
+            }
+        }
+
+        if (name.length() < 2
+                || name.length() > 120) {
+
+            inputLayouts[FIELD_NAME].setError(
+                    "Tên chi nhánh phải từ 2 đến 120 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (address.length() < 5
+                || address.length() > 500) {
+
+            inputLayouts[FIELD_ADDRESS].setError(
+                    "Địa chỉ phải từ 5 đến 500 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (!phone.isEmpty()
+                && !PHONE_PATTERN.matcher(phone).matches()) {
+
+            inputLayouts[FIELD_PHONE].setError(
+                    "Số điện thoại không đúng định dạng."
+            );
+
+            valid = false;
+        }
+
+        boolean validOpeningTime =
+                isValidTime(openingTime);
+
+        boolean validClosingTime =
+                isValidTime(closingTime);
+
+        if (!validOpeningTime) {
+
+            inputLayouts[FIELD_OPENING].setError(
+                    "Vui lòng chọn giờ mở cửa."
+            );
+
+            valid = false;
+        }
+
+        if (!validClosingTime) {
+
+            inputLayouts[FIELD_CLOSING].setError(
+                    "Vui lòng chọn giờ đóng cửa."
+            );
+
+            valid = false;
+        }
+
+        if (validOpeningTime
+                && validClosingTime
+                && openingTime.compareTo(closingTime) >= 0) {
+
+            inputLayouts[FIELD_CLOSING].setError(
+                    "Giờ đóng cửa phải lớn hơn giờ mở cửa."
+            );
+
+            valid = false;
+        }
+
+        if (!imageUrl.isEmpty()
+                && (
+                imageUrl.length() > 2048
+                        || !isValidImageUrl(imageUrl)
+        )) {
+
+            inputLayouts[FIELD_IMAGE].setError(
+                    "URL hình ảnh phải là HTTP hoặc HTTPS hợp lệ."
+            );
+
+            valid = false;
+        }
+
+        if (description.length() > 1000) {
+
+            inputLayouts[FIELD_DESCRIPTION].setError(
+                    "Mô tả không được vượt quá 1000 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (!valid) {
+
+            focusFirstInvalidField();
+        }
+
+        return valid;
+    }
+
+    private void focusFirstInvalidField() {
+
+        for (int i = 0; i < inputLayouts.length; i++) {
+
+            if (inputLayouts[i].getError() != null) {
+
+                inputFields[i].requestFocus();
+
+                break;
+            }
+        }
     }
 
     private void clearInputErrors() {
-        tilAdminBranchFormCode.setError(null);
-        tilAdminBranchFormName.setError(null);
-        tilAdminBranchFormAddress.setError(null);
-        tilAdminBranchFormWorkingHours.setError(null);
-    }
 
-    private String getInputText(
-            @NonNull TextInputEditText editText
-    ) {
-        if (editText.getText() == null) {
-            return "";
+        for (TextInputLayout layout : inputLayouts) {
+
+            layout.setError(null);
         }
-
-        return editText.getText()
-                .toString()
-                .trim();
     }
 
-    private String normalizeWorkingHours(
-            @NonNull Matcher matcher
+    private boolean isValidTime(
+            @NonNull String time
     ) {
-        return matcher.group(1)
-                + ":"
-                + matcher.group(2)
-                + " - "
-                + matcher.group(3)
-                + ":"
-                + matcher.group(4);
+        return TIME_PATTERN
+                .matcher(time)
+                .matches();
+    }
+
+    private boolean isValidImageUrl(
+            @NonNull String value
+    ) {
+        try {
+
+            Uri uri = Uri.parse(value);
+
+            String scheme = uri.getScheme();
+
+            String host = uri.getHost();
+
+            return (
+                    "http".equalsIgnoreCase(scheme)
+                            || "https".equalsIgnoreCase(scheme)
+            )
+                    && host != null
+                    && !host.trim().isEmpty()
+                    && !value.matches(".*\\s.*");
+
+        } catch (RuntimeException exception) {
+
+            return false;
+        }
     }
 
     private void saveBranch(
-            @NonNull FormData formData
+            @NonNull String[] values
     ) {
-        if (!ensureAdminSession()) {
+        if (!ensureAdminSession()
+                || isSaving
+                || !isFormReady) {
+
             return;
         }
 
-        if (isSaving || branchExecutor.isShutdown()) {
-            return;
-        }
+        int version =
+                ++requestVersion;
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
 
         setSaving(true);
 
-        branchExecutor.execute(() -> {
-            SaveResult result;
+        AdminBranchRemoteRepository
+                .ResultCallback<BranchResponse> callback =
+                new AdminBranchRemoteRepository
+                        .ResultCallback<BranchResponse>() {
 
-            try {
-                if (isEditMode) {
-                    result = updateExistingBranch(
-                            formData
-                    );
-                } else {
-                    result = createNewBranch(
-                            formData
-                    );
-                }
+                    @Override
+                    public void onSuccess(
+                            @NonNull BranchResponse branch
+                    ) {
+                        if (!canHandleResult(
+                                version,
+                                snapshot
+                        )) {
 
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể lưu thông tin chi nhánh.",
-                        exception
-                );
+                            return;
+                        }
 
-                result = new SaveResult(
-                        false,
-                        false,
-                        "Đã xảy ra lỗi khi lưu chi nhánh."
-                );
-            }
+                        setSaving(false);
 
-            final SaveResult saveResult = result;
+                        String savedId =
+                                safeText(branch.getId());
 
-            runOnUiThread(() -> {
-                if (isFinishing()
-                        || isDestroyed()
-                        || isRedirectingToLogin) {
-                    return;
-                }
+                        if (savedId.isEmpty()
+                                || (
+                                isEditMode
+                                        && !savedId.equalsIgnoreCase(
+                                        branchId
+                                )
+                        )) {
 
-                if (!ensureAdminSession()) {
-                    return;
-                }
+                            showSaveError(
+                                    "Không thể xác nhận chi nhánh "
+                                            + "đã được lưu chính xác. "
+                                            + "Vui lòng kiểm tra lại danh sách "
+                                            + "trước khi gửi yêu cầu khác."
+                            );
 
-                setSaving(false);
+                            return;
+                        }
 
-                if (!saveResult.success) {
-                    if (saveResult.duplicateId) {
-                        tilAdminBranchFormCode.setError(
-                                saveResult.message
-                        );
-                        edtAdminBranchFormCode.requestFocus();
+                        handleSaveSuccess(branch);
                     }
 
-                    Toast.makeText(
-                            this,
-                            saveResult.message,
-                            Toast.LENGTH_LONG
-                    ).show();
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(
+                                version,
+                                snapshot
+                        )) {
 
-                    return;
-                }
+                            return;
+                        }
 
-                Toast.makeText(
-                        this,
-                        isEditMode
-                                ? "Đã cập nhật chi nhánh trên thiết bị."
-                                : "Đã thêm chi nhánh trên thiết bị.",
-                        Toast.LENGTH_SHORT
-                ).show();
+                        setSaving(false);
 
-                Intent resultIntent = new Intent();
+                        showSaveError(message);
+                    }
+                };
 
-                resultIntent.putExtra(
-                        EXTRA_BRANCH_ID,
-                        formData.id
-                );
+        if (isEditMode) {
 
-                setResult(
-                        RESULT_OK,
-                        resultIntent
-                );
+            AdminBranchRemoteRepository.updateBranch(
+                    this,
+                    branchId,
+                    values[FIELD_NAME],
+                    values[FIELD_ADDRESS],
+                    values[FIELD_PHONE],
+                    values[FIELD_OPENING],
+                    values[FIELD_CLOSING],
+                    values[FIELD_IMAGE],
+                    values[FIELD_DESCRIPTION],
+                    callback
+            );
 
-                finish();
-            });
-        });
+        } else {
+
+            AdminBranchRemoteRepository.createBranch(
+                    this,
+                    values[FIELD_NAME],
+                    values[FIELD_ADDRESS],
+                    values[FIELD_PHONE],
+                    values[FIELD_OPENING],
+                    values[FIELD_CLOSING],
+                    values[FIELD_IMAGE],
+                    values[FIELD_DESCRIPTION],
+                    callback
+            );
+        }
     }
 
-    private SaveResult createNewBranch(
-            @NonNull FormData formData
+    private void handleSaveSuccess(
+            @NonNull BranchResponse branch
     ) {
-        Branch existingBranch =
-                BranchRepository.findManagedById(
-                        getApplicationContext(),
-                        formData.id
-                );
+        currentBranch = branch;
 
-        if (existingBranch != null) {
-            return new SaveResult(
-                    false,
-                    true,
-                    "Mã chi nhánh đã tồn tại."
-            );
-        }
+        originalInput =
+                getInputValues();
 
-        Branch newBranch = new Branch(
-                formData.id,
-                formData.name,
-                formData.address,
-                formData.workingHours,
-                0.0,
-                R.drawable.ic_guest_nav_branch,
-                formData.status
+        Toast.makeText(
+                this,
+                isEditMode
+                        ? "Đã cập nhật chi nhánh thành công."
+                        : "Đã thêm chi nhánh thành công.",
+                Toast.LENGTH_SHORT
+        ).show();
+
+        Intent resultIntent =
+                new Intent();
+
+        resultIntent.putExtra(
+                EXTRA_BRANCH_ID,
+                branch.getId()
         );
 
-        boolean isSaved =
-                BranchRepository.addManagedBranch(
-                        getApplicationContext(),
-                        newBranch
-                );
-
-        if (!isSaved) {
-            return new SaveResult(
-                    false,
-                    false,
-                    "Không thể thêm chi nhánh. "
-                            + "Vui lòng kiểm tra dữ liệu và thử lại."
-            );
-        }
-
-        return new SaveResult(
-                true,
-                false,
-                ""
+        setResult(
+                RESULT_OK,
+                resultIntent
         );
+
+        finish();
     }
 
-    private SaveResult updateExistingBranch(
-            @NonNull FormData formData
+    private void showSaveError(
+            @Nullable String message
     ) {
-        Branch latestBranch =
-                BranchRepository.findManagedById(
-                        getApplicationContext(),
-                        formData.id
-                );
+        String errorMessage =
+                safeText(message);
 
-        if (latestBranch == null) {
-            return new SaveResult(
-                    false,
-                    false,
-                    "Chi nhánh không còn tồn tại "
-                            + "trong dữ liệu quản trị."
-            );
+        if (errorMessage.isEmpty()) {
+
+            errorMessage =
+                    "Không thể xác nhận kết quả lưu chi nhánh.";
         }
 
-        if (!latestBranch.hasKnownStatus()) {
-            return new SaveResult(
-                    false,
-                    false,
-                    "Trạng thái chi nhánh không hợp lệ."
-            );
-        }
-
-        Branch updatedBranch = new Branch(
-                latestBranch.getId(),
-                formData.name,
-                formData.address,
-                formData.workingHours,
-                latestBranch.getRating(),
-                latestBranch.getImageResId(),
-                latestBranch.getStatus()
-        );
-
-        boolean isSaved =
-                BranchRepository.updateManagedBranch(
-                        getApplicationContext(),
-                        updatedBranch
-                );
-
-        if (!isSaved) {
-            return new SaveResult(
-                    false,
-                    false,
-                    "Không thể cập nhật chi nhánh. "
-                            + "Vui lòng thử lại."
-            );
-        }
-
-        return new SaveResult(
-                true,
-                false,
-                ""
-        );
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(
+                        "Không thể xác nhận lưu chi nhánh"
+                )
+                .setMessage(
+                        errorMessage
+                                + "\n\n"
+                                + "Thông tin bạn đã nhập vẫn được giữ lại. "
+                                + "Nếu kết nối bị gián đoạn khi lưu, "
+                                + "hãy kiểm tra dữ liệu hiện tại trước khi thử lại."
+                )
+                .setPositiveButton(
+                        "Đóng",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .show();
     }
 
-    private void setSaving(
-            boolean saving
-    ) {
+    private void setSaving(boolean saving) {
+
         isSaving = saving;
 
         progressAdminBranchFormSaving.setVisibility(
-                saving ? View.VISIBLE : View.GONE
+                saving
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
-        btnAdminBranchFormSave.setEnabled(!saving);
-        btnAdminBranchFormCancel.setEnabled(!saving);
+        boolean canEdit =
+                isFormReady && !saving;
+
+        btnAdminBranchFormSave.setEnabled(
+                canEdit
+        );
+
+        btnAdminBranchFormCancel.setEnabled(
+                !saving
+        );
 
         btnAdminBranchFormSave.setText(
                 saving
@@ -1129,35 +1192,45 @@ public class AdminBranchFormActivity extends AppCompatActivity {
                           : "Thêm chi nhánh"
         );
 
-        edtAdminBranchFormCode.setEnabled(
-                !saving && !isEditMode
-        );
+        for (TextInputEditText field : inputFields) {
 
-        edtAdminBranchFormName.setEnabled(!saving);
+            field.setEnabled(
+                    canEdit
+            );
+        }
 
-        edtAdminBranchFormAddress.setEnabled(!saving);
+        for (TextInputLayout layout : inputLayouts) {
 
-        edtAdminBranchFormWorkingHours.setEnabled(
-                !saving
-        );
-
-        chipAdminBranchFormActive.setEnabled(!saving);
-
-        chipAdminBranchFormInactive.setEnabled(!saving);
+            layout.setEnabled(
+                    canEdit
+            );
+        }
     }
 
     private void requestExit() {
+
         if (isSaving) {
+
+            Toast.makeText(
+                    this,
+                    "Đang gửi yêu cầu lưu chi nhánh.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
             return;
         }
 
         if (!hasUnsavedChanges()) {
+
             finish();
+
             return;
         }
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Bỏ thay đổi?")
+                .setTitle(
+                        "Bỏ thay đổi?"
+                )
                 .setMessage(
                         "Thông tin bạn đã nhập chưa được lưu. "
                                 + "Bạn có muốn rời khỏi màn hình không?"
@@ -1174,49 +1247,151 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     }
 
     private boolean hasUnsavedChanges() {
+
         if (!isFormReady) {
-            return false;
-        }
 
-        if (isEditMode) {
-            if (currentBranch == null) {
-                return false;
-            }
-
-            return !getInputText(
-                    edtAdminBranchFormName
-            ).equals(
-                    safeText(currentBranch.getName())
-            )
-                    || !getInputText(
-                    edtAdminBranchFormAddress
-            ).equals(
-                    safeText(currentBranch.getAddress())
-            )
-                    || !getInputText(
-                    edtAdminBranchFormWorkingHours
-            ).equals(
-                    safeText(currentBranch.getWorkingHours())
+            return pendingInput != null
+                    && !Arrays.equals(
+                    originalInput,
+                    pendingInput
             );
         }
 
-        return !getInputText(
-                edtAdminBranchFormCode
-        ).isEmpty()
-                || !getInputText(
-                edtAdminBranchFormName
-        ).isEmpty()
-                || !getInputText(
-                edtAdminBranchFormAddress
-        ).isEmpty()
-                || !getInputText(
-                edtAdminBranchFormWorkingHours
-        ).isEmpty()
-                || chipGroupAdminBranchFormStatus
-                .getCheckedChipId()
-                == R.id.chipAdminBranchFormInactive;
+        return !Arrays.equals(
+                originalInput,
+                getInputValues()
+        );
     }
 
+    @NonNull
+    private String getInputText(
+            int fieldIndex
+    ) {
+        TextInputEditText field =
+                inputFields[fieldIndex];
+
+        if (field.getText() == null) {
+
+            return "";
+        }
+
+        return field.getText()
+                .toString()
+                .trim();
+    }
+
+    @NonNull
+    private String[] getInputValues() {
+
+        String[] values =
+                new String[inputFields.length];
+
+        for (int i = 0; i < inputFields.length; i++) {
+
+            values[i] =
+                    getInputText(i);
+        }
+
+        return values;
+    }
+
+    private void setInputValues(
+            @NonNull String[] values
+    ) {
+        if (values.length
+                != inputFields.length) {
+
+            return;
+        }
+
+        for (int i = 0; i < inputFields.length; i++) {
+
+            inputFields[i].setText(
+                    safeText(values[i])
+            );
+        }
+    }
+
+    private void restoreSavedInput(
+            @Nullable Bundle savedInstanceState
+    ) {
+        if (savedInstanceState == null) {
+
+            return;
+        }
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        if (snapshot == null
+                || !Objects.equals(
+                snapshot.getGeneration(),
+                savedInstanceState.getString(STATE_SESSION)
+        )) {
+
+            return;
+        }
+
+        pendingInput =
+                savedInstanceState.getStringArray(
+                        STATE_INPUT
+                );
+
+        wasSavingBeforeRecreation =
+                savedInstanceState.getBoolean(
+                        STATE_SAVING,
+                        false
+                );
+    }
+
+    private void restorePendingInput() {
+
+        if (pendingInput == null) {
+
+            return;
+        }
+
+        setInputValues(
+                pendingInput
+        );
+
+        pendingInput = null;
+    }
+
+    private void showInterruptedSaveWarning() {
+
+        if (!wasSavingBeforeRecreation
+                || isFinishing()
+                || isDestroyed()) {
+
+            return;
+        }
+
+        wasSavingBeforeRecreation = false;
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(
+                        "Chưa xác nhận kết quả lưu"
+                )
+                .setMessage(
+                        "Màn hình đã được khởi tạo lại trong lúc "
+                                + "gửi yêu cầu lưu. "
+                                + "Yêu cầu trước đó có thể đã được máy chủ xử lý. "
+                                + "Hãy kiểm tra danh sách chi nhánh "
+                                + "trước khi lưu lại để tránh tạo trùng dữ liệu."
+                )
+                .setNegativeButton(
+                        "Tiếp tục chỉnh sửa",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .setPositiveButton(
+                        "Quay lại kiểm tra",
+                        (dialog, which) -> finish()
+                )
+                .show();
+    }
+
+    @NonNull
     private String safeText(
             @Nullable String value
     ) {
@@ -1225,38 +1400,74 @@ public class AdminBranchFormActivity extends AppCompatActivity {
                 : value.trim();
     }
 
-    private boolean hasValidAdminSession() {
-        if (sessionManager == null
-                || !sessionManager.isAdmin()) {
+    private boolean canHandleResult(
+            int version,
+            @Nullable SessionManager.SessionSnapshot snapshot
+    ) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin
+                || version != requestVersion) {
+
             return false;
         }
 
-        String userId = sessionManager.getUserId();
+        if (!ensureAdminSession()) {
 
-        return userId != null
-                && !userId.trim().isEmpty();
+            return false;
+        }
+
+        if (snapshot == null
+                || !sessionManager.isCurrentSession(
+                snapshot
+        )) {
+
+            finish();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private boolean hasValidAdminSession() {
+
+        return sessionManager != null
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && !safeText(
+                sessionManager.getUserId()
+        ).isEmpty();
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
+
             return;
         }
 
         isRedirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminBranchFormActivity.this,
-                LoginActivity.class
-        );
+        ++requestVersion;
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -1264,6 +1475,7 @@ public class AdminBranchFormActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
     }
 
@@ -1271,31 +1483,53 @@ public class AdminBranchFormActivity extends AppCompatActivity {
     protected void onSaveInstanceState(
             @NonNull Bundle outState
     ) {
-        if (isEditMode && isFormReady && !isSaving) {
-            outState.putString(
-                    STATE_NAME,
-                    getInputText(edtAdminBranchFormName)
+        super.onSaveInstanceState(outState);
+
+        if (sessionManager == null
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
+        SessionManager.SessionSnapshot snapshot =
+                sessionManager.getSessionSnapshot();
+
+        if (snapshot == null) {
+
+            return;
+        }
+
+        outState.putString(
+                STATE_SESSION,
+                snapshot.getGeneration()
+        );
+
+        if (isFormReady
+                && inputFields != null) {
+
+            outState.putStringArray(
+                    STATE_INPUT,
+                    getInputValues()
             );
 
-            outState.putString(
-                    STATE_ADDRESS,
-                    getInputText(edtAdminBranchFormAddress)
-            );
+        } else if (pendingInput != null) {
 
-            outState.putString(
-                    STATE_WORKING_HOURS,
-                    getInputText(
-                            edtAdminBranchFormWorkingHours
-                    )
+            outState.putStringArray(
+                    STATE_INPUT,
+                    pendingInput
             );
         }
 
-        super.onSaveInstanceState(outState);
+        outState.putBoolean(
+                STATE_SAVING,
+                isSaving || wasSavingBeforeRecreation
+        );
     }
 
     @Override
     protected void onDestroy() {
-        branchExecutor.shutdownNow();
+
+        ++requestVersion;
 
         super.onDestroy();
     }

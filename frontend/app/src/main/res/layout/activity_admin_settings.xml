@@ -13,9 +13,10 @@
         android:id="@+id/toolbarAdminSettings"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="@color/background"
+        android:background="@color/surface"
         app:navigationIcon="@android:drawable/ic_media_previous"
-        app:navigationIconTint="@color/text_primary"
+        app:navigationIconTint="@color/primary_dark"
+        app:navigationContentDescription="Quay lại"
         app:title="Thiết lập Salon"
         app:titleTextColor="@color/text_primary" />
 
@@ -25,6 +26,7 @@
         android:background="@color/border_default" />
 
     <FrameLayout
+        android:id="@+id/containerAdminSettingsContent"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -43,9 +45,9 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingStart="16dp"
-                android:paddingTop="20dp"
+                android:paddingTop="16dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="28dp">
+                android:paddingBottom="24dp">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardAdminSettingsIntroduction"
@@ -60,23 +62,139 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="18dp">
+                        android:padding="16dp">
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Cấu hình hoạt động Salon"
+                            android:text="Cấu hình Salon"
                             android:textColor="@color/primary_dark"
-                            android:textSize="18sp"
+                            android:textSize="19sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:lineSpacingExtra="4dp"
-                            android:text="Quản lý thông tin chung, quy định đặt lịch và các tùy chọn hoạt động của Salon."
+                            android:lineSpacingExtra="3dp"
+                            android:text="Quản lý thông tin thương hiệu, liên hệ và các chính sách được công bố trên ứng dụng Barber Booking."
                             android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="14dp"
+                            android:layout_marginBottom="12dp"
+                            android:background="@color/border_default" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Cập nhật gần nhất"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/txtAdminSettingsUpdatedAt"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            android:text="Chưa xác định"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            tools:text="02/12/2026 15:30" />
+
+                        <LinearLayout
+                            android:id="@+id/layoutAdminSettingsUpdatedBy"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="UUID người cập nhật"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/txtAdminSettingsUpdatedBy"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="5dp"
+                                android:text="—"
+                                android:textColor="@color/text_primary"
+                                android:textIsSelectable="true"
+                                android:textSize="12sp" />
+
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAdminSettingsRefresh"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:minHeight="48dp"
+                            android:text="Làm mới cấu hình"
+                            android:textAllCaps="false"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminSettingsWarning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/primary_light"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Cần kiểm tra lại cấu hình"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtAdminSettingsWarning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:lineSpacingExtra="3dp"
+                            android:text="Chưa xác định được kết quả cập nhật. Vui lòng tải lại cấu hình trước khi tiếp tục."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAdminSettingsReload"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:minHeight="48dp"
+                            android:text="Kiểm tra lại cấu hình"
+                            android:textAllCaps="false"
+                            android:textColor="@color/primary_dark"
                             android:textSize="13sp" />
 
                     </LinearLayout>
@@ -86,7 +204,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
+                    android:layout_marginTop="24dp"
                     android:layout_marginBottom="12dp"
                     android:text="1. Thông tin chung"
                     android:textColor="@color/text_primary"
@@ -115,7 +233,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:hint="Tên Salon *"
-                            app:boxStrokeColor="@color/primary">
+                            app:boxStrokeColor="@color/primary"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="100"
+                            app:helperText="Từ 2 đến 100 ký tự">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminSettingsSalonName"
@@ -123,55 +244,11 @@
                                 android:layout_height="wrap_content"
                                 android:inputType="textCapWords"
                                 android:maxLength="100"
+                                android:minHeight="52dp"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
-                                tools:text="BarberUpdate Salon" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsContactPhone"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Số điện thoại liên hệ"
-                            app:boxStrokeColor="@color/primary"
-                            app:helperText="Hotline của Salon">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsContactPhone"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="phone"
-                                android:maxLength="16"
-                                android:singleLine="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                tools:text="0901234567" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsContactEmail"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Email liên hệ"
-                            app:boxStrokeColor="@color/primary">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsContactEmail"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="textEmailAddress"
-                                android:maxLength="254"
-                                android:singleLine="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                tools:text="contact@barberupdate.com" />
+                                tools:text="Barber Booking" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -180,10 +257,13 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
+                            android:layout_marginTop="18dp"
                             android:hint="Giới thiệu Salon"
                             app:boxStrokeColor="@color/primary"
-                            app:helperText="Tối đa 1000 ký tự">
+                            app:counterEnabled="true"
+                            app:counterMaxLength="2000"
+                            app:endIconMode="clear_text"
+                            app:helperText="Không bắt buộc">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminSettingsDescription"
@@ -191,12 +271,15 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="top|start"
                                 android:inputType="textMultiLine|textCapSentences"
-                                android:maxLength="1000"
-                                android:minLines="3"
-                                android:maxLines="6"
+                                android:maxLength="2000"
+                                android:minLines="4"
+                                android:maxLines="8"
+                                android:paddingTop="14dp"
+                                android:paddingBottom="14dp"
+                                android:scrollbars="vertical"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
-                                tools:text="Salon chuyên cung cấp dịch vụ chăm sóc tóc và tạo kiểu dành cho nam giới." />
+                                tools:text="Salon chuyên cung cấp dịch vụ chăm sóc tóc và tạo kiểu chuyên nghiệp." />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -207,15 +290,94 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
+                    android:layout_marginTop="24dp"
                     android:layout_marginBottom="12dp"
-                    android:text="2. Quy định đặt lịch"
+                    android:text="2. Thông tin liên hệ"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardAdminSettingsBookingRules"
+                    android:id="@+id/cardAdminSettingsContact"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/border_default"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsContactPhone"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Hotline"
+                            app:boxStrokeColor="@color/primary"
+                            app:endIconMode="clear_text"
+                            app:helperText="Từ 8 đến 15 chữ số, tối đa 20 ký tự">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsContactPhone"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="phone"
+                                android:maxLength="20"
+                                android:minHeight="52dp"
+                                android:singleLine="true"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                tools:text="028 1234 5678" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsContactEmail"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:hint="Email hỗ trợ"
+                            app:boxStrokeColor="@color/primary"
+                            app:endIconMode="clear_text"
+                            app:helperText="Email dùng để hỗ trợ khách hàng">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsContactEmail"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textEmailAddress"
+                                android:maxLength="254"
+                                android:minHeight="52dp"
+                                android:singleLine="true"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                tools:text="support@example.com" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:layout_marginBottom="12dp"
+                    android:text="3. Logo và các liên kết"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminSettingsLinks"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/surface"
@@ -233,106 +395,105 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:lineSpacingExtra="4dp"
-                            android:text="Thiết lập các giới hạn thời gian áp dụng cho yêu cầu đặt, hủy và đổi lịch."
+                            android:layout_marginBottom="14dp"
+                            android:lineSpacingExtra="3dp"
+                            android:text="Các liên kết phải sử dụng HTTP hoặc HTTPS. Có thể để trống nếu Salon chưa có thông tin."
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
 
                         <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsMinimumBookingNotice"
+                            android:id="@+id/tilAdminSettingsLogoUrl"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="20dp"
-                            android:hint="Đặt trước tối thiểu (phút) *"
+                            android:hint="URL Logo"
                             app:boxStrokeColor="@color/primary"
-                            app:helperText="Từ 0 đến 10080 phút">
+                            app:endIconMode="clear_text"
+                            app:helperText="Đường dẫn đến hình ảnh Logo">
 
                             <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsMinimumBookingNotice"
+                                android:id="@+id/edtAdminSettingsLogoUrl"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:inputType="number"
-                                android:maxLength="5"
+                                android:inputType="textUri"
+                                android:maxLength="2048"
+                                android:minHeight="52dp"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
-                                tools:text="30" />
+                                tools:text="https://example.com/logo.png" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsMaximumBookingAdvance"
+                            android:id="@+id/tilAdminSettingsWebsiteUrl"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Đặt trước tối đa (ngày) *"
+                            android:layout_marginTop="18dp"
+                            android:hint="Website"
                             app:boxStrokeColor="@color/primary"
-                            app:helperText="Từ 1 đến 365 ngày">
+                            app:endIconMode="clear_text">
 
                             <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsMaximumBookingAdvance"
+                                android:id="@+id/edtAdminSettingsWebsiteUrl"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:inputType="number"
-                                android:maxLength="3"
+                                android:inputType="textUri"
+                                android:maxLength="2048"
+                                android:minHeight="52dp"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
-                                tools:text="30" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="22dp"
-                            android:layout_marginBottom="22dp"
-                            android:background="@color/border_default" />
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsCancellationNotice"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="Hủy lịch trước (giờ) *"
-                            app:boxStrokeColor="@color/primary"
-                            app:helperText="Từ 0 đến 720 giờ">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsCancellationNotice"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="number"
-                                android:maxLength="3"
-                                android:singleLine="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                tools:text="2" />
+                                tools:text="https://example.com" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAdminSettingsRescheduleNotice"
+                            android:id="@+id/tilAdminSettingsFacebookUrl"
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:hint="Yêu cầu đổi lịch trước (giờ) *"
+                            android:layout_marginTop="18dp"
+                            android:hint="Facebook"
                             app:boxStrokeColor="@color/primary"
-                            app:helperText="Từ 0 đến 720 giờ">
+                            app:endIconMode="clear_text">
 
                             <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/edtAdminSettingsRescheduleNotice"
+                                android:id="@+id/edtAdminSettingsFacebookUrl"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:inputType="number"
-                                android:maxLength="3"
+                                android:inputType="textUri"
+                                android:maxLength="2048"
+                                android:minHeight="52dp"
                                 android:singleLine="true"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
-                                tools:text="2" />
+                                tools:text="https://www.facebook.com/example" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsInstagramUrl"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:hint="Instagram"
+                            app:boxStrokeColor="@color/primary"
+                            app:endIconMode="clear_text">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsInstagramUrl"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textUri"
+                                android:maxLength="2048"
+                                android:minHeight="52dp"
+                                android:singleLine="true"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                tools:text="https://www.instagram.com/example" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -343,15 +504,15 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
+                    android:layout_marginTop="24dp"
                     android:layout_marginBottom="12dp"
-                    android:text="3. Thông báo quản trị"
+                    android:text="4. Chính sách Salon"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardAdminSettingsNotifications"
+                    android:id="@+id/cardAdminSettingsPolicies"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/surface"
@@ -365,138 +526,232 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
                         android:padding="16dp">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsBookingPolicy"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Chính sách đặt lịch"
+                            app:boxStrokeColor="@color/primary"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="5000"
+                            app:endIconMode="clear_text"
+                            app:helperText="Quy định đặt lịch dành cho khách hàng">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsBookingPolicy"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top|start"
+                                android:inputType="textMultiLine|textCapSentences"
+                                android:maxLength="5000"
+                                android:minLines="5"
+                                android:maxLines="10"
+                                android:paddingTop="14dp"
+                                android:paddingBottom="14dp"
+                                android:scrollbars="vertical"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                tools:text="Khách hàng vui lòng đến đúng giờ theo lịch hẹn đã được xác nhận." />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsCancellationPolicy"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:hint="Chính sách hủy lịch"
+                            app:boxStrokeColor="@color/primary"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="5000"
+                            app:endIconMode="clear_text"
+                            app:helperText="Quy định hủy lịch dành cho khách hàng">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsCancellationPolicy"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top|start"
+                                android:inputType="textMultiLine|textCapSentences"
+                                android:maxLength="5000"
+                                android:minLines="5"
+                                android:maxLines="10"
+                                android:paddingTop="14dp"
+                                android:paddingBottom="14dp"
+                                android:scrollbars="vertical"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                tools:text="Khách hàng vui lòng thông báo sớm cho Salon khi không thể đến theo lịch hẹn." />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginBottom="14dp"
+                            android:background="@color/border_default" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:lineSpacingExtra="4dp"
-                            android:text="Chọn những loại thông báo mà Admin muốn nhận."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAdminSettingsNewBookings"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:checked="true"
-                            android:minHeight="48dp"
-                            android:text="Có lịch đặt mới"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="8dp"
-                            android:layout_marginBottom="8dp"
-                            android:background="@color/border_default" />
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAdminSettingsBookingCancellations"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:minHeight="48dp"
-                            android:text="Khách hàng hủy lịch"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="8dp"
-                            android:layout_marginBottom="8dp"
-                            android:background="@color/border_default" />
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAdminSettingsRescheduleRequests"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:minHeight="48dp"
-                            android:text="Có đề xuất đổi lịch"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                    </LinearLayout>
-
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="26dp"
-                    android:layout_marginBottom="12dp"
-                    android:text="4. Trạng thái nhận đặt lịch"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardAdminSettingsBookingStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/border_default"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAdminSettingsAcceptingBookings"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:minHeight="48dp"
-                            android:text="Cho phép nhận đặt lịch mới"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp"
+                            android:text="Lưu ý về chính sách"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:lineSpacingExtra="4dp"
-                            android:text="Tùy chọn này dùng để cấu hình việc tiếp nhận các lịch đặt mới. Các lịch đã tồn tại không tự động bị hủy."
+                            android:lineSpacingExtra="3dp"
+                            android:text="Nội dung chính sách được công bố dưới dạng văn bản. Việc thay đổi nội dung này không tự động thay đổi các điều kiện xử lý đặt lịch hoặc hủy lịch của hệ thống."
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
-                        <View
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminSettingsBookingRules"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsMinimumBookingNotice"
                             android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="20dp"
-                            android:layout_marginBottom="20dp"
-                            android:background="@color/border_default" />
+                            android:layout_height="wrap_content"
+                            android:hint="Đặt trước tối thiểu (phút)">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsMinimumBookingNotice"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="number" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsMaximumBookingAdvance"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Đặt trước tối đa (ngày)">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsMaximumBookingAdvance"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="number" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsCancellationNotice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Hủy lịch trước (giờ)">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsCancellationNotice"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="number" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilAdminSettingsRescheduleNotice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Yêu cầu đổi lịch trước (giờ)">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/edtAdminSettingsRescheduleNotice"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="number" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminSettingsNotifications"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAdminSettingsNewBookings"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:enabled="false"
+                            android:text="Có lịch đặt mới" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAdminSettingsBookingCancellations"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:enabled="false"
+                            android:text="Khách hàng hủy lịch" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAdminSettingsRescheduleRequests"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:enabled="false"
+                            android:text="Có đề xuất đổi lịch" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardAdminSettingsBookingStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAdminSettingsAcceptingBookings"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:enabled="false"
+                            android:text="Cho phép nhận đặt lịch mới" />
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/tilAdminSettingsPausedMessage"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Thông báo khi tạm ngừng nhận lịch"
-                            app:boxStrokeColor="@color/primary"
-                            app:helperText="Bắt buộc khi tắt nhận đặt lịch mới; tối đa 300 ký tự">
+                            android:hint="Thông báo khi tạm ngừng nhận lịch">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/edtAdminSettingsPausedMessage"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:gravity="top|start"
-                                android:inputType="textMultiLine|textCapSentences"
-                                android:maxLength="300"
-                                android:minLines="3"
-                                android:maxLines="5"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                tools:text="Salon hiện tạm ngừng nhận lịch mới. Vui lòng quay lại sau." />
+                                android:inputType="textMultiLine" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -507,29 +762,44 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:lineSpacingExtra="4dp"
-                    android:text="(*) Thông tin bắt buộc. Các thay đổi chỉ được lưu sau khi bạn nhấn Lưu thiết lập."
+                    android:layout_marginTop="16dp"
+                    android:text="(*) Thông tin bắt buộc."
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     app:cardBackgroundColor="@color/primary_light"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="12dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
-                    <TextView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:lineSpacingExtra="4dp"
-                        android:text="Lưu ý: Ở giai đoạn Frontend, thiết lập được lưu cục bộ trên thiết bị. Hệ thống cần kết nối Backend để áp dụng các quy định trên toàn bộ ứng dụng."
-                        android:textColor="@color/primary_dark"
-                        android:textSize="12sp" />
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Lưu ý khi cập nhật"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingExtra="3dp"
+                            android:text="Thông tin Salon có thể được truy cập công khai. Không nhập dữ liệu mật hoặc thông tin cá nhân không cần thiết. Để xóa thông tin tùy chọn, hãy để trống trường tương ứng và nhấn Lưu thiết lập."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                    </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
@@ -544,7 +814,8 @@
             android:gravity="center"
             android:orientation="vertical"
             android:padding="24dp"
-            android:visibility="visible">
+            android:visibility="visible"
+            tools:visibility="gone">
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/progressAdminSettingsLoading"
@@ -554,11 +825,13 @@
                 app:indicatorColor="@color/primary" />
 
             <TextView
+                android:id="@+id/txtAdminSettingsLoadingMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
+                android:accessibilityLiveRegion="polite"
                 android:gravity="center"
-                android:text="Đang tải thiết lập Salon..."
+                android:text="Đang tải cấu hình Salon..."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
@@ -573,11 +846,19 @@
             android:padding="24dp"
             android:visibility="gone">
 
+            <ImageView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:importantForAccessibility="no"
+                app:srcCompat="@android:drawable/ic_dialog_alert"
+                app:tint="@color/error" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:gravity="center"
-                android:text="Không thể tải thiết lập"
+                android:text="Không thể tải cấu hình"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -587,20 +868,21 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:accessibilityLiveRegion="polite"
                 android:gravity="center"
-                android:lineSpacingExtra="4dp"
-                android:text="Đã xảy ra lỗi khi tải cấu hình Salon."
+                android:lineSpacingExtra="3dp"
+                android:text="Không thể tải cấu hình Salon từ hệ thống. Vui lòng thử lại."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAdminSettingsRetry"
-                android:layout_width="wrap_content"
+                android:layout_width="160dp"
                 android:layout_height="48dp"
                 android:layout_marginTop="20dp"
                 android:text="Thử lại"
                 android:textAllCaps="false"
-                android:textColor="@color/surface"
+                android:textColor="@color/white"
                 app:backgroundTint="@color/primary"
                 app:cornerRadius="12dp" />
 
@@ -614,73 +896,89 @@
         android:layout_height="wrap_content"
         android:background="@color/surface"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="12dp"
         android:visibility="gone"
         tools:visibility="visible">
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/border_default" />
+
         <LinearLayout
-            android:id="@+id/layoutAdminSettingsSaving"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="10dp">
 
-            <com.google.android.material.progressindicator.CircularProgressIndicator
-                android:id="@+id/progressAdminSettingsSaving"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:indeterminate="true"
-                app:indicatorColor="@color/primary"
-                app:indicatorSize="22dp"
-                app:trackThickness="3dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:id="@+id/layoutAdminSettingsSaving"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:text="Đang lưu thiết lập..."
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:layout_marginBottom="10dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:visibility="gone">
 
-        </LinearLayout>
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/progressAdminSettingsSaving"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:indeterminate="true"
+                    app:indicatorColor="@color/primary"
+                    app:indicatorSize="22dp"
+                    app:trackThickness="3dp" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/txtAdminSettingsSavingMessage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="Đang lưu thiết lập..."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAdminSettingsCancel"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:text="Hủy"
-                android:textAllCaps="false"
-                android:textColor="@color/primary_dark"
-                android:textSize="14sp"
-                app:cornerRadius="14dp"
-                app:strokeColor="@color/border_default" />
+            </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAdminSettingsSave"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:text="Lưu thiết lập"
-                android:textAllCaps="false"
-                android:textColor="@color/surface"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/primary"
-                app:cornerRadius="14dp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAdminSettingsCancel"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="Hủy"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary_dark"
+                    android:textSize="14sp"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/border_default" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAdminSettingsSave"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="Lưu thiết lập"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/primary"
+                    app:cornerRadius="14dp" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

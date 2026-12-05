@@ -9,10 +9,6 @@
     android:orientation="vertical"
     android:background="@color/background">
 
-    <!-- ========================================
-         1. THANH TIÊU ĐỀ
-         ======================================== -->
-
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbarCustomerBookingDetail"
         android:layout_width="match_parent"
@@ -23,18 +19,10 @@
         app:navigationIcon="@drawable/ic_guest_branch_back"
         app:navigationIconTint="@color/primary" />
 
-    <!-- ========================================
-         2. VÙNG NỘI DUNG, LOADING VÀ LỖI
-         ======================================== -->
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-
-        <!-- ========================================
-             2.1. NỘI DUNG CHI TIẾT BOOKING
-             ======================================== -->
 
         <ScrollView
             android:id="@+id/scrollCustomerBookingDetail"
@@ -51,9 +39,7 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <!-- ========================================
-                     3. MÃ LỊCH HẸN VÀ TRẠNG THÁI
-                     ======================================== -->
+                <!-- 1. MÃ LỊCH HẸN VÀ TRẠNG THÁI -->
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -68,8 +54,6 @@
                         android:orientation="vertical"
                         android:padding="18dp">
 
-                        <!-- 3.1. Tiêu đề -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -77,8 +61,6 @@
                             android:textColor="@color/primary_dark"
                             android:textSize="12sp"
                             android:textStyle="bold" />
-
-                        <!-- 3.2. Mã và nút sao chép -->
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -110,8 +92,6 @@
 
                         </LinearLayout>
 
-                        <!-- 3.3. Nhãn trạng thái -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -119,8 +99,6 @@
                             android:text="Trạng thái lịch hẹn"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
-
-                        <!-- 3.4. Trạng thái Booking -->
 
                         <TextView
                             android:id="@+id/txtDetailBookingStatus"
@@ -137,9 +115,7 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ========================================
-                     4. THÔNG TIN DỊCH VỤ
-                     ======================================== -->
+                <!-- 2. THÔNG TIN DỊCH VỤ -->
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -165,8 +141,6 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
 
-                        <!-- 4.1. Chi nhánh -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -186,8 +160,6 @@
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
-                        <!-- 4.2. Dịch vụ -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -206,8 +178,6 @@
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
-
-                        <!-- 4.3. Barber -->
 
                         <TextView
                             android:layout_width="match_parent"
@@ -232,9 +202,7 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ========================================
-                     5. THÔNG TIN THỜI GIAN
-                     ======================================== -->
+                <!-- 3. THỜI GIAN LỊCH HẸN -->
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -260,8 +228,6 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
 
-                        <!-- 5.1. Ngày hẹn -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -281,8 +247,6 @@
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
-                        <!-- 5.2. Giờ bắt đầu -->
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -301,8 +265,6 @@
                             android:textColor="@color/text_primary"
                             android:textSize="18sp"
                             android:textStyle="bold" />
-
-                        <!-- 5.3. Thời lượng -->
 
                         <TextView
                             android:layout_width="match_parent"
@@ -327,9 +289,7 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ========================================
-                     6. CHI PHÍ ĐẶT LỊCH
-                     ======================================== -->
+                <!-- 4. TỔNG TIỀN -->
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -369,9 +329,7 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ========================================
-                     7. THÔNG BÁO DỮ LIỆU
-                     ======================================== -->
+                <!-- 5. THÔNG BÁO -->
 
                 <TextView
                     android:id="@+id/txtDetailNotice"
@@ -388,9 +346,7 @@
 
         </ScrollView>
 
-        <!-- ========================================
-             8. TRẠNG THÁI ĐANG TẢI
-             ======================================== -->
+        <!-- 6. LOADING -->
 
         <ProgressBar
             android:id="@+id/progressCustomerBookingDetail"
@@ -399,9 +355,7 @@
             android:layout_gravity="center"
             android:visibility="gone" />
 
-        <!-- ========================================
-             9. THÔNG BÁO LỖI
-             ======================================== -->
+        <!-- 7. TRẠNG THÁI LỖI -->
 
         <LinearLayout
             android:id="@+id/layoutCustomerBookingDetailError"
@@ -435,9 +389,7 @@
 
     </FrameLayout>
 
-    <!-- ========================================
-         10. KHU VỰC CÁC NÚT CHỨC NĂNG
-         ======================================== -->
+    <!-- 8. CÁC NÚT CHỨC NĂNG -->
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -446,50 +398,13 @@
         android:padding="16dp"
         android:background="@color/surface">
 
-        <!-- ========================================
-             10.1. ĐỔI LỊCH HẸN - STT 16
-             ======================================== -->
-
-        <!--
-            Chỉ hiển thị khi Booking còn hiệu lực
-            và chưa đến giờ bắt đầu.
-        -->
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnDetailRescheduleBooking"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:visibility="gone"
-            android:enabled="false"
-            tools:visibility="visible"
-            android:text="Đổi lịch hẹn"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="16sp"
-            app:backgroundTint="@color/primary"
-            app:cornerRadius="12dp" />
-
-        <!-- ========================================
-             10.2. HỦY LỊCH HẸN - STT 17
-             ======================================== -->
-
-        <!--
-            Ban đầu ẩn và khóa nút Hủy lịch.
-
-            CustomerBookingDetailActivity sẽ kiểm tra:
-            - Booking thuộc Customer hiện tại
-            - Trạng thái PENDING hoặc CONFIRMED
-            - Chưa đến giờ bắt đầu
-
-            Khi hợp lệ, Java sẽ hiển thị nút.
-        -->
+        <!-- Hủy lịch hẹn -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDetailCancelBooking"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="54dp"
-            android:layout_marginTop="10dp"
             android:visibility="gone"
             android:enabled="false"
             tools:visibility="visible"
@@ -501,27 +416,7 @@
             app:strokeWidth="1dp"
             app:cornerRadius="12dp" />
 
-        <!-- ========================================
-             10.3. ĐÁNH GIÁ DỊCH VỤ - STT 20 (MỚI)
-             ======================================== -->
-
-        <!--
-            Nút dành cho Booking đã COMPLETED.
-
-            Java sẽ kiểm tra:
-            - Booking thuộc Customer hiện tại
-            - Trạng thái là COMPLETED
-            - Booking đã được đánh giá hay chưa
-
-            Nếu chưa đánh giá:
-            Hiển thị "Đánh giá dịch vụ".
-
-            Nếu đã đánh giá:
-            Hiển thị "Xem đánh giá".
-
-            Nút được ẩn và khóa mặc định để
-            tránh thao tác khi chưa tải dữ liệu.
-        -->
+        <!-- Đánh giá dịch vụ -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDetailReviewBooking"
@@ -538,9 +433,7 @@
             app:backgroundTint="@color/primary"
             app:cornerRadius="12dp" />
 
-        <!-- ========================================
-             10.4. QUAY LẠI LỊCH HẸN CỦA TÔI
-             ======================================== -->
+        <!-- Quay lại danh sách -->
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDetailBackToList"
@@ -559,5 +452,3 @@
     </LinearLayout>
 
 </LinearLayout>
-
-

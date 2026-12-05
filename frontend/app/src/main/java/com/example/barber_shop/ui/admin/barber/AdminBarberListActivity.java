@@ -3,9 +3,10 @@ package com.example.barber_shop.ui.admin.barber;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.ProgressBar;
@@ -24,38 +25,55 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.repository.BarberRepository;
-import com.example.barber_shop.data.repository.BranchRepository;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.AdminBarberRemoteRepository;
+import com.example.barber_shop.data.repository.AdminBranchRemoteRepository;
+import com.example.barber_shop.data.repository.AdminServiceRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-public class AdminBarberListActivity extends AppCompatActivity {
+public class AdminBarberListActivity
+        extends AppCompatActivity {
 
-    private static final String TAG =
-            "AdminBarberListActivity";
-
-    private static final String STATE_SELECTED_BRANCH_ID =
-            "state_selected_admin_barber_branch_id";
+    private static final long SEARCH_DELAY = 350L;
 
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
+
+    private static final String STATE_SEARCH =
+            "state_admin_barber_search";
+
+    private static final String STATE_BRANCH_ID =
+            "state_selected_admin_barber_branch_id";
+
+    private static final String STATE_SERVICE_ID =
+            "state_selected_admin_barber_service_id";
+
+    private static final String STATE_STATUS =
+            "state_selected_admin_barber_status";
+
+    private static final String STATE_SESSION =
+            "state_admin_barber_session";
 
     private MaterialToolbar toolbarAdminBarberList;
 
     private TextInputEditText edtAdminBarberSearch;
 
-    private MaterialAutoCompleteTextView actAdminBarberBranchFilter;
+    private MaterialAutoCompleteTextView
+            actAdminBarberBranchFilter;
+
+    private MaterialAutoCompleteTextView
+            actAdminBarberServiceFilter;
 
     private ChipGroup chipGroupAdminBarberStatus;
 
@@ -69,55 +87,85 @@ public class AdminBarberListActivity extends AppCompatActivity {
     private View layoutAdminBarberUnavailable;
     private View layoutAdminBarberEmpty;
     private View layoutAdminBarberError;
+    private View layoutAdminBarberFilterError;
 
     private TextView txtAdminBarberEmptyTitle;
     private TextView txtAdminBarberEmptyMessage;
     private TextView txtAdminBarberErrorMessage;
+    private TextView txtAdminBarberFilterError;
 
     private View btnAdminBarberRetry;
+    private View btnAdminBarberFilterRetry;
     private View btnAdminAddBarber;
 
     private AdminBarberAdapter barberAdapter;
 
     private SessionManager sessionManager;
 
-    private final ExecutorService barberExecutor =
-            Executors.newSingleThreadExecutor();
+    private SessionManager.SessionSnapshot screenSession;
 
-    private final List<Barber> allBarbers =
+    private final Handler searchHandler =
+            new Handler(Looper.getMainLooper());
+
+    private final Runnable searchRunnable =
+            this::loadBarbers;
+
+    private final List<FilterOption> branchOptions =
             new ArrayList<>();
 
-    private final List<Branch> allBranches =
-            new ArrayList<>();
-
-    private final List<BranchOption> branchOptions =
+    private final List<FilterOption> serviceOptions =
             new ArrayList<>();
 
     private String selectedBranchId = "";
 
-    private boolean isDataReady = false;
-    private boolean isRedirectingToLogin = false;
+    private String selectedServiceId = "";
 
-    private int loadRequestVersion = 0;
+    @Nullable
+    private String branchFilterError;
+
+    @Nullable
+    private String serviceFilterError;
+
+    private boolean isScreenActive;
+
+    private boolean isRedirectingToLogin;
+
+    private boolean isUpdatingFilters;
+
+    private boolean isLoadingBranches;
+
+    private boolean isLoadingServices;
+
+    private int barberRequestVersion;
+
+    private int filterRequestVersion;
 
     private enum ContentState {
+
         LOADING,
         LIST,
         EMPTY,
         ERROR
     }
 
-    private static final class BranchOption {
+    private static final class FilterOption {
 
         private final String id;
+
         private final String label;
 
-        private BranchOption(
+        private FilterOption(
                 @NonNull String id,
                 @NonNull String label
         ) {
             this.id = id;
             this.label = label;
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return label;
         }
     }
 
@@ -127,19 +175,17 @@ public class AdminBarberListActivity extends AppCompatActivity {
     ) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
+
+        screenSession =
+                sessionManager.getSessionSnapshot();
 
         if (!hasValidAdminSession()) {
-            openLogin();
-            return;
-        }
 
-        if (savedInstanceState != null) {
-            selectedBranchId =
-                    savedInstanceState.getString(
-                            STATE_SELECTED_BRANCH_ID,
-                            ""
-                    );
+            openLogin();
+
+            return;
         }
 
         EdgeToEdge.enable(this);
@@ -149,9 +195,15 @@ public class AdminBarberListActivity extends AppCompatActivity {
         );
 
         setupWindowInsets();
+
         initViews();
+
         setupRecyclerView();
-        setupBranchFilter();
+
+        restoreFilters(savedInstanceState);
+
+        setupFilterViews();
+
         setupListeners();
     }
 
@@ -159,33 +211,68 @@ public class AdminBarberListActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
+        if (isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
             return;
         }
 
         if (!ensureAdminSession()) {
+
             return;
         }
+
+        isScreenActive = true;
+
+        loadFilters();
 
         loadBarbers();
     }
 
+    @Override
+    protected void onPause() {
+
+        isScreenActive = false;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
+
+        ++barberRequestVersion;
+
+        ++filterRequestVersion;
+
+        super.onPause();
+    }
+
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.adminBarberListRoot
         );
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        int initialLeft =
+                root.getPaddingLeft();
+
+        int initialTop =
+                root.getPaddingTop();
+
+        int initialRight =
+                root.getPaddingRight();
+
+        int initialBottom =
+                root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat
+                                            .Type.systemBars()
+                            );
 
                     view.setPadding(
                             initialLeft + insets.left,
@@ -202,6 +289,7 @@ public class AdminBarberListActivity extends AppCompatActivity {
     }
 
     private void initViews() {
+
         toolbarAdminBarberList = findViewById(
                 R.id.toolbarAdminBarberList
         );
@@ -212,6 +300,10 @@ public class AdminBarberListActivity extends AppCompatActivity {
 
         actAdminBarberBranchFilter = findViewById(
                 R.id.actAdminBarberBranchFilter
+        );
+
+        actAdminBarberServiceFilter = findViewById(
+                R.id.actAdminBarberServiceFilter
         );
 
         chipGroupAdminBarberStatus = findViewById(
@@ -246,6 +338,10 @@ public class AdminBarberListActivity extends AppCompatActivity {
                 R.id.layoutAdminBarberError
         );
 
+        layoutAdminBarberFilterError = findViewById(
+                R.id.layoutAdminBarberFilterError
+        );
+
         txtAdminBarberEmptyTitle = findViewById(
                 R.id.txtAdminBarberEmptyTitle
         );
@@ -258,148 +354,241 @@ public class AdminBarberListActivity extends AppCompatActivity {
                 R.id.txtAdminBarberErrorMessage
         );
 
+        txtAdminBarberFilterError = findViewById(
+                R.id.txtAdminBarberFilterError
+        );
+
         btnAdminBarberRetry = findViewById(
                 R.id.btnAdminBarberRetry
+        );
+
+        btnAdminBarberFilterRetry = findViewById(
+                R.id.btnAdminBarberFilterRetry
         );
 
         btnAdminAddBarber = findViewById(
                 R.id.btnAdminAddBarber
         );
+
+        edtAdminBarberSearch.setSaveEnabled(false);
+
+        actAdminBarberBranchFilter.setSaveEnabled(false);
+
+        actAdminBarberServiceFilter.setSaveEnabled(false);
+
+        chipGroupAdminBarberStatus.setSaveEnabled(false);
+
+        findViewById(
+                R.id.chipAdminBarberAll
+        ).setSaveEnabled(false);
+
+        findViewById(
+                R.id.chipAdminBarberActive
+        ).setSaveEnabled(false);
+
+        findViewById(
+                R.id.chipAdminBarberInactive
+        ).setSaveEnabled(false);
     }
 
     private void setupRecyclerView() {
-        barberAdapter = new AdminBarberAdapter(
-                this::openBarberDetail
-        );
+
+        barberAdapter =
+                new AdminBarberAdapter(
+                        this::openBarberDetail
+                );
 
         recyclerAdminBarbers.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        recyclerAdminBarbers.setHasFixedSize(false);
+        recyclerAdminBarbers.setHasFixedSize(
+                false
+        );
 
         recyclerAdminBarbers.setAdapter(
                 barberAdapter
         );
     }
 
-    private void setupBranchFilter() {
-        updateBranchFilterOptions(
-                new ArrayList<>()
+    private void restoreFilters(
+            @Nullable Bundle savedInstanceState
+    ) {
+        if (savedInstanceState == null
+                || screenSession == null) {
+
+            return;
+        }
+
+        String savedSession =
+                savedInstanceState.getString(
+                        STATE_SESSION
+                );
+
+        if (!screenSession.getGeneration()
+                .equals(savedSession)) {
+
+            return;
+        }
+
+        selectedBranchId =
+                safeText(
+                        savedInstanceState.getString(
+                                STATE_BRANCH_ID
+                        )
+                );
+
+        selectedServiceId =
+                safeText(
+                        savedInstanceState.getString(
+                                STATE_SERVICE_ID
+                        )
+                );
+
+        edtAdminBarberSearch.setText(
+                savedInstanceState.getString(
+                        STATE_SEARCH,
+                        ""
+                )
         );
 
-        actAdminBarberBranchFilter.setOnItemClickListener(
-                (parent, view, position, id) -> {
-                    if (position < 0
-                            || position >= branchOptions.size()) {
-                        return;
-                    }
+        int selectedStatus =
+                savedInstanceState.getInt(
+                        STATE_STATUS,
+                        R.id.chipAdminBarberAll
+                );
 
-                    selectedBranchId =
-                            branchOptions.get(position).id;
+        if (selectedStatus != R.id.chipAdminBarberActive
+                && selectedStatus
+                != R.id.chipAdminBarberInactive) {
 
-                    if (isDataReady) {
-                        applyFilters();
-                    }
-                }
+            selectedStatus =
+                    R.id.chipAdminBarberAll;
+        }
+
+        chipGroupAdminBarberStatus.check(
+                selectedStatus
         );
     }
 
-    private void updateBranchFilterOptions(
-            @NonNull List<Branch> branches
-    ) {
-        branchOptions.clear();
+    private void setupFilterViews() {
+
+        actAdminBarberBranchFilter.setKeyListener(
+                null
+        );
+
+        actAdminBarberServiceFilter.setKeyListener(
+                null
+        );
 
         branchOptions.add(
-                new BranchOption(
+                new FilterOption(
                         "",
                         "Tất cả chi nhánh"
                 )
         );
 
-        for (Branch branch : branches) {
-            if (branch == null) {
-                continue;
-            }
+        serviceOptions.add(
+                new FilterOption(
+                        "",
+                        "Tất cả dịch vụ"
+                )
+        );
 
-            String branchId = branch.getId();
-
-            if (branchId == null
-                    || branchId.trim().isEmpty()) {
-                continue;
-            }
-
-            String normalizedId =
-                    branchId.trim();
-
-            String branchName =
-                    branch.getName();
-
-            String label;
-
-            if (branchName == null
-                    || branchName.trim().isEmpty()) {
-                label = "Mã chi nhánh: " + normalizedId;
-            } else {
-                label = branchName.trim()
-                        + " (" + normalizedId + ")";
-            }
+        if (!selectedBranchId.isEmpty()) {
 
             branchOptions.add(
-                    new BranchOption(
-                            normalizedId,
-                            label
+                    new FilterOption(
+                            selectedBranchId,
+                            "Chi nhánh đã chọn"
                     )
             );
         }
 
-        List<String> labels =
-                new ArrayList<>();
+        if (!selectedServiceId.isEmpty()) {
 
-        String selectedLabel =
-                "Tất cả chi nhánh";
-
-        boolean selectedBranchExists =
-                selectedBranchId.isEmpty();
-
-        for (BranchOption option : branchOptions) {
-            labels.add(option.label);
-
-            if (!selectedBranchId.isEmpty()
-                    && option.id.equalsIgnoreCase(
-                    selectedBranchId
-            )) {
-                selectedBranchExists = true;
-                selectedLabel = option.label;
-            }
+            serviceOptions.add(
+                    new FilterOption(
+                            selectedServiceId,
+                            "Dịch vụ đã chọn"
+                    )
+            );
         }
 
-        if (!selectedBranchExists) {
-            selectedBranchId = "";
-            selectedLabel = "Tất cả chi nhánh";
-        }
-
-        ArrayAdapter<String> dropdownAdapter =
-                new ArrayAdapter<>(
-                        this,
-                        android.R.layout.simple_list_item_1,
-                        labels
-                );
-
-        actAdminBarberBranchFilter.setAdapter(
-                dropdownAdapter
+        applyDropdown(
+                actAdminBarberBranchFilter,
+                branchOptions,
+                selectedBranchId
         );
 
-        actAdminBarberBranchFilter.setText(
-                selectedLabel,
-                false
+        applyDropdown(
+                actAdminBarberServiceFilter,
+                serviceOptions,
+                selectedServiceId
+        );
+
+        actAdminBarberBranchFilter.setEnabled(false);
+
+        actAdminBarberServiceFilter.setEnabled(false);
+
+        actAdminBarberBranchFilter.setOnItemClickListener(
+                (parent, view, position, id) -> {
+
+                    Object item =
+                            parent.getItemAtPosition(position);
+
+                    if (isUpdatingFilters
+                            || !(item instanceof FilterOption)) {
+
+                        return;
+                    }
+
+                    FilterOption option =
+                            (FilterOption) item;
+
+                    selectedBranchId =
+                            option.id;
+
+                    if (isScreenActive) {
+
+                        loadBarbers();
+                    }
+                }
+        );
+
+        actAdminBarberServiceFilter.setOnItemClickListener(
+                (parent, view, position, id) -> {
+
+                    Object item =
+                            parent.getItemAtPosition(position);
+
+                    if (isUpdatingFilters
+                            || !(item instanceof FilterOption)) {
+
+                        return;
+                    }
+
+                    FilterOption option =
+                            (FilterOption) item;
+
+                    selectedServiceId =
+                            option.id;
+
+                    if (isScreenActive) {
+
+                        loadBarbers();
+                    }
+                }
         );
     }
 
     private void setupListeners() {
-        toolbarAdminBarberList.setNavigationOnClickListener(
-                v -> getOnBackPressedDispatcher().onBackPressed()
-        );
+
+        toolbarAdminBarberList
+                .setNavigationOnClickListener(
+                        view -> getOnBackPressedDispatcher()
+                                .onBackPressed()
+                );
 
         edtAdminBarberSearch.addTextChangedListener(
                 new TextWatcher() {
@@ -420,14 +609,12 @@ public class AdminBarberListActivity extends AppCompatActivity {
                             int before,
                             int count
                     ) {
-                        if (isDataReady) {
-                            applyFilters();
-                        }
+                        scheduleSearch();
                     }
 
                     @Override
                     public void afterTextChanged(
-                            Editable s
+                            Editable editable
                     ) {
                     }
                 }
@@ -436,171 +623,609 @@ public class AdminBarberListActivity extends AppCompatActivity {
         chipGroupAdminBarberStatus
                 .setOnCheckedStateChangeListener(
                         (group, checkedIds) -> {
-                            if (isDataReady) {
-                                applyFilters();
+
+                            if (isScreenActive
+                                    && !isUpdatingFilters) {
+
+                                loadBarbers();
                             }
                         }
                 );
 
         btnAdminBarberRetry.setOnClickListener(
-                v -> loadBarbers()
+                view -> loadBarbers()
+        );
+
+        btnAdminBarberFilterRetry.setOnClickListener(
+                view -> loadFilters()
         );
 
         btnAdminAddBarber.setOnClickListener(
-                v -> openAddBarber()
+                view -> openAddBarber()
         );
     }
 
-    private void loadBarbers() {
-        if (!ensureAdminSession()) {
+    private void loadFilters() {
+
+        if (!isScreenActive
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        if (barberExecutor.isShutdown()) {
+        int version =
+                ++filterRequestVersion;
+
+        isLoadingBranches = true;
+
+        isLoadingServices = true;
+
+        branchFilterError = null;
+
+        serviceFilterError = null;
+
+        actAdminBarberBranchFilter.setEnabled(
+                false
+        );
+
+        actAdminBarberServiceFilter.setEnabled(
+                false
+        );
+
+        updateFilterErrorState();
+
+        AdminBranchRemoteRepository.getBranches(
+                this,
+                null,
+                AdminBranchRemoteRepository.STATUS_ALL,
+                new AdminBranchRemoteRepository
+                        .ResultCallback<List<BranchResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BranchResponse> branches
+                    ) {
+                        if (!canHandleFilterResult(version)) {
+
+                            return;
+                        }
+
+                        isLoadingBranches = false;
+
+                        branchFilterError = null;
+
+                        barberAdapter.updateBranches(
+                                branches
+                        );
+
+                        updateBranchFilterOptions(
+                                branches
+                        );
+
+                        actAdminBarberBranchFilter
+                                .setEnabled(true);
+
+                        updateFilterErrorState();
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleFilterResult(version)) {
+
+                            return;
+                        }
+
+                        isLoadingBranches = false;
+
+                        branchFilterError =
+                                "Chi nhánh: " + message;
+
+                        actAdminBarberBranchFilter.setEnabled(
+                                branchOptions.size() > 1
+                        );
+
+                        updateFilterErrorState();
+                    }
+                }
+        );
+
+        AdminServiceRemoteRepository.getAllServices(
+                this,
+                new AdminServiceRemoteRepository
+                        .ResultCallback<List<ServiceResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<ServiceResponse> services
+                    ) {
+                        if (!canHandleFilterResult(version)) {
+
+                            return;
+                        }
+
+                        isLoadingServices = false;
+
+                        serviceFilterError = null;
+
+                        updateServiceFilterOptions(
+                                services
+                        );
+
+                        actAdminBarberServiceFilter
+                                .setEnabled(true);
+
+                        updateFilterErrorState();
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleFilterResult(version)) {
+
+                            return;
+                        }
+
+                        isLoadingServices = false;
+
+                        serviceFilterError =
+                                "Dịch vụ: " + message;
+
+                        actAdminBarberServiceFilter.setEnabled(
+                                serviceOptions.size() > 1
+                        );
+
+                        updateFilterErrorState();
+                    }
+                }
+        );
+    }
+
+    private void updateBranchFilterOptions(
+            @NonNull List<BranchResponse> branches
+    ) {
+        branchOptions.clear();
+
+        branchOptions.add(
+                new FilterOption(
+                        "",
+                        "Tất cả chi nhánh"
+                )
+        );
+
+        for (BranchResponse branch : branches) {
+
+            if (branch == null
+                    || safeText(branch.getId()).isEmpty()) {
+
+                continue;
+            }
+
+            String branchId =
+                    safeText(branch.getId());
+
+            String label =
+                    safeText(branch.getName());
+
+            if (label.isEmpty()) {
+
+                label = "Chi nhánh: " + branchId;
+            }
+
+            if (!branch.isActive()) {
+
+                label += " (Ngừng hoạt động)";
+            }
+
+            branchOptions.add(
+                    new FilterOption(
+                            branchId,
+                            label
+                    )
+            );
+        }
+
+        String previousSelection =
+                selectedBranchId;
+
+        if (!containsOption(
+                branchOptions,
+                selectedBranchId
+        )) {
+
+            selectedBranchId = "";
+        }
+
+        applyDropdown(
+                actAdminBarberBranchFilter,
+                branchOptions,
+                selectedBranchId
+        );
+
+        if (!previousSelection.equalsIgnoreCase(
+                selectedBranchId
+        )) {
+
+            loadBarbers();
+        }
+    }
+
+    private void updateServiceFilterOptions(
+            @NonNull List<ServiceResponse> services
+    ) {
+        serviceOptions.clear();
+
+        serviceOptions.add(
+                new FilterOption(
+                        "",
+                        "Tất cả dịch vụ"
+                )
+        );
+
+        for (ServiceResponse service : services) {
+
+            if (service == null
+                    || safeText(service.getId()).isEmpty()) {
+
+                continue;
+            }
+
+            String serviceId =
+                    safeText(service.getId());
+
+            String label =
+                    safeText(service.getName());
+
+            if (label.isEmpty()) {
+
+                label = "Dịch vụ: " + serviceId;
+            }
+
+            if ("INACTIVE".equalsIgnoreCase(
+                    service.getStatus()
+            )) {
+
+                label += " (Ngừng hoạt động)";
+            }
+
+            serviceOptions.add(
+                    new FilterOption(
+                            serviceId,
+                            label
+                    )
+            );
+        }
+
+        String previousSelection =
+                selectedServiceId;
+
+        if (!containsOption(
+                serviceOptions,
+                selectedServiceId
+        )) {
+
+            selectedServiceId = "";
+        }
+
+        applyDropdown(
+                actAdminBarberServiceFilter,
+                serviceOptions,
+                selectedServiceId
+        );
+
+        if (!previousSelection.equalsIgnoreCase(
+                selectedServiceId
+        )) {
+
+            loadBarbers();
+        }
+    }
+
+    private void applyDropdown(
+            @NonNull MaterialAutoCompleteTextView dropdown,
+            @NonNull List<FilterOption> options,
+            @NonNull String selectedId
+    ) {
+        isUpdatingFilters = true;
+
+        try {
+
+            ArrayAdapter<FilterOption> adapter =
+                    new ArrayAdapter<>(
+                            this,
+                            android.R.layout.simple_dropdown_item_1line,
+                            new ArrayList<>(options)
+                    );
+
+            dropdown.setAdapter(adapter);
+
+            FilterOption selectedOption =
+                    findOption(
+                            options,
+                            selectedId
+                    );
+
+            if (selectedOption == null
+                    && !options.isEmpty()) {
+
+                selectedOption =
+                        options.get(0);
+            }
+
+            dropdown.setText(
+                    selectedOption == null
+                            ? ""
+                            : selectedOption.label,
+                    false
+            );
+
+        } finally {
+
+            isUpdatingFilters = false;
+        }
+    }
+
+    @Nullable
+    private FilterOption findOption(
+            @NonNull List<FilterOption> options,
+            @NonNull String selectedId
+    ) {
+        for (FilterOption option : options) {
+
+            if (option.id.equalsIgnoreCase(selectedId)) {
+
+                return option;
+            }
+        }
+
+        return null;
+    }
+
+    private boolean containsOption(
+            @NonNull List<FilterOption> options,
+            @NonNull String selectedId
+    ) {
+        return findOption(
+                options,
+                selectedId
+        ) != null;
+    }
+
+    private void updateFilterErrorState() {
+
+        StringBuilder errorMessage =
+                new StringBuilder();
+
+        if (branchFilterError != null) {
+
+            errorMessage.append(
+                    branchFilterError
+            );
+        }
+
+        if (serviceFilterError != null) {
+
+            if (errorMessage.length() > 0) {
+
+                errorMessage.append("\n");
+            }
+
+            errorMessage.append(
+                    serviceFilterError
+            );
+        }
+
+        boolean hasError =
+                errorMessage.length() > 0;
+
+        txtAdminBarberFilterError.setText(
+                errorMessage.toString()
+        );
+
+        layoutAdminBarberFilterError.setVisibility(
+                hasError
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        btnAdminBarberFilterRetry.setEnabled(
+                !isLoadingBranches
+                        && !isLoadingServices
+        );
+    }
+
+    private void scheduleSearch() {
+
+        if (!isScreenActive
+                || isRedirectingToLogin
+                || isFinishing()
+                || isDestroyed()) {
+
             return;
         }
 
-        isDataReady = false;
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
 
-        int currentRequestVersion =
-                ++loadRequestVersion;
+        ++barberRequestVersion;
 
         txtAdminBarberResultCount.setText(
-                "Đang tải danh sách Barber..."
+                "Đang tìm kiếm Barber..."
         );
+
+        barberAdapter.clearBarbers();
 
         showContentState(
                 ContentState.LOADING
         );
 
-        barberExecutor.execute(() -> {
-            try {
-                List<Branch> branches =
-                        BranchRepository.getManagedBranches(
-                                getApplicationContext()
-                        );
-
-                List<Barber> barbers =
-                        BarberRepository.getManagedBarbers(
-                                getApplicationContext()
-                        );
-
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    allBranches.clear();
-                    allBranches.addAll(branches);
-
-                    allBarbers.clear();
-                    allBarbers.addAll(barbers);
-
-                    updateBranchFilterOptions(
-                            allBranches
-                    );
-
-                    barberAdapter.updateBranches(
-                            allBranches
-                    );
-
-                    isDataReady = true;
-
-                    applyFilters();
-                });
-
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tải danh sách Barber.",
-                        exception
-                );
-
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(
-                            currentRequestVersion
-                    )) {
-                        return;
-                    }
-
-                    handleLoadError();
-                });
-            }
-        });
+        searchHandler.postDelayed(
+                searchRunnable,
+                SEARCH_DELAY
+        );
     }
 
-    private boolean canHandleLoadResult(
-            int requestVersion
-    ) {
-        if (isFinishing()
-                || isDestroyed()
-                || isRedirectingToLogin) {
-            return false;
-        }
+    private void loadBarbers() {
 
-        if (requestVersion != loadRequestVersion) {
-            return false;
-        }
+        searchHandler.removeCallbacks(
+                searchRunnable
+        );
 
-        return ensureAdminSession();
-    }
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()) {
 
-    private void applyFilters() {
-        if (!isDataReady) {
             return;
         }
 
-        String searchQuery =
+        if (!ensureAdminSession()) {
+
+            return;
+        }
+
+        int version =
+                ++barberRequestVersion;
+
+        String search =
                 getSearchQuery();
 
-        int selectedStatusId =
+        String branchId =
+                selectedBranchId.isEmpty()
+                        ? null
+                        : selectedBranchId;
+
+        String serviceId =
+                selectedServiceId.isEmpty()
+                        ? null
+                        : selectedServiceId;
+
+        String status =
+                getSelectedStatus();
+
+        txtAdminBarberResultCount.setText(
+                "Đang tải danh sách Barber..."
+        );
+
+        barberAdapter.clearBarbers();
+
+        showContentState(
+                ContentState.LOADING
+        );
+
+        AdminBarberRemoteRepository.getBarbers(
+                this,
+                search,
+                branchId,
+                serviceId,
+                status,
+                new AdminBarberRemoteRepository
+                        .ResultCallback<List<BarberResponse>>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull List<BarberResponse> barbers
+                    ) {
+                        if (!canHandleBarberResult(version)) {
+
+                            return;
+                        }
+
+                        handleLoadSuccess(
+                                barbers,
+                                search,
+                                branchId,
+                                serviceId,
+                                status
+                        );
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleBarberResult(version)) {
+
+                            return;
+                        }
+
+                        handleLoadError(message);
+                    }
+                }
+        );
+    }
+
+    @Nullable
+    private String getSearchQuery() {
+
+        String query =
+                safeText(
+                        edtAdminBarberSearch.getText() == null
+                                ? null
+                                : edtAdminBarberSearch
+                                .getText()
+                                .toString()
+                );
+
+        return query.isEmpty()
+                ? null
+                : query;
+    }
+
+    @NonNull
+    private String getSelectedStatus() {
+
+        int checkedId =
                 chipGroupAdminBarberStatus
                         .getCheckedChipId();
 
-        List<Barber> filteredBarbers =
-                new ArrayList<>();
+        if (checkedId == R.id.chipAdminBarberActive) {
 
-        for (Barber barber : allBarbers) {
-            if (!matchesSearch(
-                    barber,
-                    searchQuery
-            )) {
-                continue;
-            }
-
-            if (!matchesBranch(
-                    barber
-            )) {
-                continue;
-            }
-
-            if (!matchesStatus(
-                    barber,
-                    selectedStatusId
-            )) {
-                continue;
-            }
-
-            filteredBarbers.add(barber);
+            return AdminBarberRemoteRepository
+                    .STATUS_ACTIVE;
         }
 
+        if (checkedId == R.id.chipAdminBarberInactive) {
+
+            return AdminBarberRemoteRepository
+                    .STATUS_INACTIVE;
+        }
+
+        return AdminBarberRemoteRepository
+                .STATUS_ALL;
+    }
+
+    private void handleLoadSuccess(
+            @NonNull List<BarberResponse> barbers,
+            @Nullable String search,
+            @Nullable String branchId,
+            @Nullable String serviceId,
+            @NonNull String status
+    ) {
         barberAdapter.updateBarbers(
-                filteredBarbers
+                barbers
         );
 
-        updateResultCount(
-                filteredBarbers.size(),
-                allBarbers.size(),
-                searchQuery,
-                selectedStatusId
+        String formattedCount =
+                NumberFormat
+                        .getIntegerInstance(
+                                VIETNAM_LOCALE
+                        )
+                        .format(barbers.size());
+
+        txtAdminBarberResultCount.setText(
+                formattedCount + " Barber"
         );
 
-        if (filteredBarbers.isEmpty()) {
+        if (barbers.isEmpty()) {
+
             showEmptyState(
-                    searchQuery,
-                    selectedStatusId
+                    search,
+                    branchId,
+                    serviceId,
+                    status
             );
 
             return;
@@ -611,160 +1236,39 @@ public class AdminBarberListActivity extends AppCompatActivity {
         );
     }
 
-    private String getSearchQuery() {
-        if (edtAdminBarberSearch.getText() == null) {
-            return "";
-        }
-
-        return edtAdminBarberSearch.getText()
-                .toString()
-                .trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesSearch(
-            @NonNull Barber barber,
-            @NonNull String searchQuery
-    ) {
-        if (searchQuery.isEmpty()) {
-            return true;
-        }
-
-        String name = normalizeSearchText(
-                barber.getName()
-        );
-
-        String id = normalizeSearchText(
-                barber.getId()
-        );
-
-        String phone = normalizeSearchText(
-                barber.getPhone()
-        );
-
-        return name.contains(searchQuery)
-                || id.contains(searchQuery)
-                || phone.contains(searchQuery);
-    }
-
-    private String normalizeSearchText(
-            @Nullable String value
-    ) {
-        if (value == null) {
-            return "";
-        }
-
-        return value.trim()
-                .toLowerCase(VIETNAM_LOCALE);
-    }
-
-    private boolean matchesBranch(
-            @NonNull Barber barber
-    ) {
-        if (selectedBranchId.isEmpty()) {
-            return true;
-        }
-
-        String barberBranchId =
-                barber.getBranchId();
-
-        return barberBranchId != null
-                && barberBranchId.trim().equalsIgnoreCase(
-                selectedBranchId
-        );
-    }
-
-    private boolean matchesStatus(
-            @NonNull Barber barber,
-            int selectedStatusId
-    ) {
-        if (selectedStatusId
-                == R.id.chipAdminBarberActive) {
-            return barber.isActive();
-        }
-
-        if (selectedStatusId
-                == R.id.chipAdminBarberInactive) {
-            return barber.isInactive();
-        }
-
-        return true;
-    }
-
-    private void updateResultCount(
-            int filteredCount,
-            int totalCount,
-            @NonNull String searchQuery,
-            int selectedStatusId
-    ) {
-        boolean isFiltering =
-                !searchQuery.isEmpty()
-                        || !selectedBranchId.isEmpty()
-                        || selectedStatusId
-                        == R.id.chipAdminBarberActive
-                        || selectedStatusId
-                        == R.id.chipAdminBarberInactive;
-
-        if (isFiltering) {
-            txtAdminBarberResultCount.setText(
-                    String.format(
-                            VIETNAM_LOCALE,
-                            "Hiển thị %d/%d Barber",
-                            filteredCount,
-                            totalCount
-                    )
-            );
-
-            return;
-        }
-
-        txtAdminBarberResultCount.setText(
-                String.format(
-                        VIETNAM_LOCALE,
-                        "%d Barber",
-                        totalCount
-                )
-        );
-    }
-
     private void showEmptyState(
-            @NonNull String searchQuery,
-            int selectedStatusId
+            @Nullable String search,
+            @Nullable String branchId,
+            @Nullable String serviceId,
+            @NonNull String status
     ) {
-        if (allBarbers.isEmpty()) {
-            txtAdminBarberEmptyTitle.setText(
-                    "Chưa có Barber nào"
-            );
+        boolean hasFilter =
+                !safeText(search).isEmpty()
+                        || !safeText(branchId).isEmpty()
+                        || !safeText(serviceId).isEmpty()
+                        || !AdminBarberRemoteRepository
+                        .STATUS_ALL.equals(status);
 
-            txtAdminBarberEmptyMessage.setText(
-                    "Hiện chưa có nhân viên Barber "
-                            + "được lưu trong dữ liệu quản trị "
-                            + "trên thiết bị."
-            );
-
-        } else if (!searchQuery.isEmpty()
-                || !selectedBranchId.isEmpty()
-                || selectedStatusId
-                != R.id.chipAdminBarberAll) {
+        if (hasFilter) {
 
             txtAdminBarberEmptyTitle.setText(
                     "Không tìm thấy Barber"
             );
 
             txtAdminBarberEmptyMessage.setText(
-                    "Không có nhân viên phù hợp. "
-                            + "Hãy thử thay đổi từ khóa, "
-                            + "chi nhánh hoặc bộ lọc trạng thái."
+                    "Không có Barber phù hợp với từ khóa "
+                            + "hoặc bộ lọc hiện tại."
             );
 
         } else {
+
             txtAdminBarberEmptyTitle.setText(
-                    "Danh sách Barber trống"
+                    "Chưa có Barber nào"
             );
 
             txtAdminBarberEmptyMessage.setText(
-                    "Chưa có nhân viên Barber nào "
-                            + "để hiển thị."
+                    "Bạn có thể thêm hồ sơ Barber mới "
+                            + "bằng nút Thêm Barber bên dưới."
             );
         }
 
@@ -773,22 +1277,28 @@ public class AdminBarberListActivity extends AppCompatActivity {
         );
     }
 
-    private void handleLoadError() {
-        isDataReady = false;
-
-        allBarbers.clear();
-        allBranches.clear();
-
+    private void handleLoadError(
+            @Nullable String message
+    ) {
         barberAdapter.clearBarbers();
 
         txtAdminBarberResultCount.setText(
                 "Không thể tải danh sách Barber"
         );
 
+        String errorMessage =
+                safeText(message);
+
+        if (errorMessage.isEmpty()) {
+
+            errorMessage =
+                    "Không thể tải dữ liệu Barber. "
+                            + "Vui lòng kiểm tra kết nối "
+                            + "và thử lại.";
+        }
+
         txtAdminBarberErrorMessage.setText(
-                "Không thể đọc dữ liệu nhân viên "
-                        + "hoặc chi nhánh đã lưu. "
-                        + "Vui lòng thử lại."
+                errorMessage
         );
 
         showContentState(
@@ -797,7 +1307,7 @@ public class AdminBarberListActivity extends AppCompatActivity {
     }
 
     private void showContentState(
-            ContentState state
+            @NonNull ContentState state
     ) {
         boolean isLoading =
                 state == ContentState.LOADING;
@@ -812,15 +1322,21 @@ public class AdminBarberListActivity extends AppCompatActivity {
                 state == ContentState.ERROR;
 
         progressAdminBarberHeader.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         recyclerAdminBarbers.setVisibility(
-                isList ? View.VISIBLE : View.GONE
+                isList
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBarberLoading.setVisibility(
-                isLoading ? View.VISIBLE : View.GONE
+                isLoading
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBarberUnavailable.setVisibility(
@@ -828,24 +1344,61 @@ public class AdminBarberListActivity extends AppCompatActivity {
         );
 
         layoutAdminBarberEmpty.setVisibility(
-                isEmpty ? View.VISIBLE : View.GONE
+                isEmpty
+                        ? View.VISIBLE
+                        : View.GONE
         );
 
         layoutAdminBarberError.setVisibility(
-                isError ? View.VISIBLE : View.GONE
+                isError
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+
+        btnAdminBarberRetry.setEnabled(
+                !isLoading
         );
     }
 
+    private boolean canHandleBarberResult(
+            int version
+    ) {
+        return version == barberRequestVersion
+                && canHandleScreenResult();
+    }
+
+    private boolean canHandleFilterResult(
+            int version
+    ) {
+        return version == filterRequestVersion
+                && canHandleScreenResult();
+    }
+
+    private boolean canHandleScreenResult() {
+
+        if (!isScreenActive
+                || isFinishing()
+                || isDestroyed()
+                || isRedirectingToLogin) {
+
+            return false;
+        }
+
+        return ensureAdminSession();
+    }
+
     private void openBarberDetail(
-            @Nullable Barber barber
+            @NonNull BarberResponse barber
     ) {
         if (!ensureAdminSession()) {
+
             return;
         }
 
-        if (barber == null
-                || barber.getId() == null
-                || barber.getId().trim().isEmpty()) {
+        String barberId =
+                safeText(barber.getId());
+
+        if (barberId.isEmpty()) {
 
             Toast.makeText(
                     this,
@@ -856,65 +1409,90 @@ public class AdminBarberListActivity extends AppCompatActivity {
             return;
         }
 
-        Intent intent = new Intent(
-                AdminBarberListActivity.this,
-                AdminBarberDetailActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminBarberDetailActivity.class
+                );
 
         intent.putExtra(
                 AdminBarberDetailActivity.EXTRA_BARBER_ID,
-                barber.getId().trim()
+                barberId
         );
 
         startActivity(intent);
     }
 
     private void openAddBarber() {
+
         if (!ensureAdminSession()) {
+
             return;
         }
 
-        Intent intent = new Intent(
-                AdminBarberListActivity.this,
-                AdminBarberFormActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        AdminBarberFormActivity.class
+                );
 
         startActivity(intent);
     }
 
     private boolean hasValidAdminSession() {
-        if (sessionManager == null
-                || !sessionManager.isAdmin()) {
-            return false;
-        }
 
-        String userId =
-                sessionManager.getUserId();
-
-        return userId != null
-                && !userId.trim().isEmpty();
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        )
+                && !safeText(
+                sessionManager.getUserId()
+        ).isEmpty();
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
+
             return;
         }
 
         isRedirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminBarberListActivity.this,
-                LoginActivity.class
+        isScreenActive = false;
+
+        ++barberRequestVersion;
+
+        ++filterRequestVersion;
+
+        searchHandler.removeCallbacks(
+                searchRunnable
         );
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -922,24 +1500,76 @@ public class AdminBarberListActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
+    }
+
+    @NonNull
+    private String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
     }
 
     @Override
     protected void onSaveInstanceState(
             @NonNull Bundle outState
     ) {
+        super.onSaveInstanceState(outState);
+
+        if (edtAdminBarberSearch == null
+                || screenSession == null
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
         outState.putString(
-                STATE_SELECTED_BRANCH_ID,
+                STATE_SESSION,
+                screenSession.getGeneration()
+        );
+
+        outState.putString(
+                STATE_SEARCH,
+                getSearchQuery()
+        );
+
+        outState.putString(
+                STATE_BRANCH_ID,
                 selectedBranchId
         );
 
-        super.onSaveInstanceState(outState);
+        outState.putString(
+                STATE_SERVICE_ID,
+                selectedServiceId
+        );
+
+        outState.putInt(
+                STATE_STATUS,
+                chipGroupAdminBarberStatus
+                        .getCheckedChipId()
+        );
     }
 
     @Override
     protected void onDestroy() {
-        barberExecutor.shutdownNow();
+
+        isScreenActive = false;
+
+        ++barberRequestVersion;
+
+        ++filterRequestVersion;
+
+        searchHandler.removeCallbacksAndMessages(
+                null
+        );
+
+        if (recyclerAdminBarbers != null) {
+
+            recyclerAdminBarbers.setAdapter(null);
+        }
 
         super.onDestroy();
     }

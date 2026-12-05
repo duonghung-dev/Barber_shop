@@ -1,3 +1,4 @@
+
 package com.example.barber_shop.ui.customer.booking;
 
 import android.content.ClipData;
@@ -37,6 +38,7 @@ import com.example.barber_shop.data.repository.ServiceRepository;
 import com.example.barber_shop.data.repository.SalonSettingsRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.example.barber_shop.ui.customer.review.CustomerReviewActivity;
+
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -63,19 +65,22 @@ import retrofit2.http.Path;
 
 public class CustomerBookingDetailActivity extends AppCompatActivity {
 
-    public static final String EXTRA_BOOKING_CODE = "extra_booking_code";
+    public static final String EXTRA_BOOKING_CODE =
+            "extra_booking_code";
 
     private static final Pattern UUID_PATTERN = Pattern.compile(
             "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
     );
 
-    private static final Locale VIETNAMESE = new Locale("vi", "VN");
+    private static final Locale VIETNAMESE =
+            new Locale("vi", "VN");
 
     private static final TimeZone VIETNAM_TIMEZONE =
             TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     private MaterialToolbar toolbarCustomerBookingDetail;
     private ScrollView scrollCustomerBookingDetail;
+
     private TextView txtDetailBookingCode;
     private TextView txtDetailBookingStatus;
     private TextView txtDetailBranchName;
@@ -86,22 +91,27 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     private TextView txtDetailDuration;
     private TextView txtDetailTotalPrice;
     private TextView txtDetailNotice;
+
     private ProgressBar progressCustomerBookingDetail;
+
     private LinearLayout layoutCustomerBookingDetailError;
     private TextView txtCustomerBookingDetailError;
+
     private MaterialButton btnDetailCopyCode;
-    private MaterialButton btnDetailRescheduleBooking;
     private MaterialButton btnDetailCancelBooking;
     private MaterialButton btnDetailReviewBooking;
     private MaterialButton btnDetailBackToList;
 
     private SessionManager sessionManager;
+
     private String currentBookingCode;
     private BookingDetailResponse currentBooking;
+
     private boolean hasReview;
     private boolean isLoading;
     private boolean isCancelling;
     private boolean isRedirectingToLogin;
+
     private int loadRequestVersion;
     private int cancelRequestVersion;
 
@@ -111,6 +121,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     private Call<ApiResponse<SalonSettingsResponse>> salonSettingsCall;
 
     private AlertDialog cancelConfirmationDialog;
+
+
+    // =================================================
+    // API INTERFACE
+    // =================================================
 
     private interface BookingDetailApi {
 
@@ -128,6 +143,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         @GET("reviews/me")
         Call<ApiResponse<List<ReviewSummary>>> getMyReviews();
     }
+
+
+    // =================================================
+    // RESPONSE MODELS
+    // =================================================
 
     private static final class BookingDetailResponse {
 
@@ -165,8 +185,14 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         private String bookingId;
     }
 
+
+    // =================================================
+    // ACTIVITY LIFECYCLE
+    // =================================================
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+
         super.onCreate(savedInstanceState);
 
         sessionManager = new SessionManager(this);
@@ -198,6 +224,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
 
     @Override
     protected void onResume() {
+
         super.onResume();
 
         if (isFinishing()
@@ -213,6 +240,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+
         loadRequestVersion++;
         cancelRequestVersion++;
 
@@ -233,7 +261,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
+
+    // =================================================
+    // WINDOW INSETS
+    // =================================================
+
     private void setupWindowInsets() {
+
         View root = findViewById(
                 R.id.customerBookingDetailRoot
         );
@@ -246,6 +280,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
+
                     Insets insets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
@@ -264,7 +299,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         ViewCompat.requestApplyInsets(root);
     }
 
+
+    // =================================================
+    // INITIALIZE VIEWS
+    // =================================================
+
     private void initViews() {
+
         toolbarCustomerBookingDetail = findViewById(
                 R.id.toolbarCustomerBookingDetail
         );
@@ -329,10 +370,6 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 R.id.btnDetailCopyCode
         );
 
-        btnDetailRescheduleBooking = findViewById(
-                R.id.btnDetailRescheduleBooking
-        );
-
         btnDetailCancelBooking = findViewById(
                 R.id.btnDetailCancelBooking
         );
@@ -346,17 +383,19 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
+
+    // =================================================
+    // SETUP LISTENERS
+    // =================================================
+
     private void setupListeners() {
+
         toolbarCustomerBookingDetail.setNavigationOnClickListener(
                 v -> goBack()
         );
 
         btnDetailCopyCode.setOnClickListener(
                 v -> copyBookingCode()
-        );
-
-        btnDetailRescheduleBooking.setOnClickListener(
-                v -> openRescheduleBooking()
         );
 
         btnDetailCancelBooking.setOnClickListener(
@@ -384,6 +423,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
+
                     @Override
                     public void handleOnBackPressed() {
                         goBack();
@@ -393,17 +433,26 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     }
 
     private void goBack() {
+
         if (isCancelling) {
+
             showToast(
                     "Đang xử lý yêu cầu hủy lịch. Vui lòng kiểm tra kết quả."
             );
+
             return;
         }
 
         finish();
     }
 
+
+    // =================================================
+    // LOAD BOOKING DETAIL
+    // =================================================
+
     private void loadBookingDetail() {
+
         if (!ensureCustomerSession()
                 || !isValidUuid(currentBookingCode)) {
             return;
@@ -414,9 +463,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
 
         if (!isValidUuid(customerId)) {
+
             showLoadError(
                     "Không tìm thấy tài khoản Customer hợp lệ."
             );
+
             return;
         }
 
@@ -439,6 +490,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         showLoading();
 
         try {
+
             BookingDetailApi api = RetrofitClient
                     .getAuthenticatedInstance(this)
                     .create(BookingDetailApi.class);
@@ -453,6 +505,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<BookingDetailResponse>> call,
                                 @NonNull Response<ApiResponse<BookingDetailResponse>> response
                         ) {
+
                             if (!isCurrentRequest(version, customerId)) {
                                 return;
                             }
@@ -461,9 +514,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                     response.body();
 
                             if (!response.isSuccessful()) {
+
                                 showLoadError(
                                         getHttpError(response.code())
                                 );
+
                                 return;
                             }
 
@@ -473,9 +528,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                     body.getData(),
                                     customerId
                             )) {
+
                                 showLoadError(
                                         "Backend trả về thông tin Booking không hợp lệ."
                                 );
+
                                 return;
                             }
 
@@ -483,12 +540,17 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                             isLoading = false;
 
                             displayBookingInfo();
+
                             loadNames(version, customerId);
 
                             if ("COMPLETED".equalsIgnoreCase(
                                     currentBooking.status
                             )) {
-                                loadReviewStatus(version, customerId);
+
+                                loadReviewStatus(
+                                        version,
+                                        customerId
+                                );
                             }
                         }
 
@@ -497,8 +559,10 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<BookingDetailResponse>> call,
                                 @NonNull Throwable throwable
                         ) {
+
                             if (isCurrentRequest(version, customerId)
                                     && !call.isCanceled()) {
+
                                 showLoadError(
                                         "Không thể kết nối để tải chi tiết lịch hẹn."
                                 );
@@ -508,7 +572,9 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
             );
 
         } catch (RuntimeException exception) {
+
             if (isCurrentRequest(version, customerId)) {
+
                 showLoadError(
                         "Không thể khởi tạo yêu cầu lấy lịch hẹn."
                 );
@@ -516,10 +582,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         }
     }
 
+
+    // =================================================
+    // VALIDATE BOOKING
+    // =================================================
+
     private boolean isValidBooking(
             @Nullable BookingDetailResponse booking,
             @NonNull String customerId
     ) {
+
         if (booking == null
                 || !currentBookingCode.equalsIgnoreCase(booking.id)
                 || !customerId.equalsIgnoreCase(booking.customerId)
@@ -528,6 +600,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 || !isValidUuid(booking.barberId)
                 || isBlank(booking.status)
                 || booking.finalPrice < 0) {
+
             return false;
         }
 
@@ -539,9 +612,17 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 && end.after(start);
     }
 
+
+    // =================================================
+    // LOADING AND ERROR STATES
+    // =================================================
+
     private void showLoading() {
+
         scrollCustomerBookingDetail.setVisibility(View.GONE);
+
         layoutCustomerBookingDetailError.setVisibility(View.GONE);
+
         progressCustomerBookingDetail.setVisibility(View.VISIBLE);
 
         btnDetailCopyCode.setEnabled(false);
@@ -552,12 +633,15 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     }
 
     private void showLoadError(@NonNull String message) {
+
         currentBooking = null;
         hasReview = false;
         isLoading = false;
 
         progressCustomerBookingDetail.setVisibility(View.GONE);
+
         scrollCustomerBookingDetail.setVisibility(View.GONE);
+
         layoutCustomerBookingDetailError.setVisibility(View.VISIBLE);
 
         txtCustomerBookingDetailError.setText(
@@ -567,30 +651,40 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
 
         btnDetailCopyCode.setEnabled(false);
+
         btnDetailBackToList.setEnabled(!isCancelling);
 
         hideActionButtons();
     }
 
     private void hideActionButtons() {
-        btnDetailRescheduleBooking.setEnabled(false);
+
         btnDetailCancelBooking.setEnabled(false);
+
         btnDetailReviewBooking.setEnabled(false);
 
-        btnDetailRescheduleBooking.setVisibility(View.GONE);
         btnDetailCancelBooking.setVisibility(View.GONE);
+
         btnDetailReviewBooking.setVisibility(View.GONE);
     }
 
+
+    // =================================================
+    // DISPLAY BOOKING INFORMATION
+    // =================================================
+
     private void displayBookingInfo() {
+
         if (currentBooking == null) {
             return;
         }
 
         Date start = parseIsoDate(currentBooking.startAt);
+
         Date end = parseIsoDate(currentBooking.endAt);
 
         txtDetailBookingCode.setText(currentBooking.id);
+
         txtDetailBookingCode.setTextSize(16f);
 
         txtDetailBookingStatus.setText(
@@ -622,16 +716,21 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
 
         if (start != null && end != null) {
-            long duration = (end.getTime() - start.getTime()) / 60000L;
+
+            long duration =
+                    (end.getTime() - start.getTime()) / 60000L;
 
             txtDetailDuration.setText(
                     duration + " phút"
             );
+
         } else {
+
             txtDetailDuration.setText("-- phút");
         }
 
         txtDetailTotalPrice.setText(
+
                 NumberFormat.getNumberInstance(VIETNAMESE)
                         .format(currentBooking.finalPrice) + " đ"
         );
@@ -644,32 +743,45 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
 
         if (isActiveStatus(currentBooking.status)
                 && !isBookingInFuture()) {
+
             notice += "\nLịch hẹn đã qua giờ bắt đầu nhưng trạng thái chưa được cập nhật.";
         }
 
         txtDetailNotice.setText(notice);
 
         progressCustomerBookingDetail.setVisibility(View.GONE);
+
         layoutCustomerBookingDetailError.setVisibility(View.GONE);
+
         scrollCustomerBookingDetail.setVisibility(View.VISIBLE);
 
         btnDetailCopyCode.setEnabled(true);
+
         btnDetailBackToList.setEnabled(!isCancelling);
 
         updateActionButtons();
     }
 
+
+    // =================================================
+    // LOAD BRANCH, SERVICE AND BARBER NAMES
+    // =================================================
+
     private void loadNames(
             int version,
             @NonNull String customerId
     ) {
+
         if (currentBooking == null) {
             return;
         }
 
         final String branchId = currentBooking.branchId;
+
         final String serviceId = currentBooking.serviceId;
+
         final String barberId = currentBooking.barberId;
+
 
         BranchRepository.getPublicBranchById(
                 branchId,
@@ -679,11 +791,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                     public void onSuccess(
                             @NonNull BranchResponse branch
                     ) {
+
                         if (isCurrentRequest(version, customerId)
                                 && branchId.equalsIgnoreCase(
                                 branch.getId()
                         )
                                 && !isBlank(branch.getName())) {
+
                             txtDetailBranchName.setText(
                                     branch.getName()
                             );
@@ -696,6 +810,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 }
         );
 
+
         ServiceRepository.getPublicServiceById(
                 serviceId,
                 new ServiceRepository.PublicServiceCallback() {
@@ -704,11 +819,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                     public void onSuccess(
                             @NonNull ServiceResponse service
                     ) {
+
                         if (isCurrentRequest(version, customerId)
                                 && serviceId.equalsIgnoreCase(
                                 service.getId()
                         )
                                 && !isBlank(service.getName())) {
+
                             txtDetailServiceName.setText(
                                     service.getName()
                             );
@@ -721,6 +838,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 }
         );
 
+
         BarberRepository.getPublicBarberById(
                 barberId,
                 new BarberRepository.PublicBarberCallback() {
@@ -729,11 +847,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                     public void onSuccess(
                             @NonNull BarberResponse barber
                     ) {
+
                         if (isCurrentRequest(version, customerId)
                                 && barberId.equalsIgnoreCase(
                                 barber.getId()
                         )
                                 && !isBlank(barber.getName())) {
+
                             txtDetailBarberName.setText(
                                     barber.getName()
                             );
@@ -747,15 +867,22 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
+
+    // =================================================
+    // LOAD REVIEW STATUS
+    // =================================================
+
     private void loadReviewStatus(
             int version,
             @NonNull String customerId
     ) {
+
         if (reviewCall != null) {
             reviewCall.cancel();
         }
 
         try {
+
             BookingDetailApi api = RetrofitClient
                     .getAuthenticatedInstance(this)
                     .create(BookingDetailApi.class);
@@ -770,6 +897,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<List<ReviewSummary>>> call,
                                 @NonNull Response<ApiResponse<List<ReviewSummary>>> response
                         ) {
+
                             if (!isCurrentRequest(version, customerId)
                                     || currentBooking == null) {
                                 return;
@@ -782,12 +910,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                     && body != null
                                     && body.isSuccess()
                                     && body.getData() != null) {
+
                                 for (ReviewSummary review : body.getData()) {
+
                                     if (review != null
                                             && currentBooking.id.equalsIgnoreCase(
                                             review.bookingId
                                     )) {
+
                                         hasReview = true;
+
                                         break;
                                     }
                                 }
@@ -801,7 +933,9 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<List<ReviewSummary>>> call,
                                 @NonNull Throwable throwable
                         ) {
+
                             if (isCurrentRequest(version, customerId)) {
+
                                 updateActionButtons();
                             }
                         }
@@ -809,13 +943,22 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
             );
 
         } catch (RuntimeException exception) {
+
             updateActionButtons();
         }
     }
 
+
+    // =================================================
+    // BOOKING CONDITIONS
+    // =================================================
+
     private boolean isBookingInFuture() {
+
         Date start = currentBooking == null
+
                 ? null
+
                 : parseIsoDate(currentBooking.startAt);
 
         return start != null
@@ -823,11 +966,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     }
 
     private boolean isActiveStatus(@Nullable String status) {
+
         return "PENDING".equalsIgnoreCase(status)
                 || "CONFIRMED".equalsIgnoreCase(status);
     }
 
     private boolean canModifyBooking() {
+
         return currentBooking != null
                 && !isLoading
                 && !isCancelling
@@ -840,24 +985,21 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
+
+    // =================================================
+    // UPDATE ACTION BUTTONS
+    // =================================================
+
     private void updateActionButtons() {
+
         boolean canModify = canModifyBooking();
-
-        btnDetailRescheduleBooking.setVisibility(
-                canModify ? View.VISIBLE : View.GONE
-        );
-
-        btnDetailRescheduleBooking.setEnabled(
-                canModify
-        );
 
         btnDetailCancelBooking.setVisibility(
                 canModify ? View.VISIBLE : View.GONE
         );
 
-        btnDetailCancelBooking.setEnabled(
-                canModify
-        );
+        btnDetailCancelBooking.setEnabled(canModify);
+
 
         boolean canReview = currentBooking != null
                 && !isLoading
@@ -872,9 +1014,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 canReview ? View.VISIBLE : View.GONE
         );
 
-        btnDetailReviewBooking.setEnabled(
-                canReview
-        );
+        btnDetailReviewBooking.setEnabled(canReview);
 
         btnDetailReviewBooking.setText(
                 hasReview
@@ -883,7 +1023,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
+
+    // =================================================
+    // COPY BOOKING CODE
+    // =================================================
+
     private void copyBookingCode() {
+
         if (currentBooking == null
                 || !ensureCustomerSession()) {
             return;
@@ -895,13 +1041,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 );
 
         if (clipboard == null) {
+
             showToast(
                     "Không thể sử dụng bộ nhớ tạm."
             );
+
             return;
         }
 
         clipboard.setPrimaryClip(
+
                 ClipData.newPlainText(
                         "Mã lịch hẹn",
                         currentBooking.id
@@ -913,34 +1062,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
-    private void openRescheduleBooking() {
-        if (!canModifyBooking()) {
-            updateActionButtons();
 
-            showToast(
-                    "Lịch hẹn này hiện không thể đổi thời gian."
-            );
-            return;
-        }
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Đổi lịch hẹn")
-                .setMessage(
-                        "Backend hiện hỗ trợ Barber gửi đề xuất đổi lịch "
-                                + "để Customer chấp nhận hoặc từ chối. "
-                                + "Chưa có API để Customer chủ động đổi giờ "
-                                + "như bản Demo. "
-                                + "Chức năng này sẽ được đồng bộ "
-                                + "theo quy trình đề xuất đổi lịch."
-                )
-                .setPositiveButton(
-                        "Đã hiểu",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .show();
-    }
+    // =================================================
+    // OPEN REVIEW SCREEN
+    // =================================================
 
     private void openReviewBooking() {
+
         if (isLoading
                 || isCancelling
                 || currentBooking == null
@@ -963,11 +1091,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                         && isValidUuid(currentBooking.id);
 
         if (!canReview) {
+
             updateActionButtons();
 
             showToast(
                     "Lịch hẹn chưa đủ điều kiện đánh giá."
             );
+
             return;
         }
 
@@ -984,8 +1114,15 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         startActivity(intent);
     }
 
+
+    // =================================================
+    // CONFIRM CANCELLATION
+    // =================================================
+
     private void confirmCancelBooking() {
+
         if (!ensureCustomerSession() || !canModifyBooking()) {
+
             updateActionButtons();
 
             showToast(
@@ -1021,20 +1158,25 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
 
         AlertDialog dialog =
                 new MaterialAlertDialogBuilder(this)
+
                         .setTitle("Xác nhận hủy lịch hẹn")
+
                         .setMessage(
                                 buildCancelMessage(
                                         message,
                                         "Đang tải chính sách hủy lịch..."
                                 )
                         )
+
                         .setNegativeButton(
                                 "Giữ lịch",
                                 (d, which) -> d.dismiss()
                         )
+
                         .setPositiveButton(
                                 "Xác nhận hủy",
                                 (d, which) -> {
+
                                     if (isCurrentRequest(
                                             version,
                                             customerId
@@ -1048,13 +1190,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                         performCancelBooking();
 
                                     } else {
+
                                         showToast(
                                                 "Lịch hẹn không còn đủ điều kiện hủy."
                                         );
                                     }
                                 }
                         )
+
                         .create();
+
 
         cancelConfirmationDialog = dialog;
 
@@ -1074,8 +1219,10 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 AlertDialog.BUTTON_POSITIVE
         ).setEnabled(false);
 
+
         salonSettingsCall =
                 SalonSettingsRemoteRepository.getSalonSettings(
+
                         new SalonSettingsRemoteRepository
                                 .SalonSettingsCallback() {
 
@@ -1118,6 +1265,11 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                         }
                 );
     }
+
+
+    // =================================================
+    // CANCELLATION POLICY
+    // =================================================
 
     private String buildCancelMessage(
             String bookingInfo,
@@ -1186,11 +1338,18 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         cancelSalonSettingsRequest();
 
         if (dialog != null) {
+
             dialog.dismiss();
         }
     }
 
+
+    // =================================================
+    // CANCEL BOOKING VIA BACKEND
+    // =================================================
+
     private void performCancelBooking() {
+
         if (!canModifyBooking()
                 || !ensureCustomerSession()) {
             return;
@@ -1210,6 +1369,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         showLoading();
 
         try {
+
             BookingDetailApi api = RetrofitClient
                     .getAuthenticatedInstance(this)
                     .create(BookingDetailApi.class);
@@ -1227,6 +1387,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<BookingDetailResponse>> call,
                                 @NonNull Response<ApiResponse<BookingDetailResponse>> response
                         ) {
+
                             if (!isCurrentCancelRequest(
                                     version,
                                     customerId
@@ -1255,13 +1416,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                     );
 
                             if (cancelled) {
+
                                 showResultDialog(
                                         "Hủy lịch thành công",
                                         "Lịch hẹn "
                                                 + bookingId
                                                 + " đã được hủy trên Backend."
                                 );
+
                             } else {
+
                                 showResultDialog(
                                         "Chưa xác nhận hủy lịch",
                                         response.isSuccessful()
@@ -1279,6 +1443,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                                 @NonNull Call<ApiResponse<BookingDetailResponse>> call,
                                 @NonNull Throwable throwable
                         ) {
+
                             if (!isCurrentCancelRequest(
                                     version,
                                     customerId
@@ -1302,10 +1467,12 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
             );
 
         } catch (RuntimeException exception) {
+
             if (isCurrentCancelRequest(
                     version,
                     customerId
             )) {
+
                 isCancelling = false;
 
                 showResultDialog(
@@ -1319,28 +1486,44 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         }
     }
 
+
+    // =================================================
+    // RESULT DIALOG
+    // =================================================
+
     private void showResultDialog(
             @NonNull String title,
             @NonNull String message
     ) {
+
         if (isFinishing() || isDestroyed()) {
             return;
         }
 
         new MaterialAlertDialogBuilder(this)
+
                 .setTitle(title)
+
                 .setMessage(message)
+
                 .setPositiveButton(
                         "Đã hiểu",
                         (dialog, which) -> dialog.dismiss()
                 )
+
                 .show();
     }
+
+
+    // =================================================
+    // REQUEST VALIDATION
+    // =================================================
 
     private boolean isCurrentCancelRequest(
             int version,
             @NonNull String customerId
     ) {
+
         return version == cancelRequestVersion
                 && isCancelling
                 && !isFinishing()
@@ -1357,6 +1540,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
             int version,
             @NonNull String customerId
     ) {
+
         return version == loadRequestVersion
                 && !isFinishing()
                 && !isDestroyed()
@@ -1368,22 +1552,33 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
     }
 
+
+    // =================================================
+    // DATE UTILITIES
+    // =================================================
+
     @Nullable
     private Date parseIsoDate(
             @Nullable String value
     ) {
+
         if (isBlank(value)) {
             return null;
         }
 
         String[] patterns = {
+
                 "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+
                 "yyyy-MM-dd'T'HH:mm:ssXXX",
+
                 "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+
                 "yyyy-MM-dd'T'HH:mm:ssX"
         };
 
         for (String pattern : patterns) {
+
             SimpleDateFormat parser =
                     new SimpleDateFormat(
                             pattern,
@@ -1406,6 +1601,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
 
             if (result != null
                     && position.getIndex() == value.length()) {
+
                 return result;
             }
         }
@@ -1418,6 +1614,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
             @Nullable Date date,
             @NonNull String pattern
     ) {
+
         if (date == null) {
             return "--";
         }
@@ -1432,20 +1629,25 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 VIETNAM_TIMEZONE
         );
 
-        return formatter.format(
-                date
-        );
+        return formatter.format(date);
     }
+
+
+    // =================================================
+    // BOOKING STATUS DISPLAY
+    // =================================================
 
     @NonNull
     private String getStatusDisplayName(
             @Nullable String status
     ) {
+
         if (status == null) {
             return "Chưa xác định";
         }
 
         switch (status.toUpperCase(Locale.ROOT)) {
+
             case "PENDING":
                 return "Chờ xác nhận";
 
@@ -1469,11 +1671,13 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     private int getBookingStatusColor(
             @Nullable String status
     ) {
+
         if (status == null) {
             return Color.parseColor("#756F69");
         }
 
         switch (status.toUpperCase(Locale.ROOT)) {
+
             case "PENDING":
                 return Color.parseColor("#B26A00");
 
@@ -1494,8 +1698,14 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         }
     }
 
+
+    // =================================================
+    // HTTP ERROR HANDLING
+    // =================================================
+
     @NonNull
     private String getHttpError(int code) {
+
         if (code == 400) {
             return "Thông tin yêu cầu không hợp lệ.";
         }
@@ -1529,10 +1739,16 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
                 + ").";
     }
 
+
+    // =================================================
+    // STRING AND UUID UTILITIES
+    // =================================================
+
     @Nullable
     private String normalizeValue(
             @Nullable String value
     ) {
+
         return isBlank(value)
                 ? null
                 : value.trim();
@@ -1541,6 +1757,7 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     private boolean isBlank(
             @Nullable String value
     ) {
+
         return value == null
                 || value.trim().isEmpty();
     }
@@ -1548,23 +1765,33 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
     private boolean isValidUuid(
             @Nullable String value
     ) {
+
         return value != null
                 && UUID_PATTERN.matcher(
                 value.trim()
         ).matches();
     }
 
+
+    // =================================================
+    // SESSION MANAGEMENT
+    // =================================================
+
     private boolean ensureCustomerSession() {
+
         if (sessionManager.isCustomer()
                 && sessionManager.hasAuthenticatedSession()) {
+
             return true;
         }
 
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
             return;
         }
@@ -1584,12 +1811,19 @@ public class CustomerBookingDetailActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
     }
+
+
+    // =================================================
+    // TOAST
+    // =================================================
 
     private void showToast(
             @NonNull String message
     ) {
+
         Toast.makeText(
                 this,
                 message,

@@ -1,6 +1,7 @@
 
 package com.example.barber_shop.ui.admin.schedule;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,43 +15,156 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.Branch;
-import com.example.barber_shop.data.model.WorkShift;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.WeeklyScheduleResponse;
+import com.example.barber_shop.data.remote.dto.response.WorkingDayResponse;
+import com.example.barber_shop.data.remote.dto.response.WorkingShiftResponse;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
-import java.text.ParsePosition;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.regex.Pattern;
 
 public class AdminScheduleAdapter
         extends RecyclerView.Adapter<AdminScheduleAdapter.ShiftViewHolder> {
 
-    public interface OnShiftClickListener {
-        void onShiftClick(@NonNull WorkShift shift);
+    private static final Pattern TIME_PATTERN =
+            Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
+
+    public interface OnScheduleActionListener {
+
+        void onEditShift(
+                @NonNull ScheduleItem item
+        );
+
+        void onRemoveShift(
+                @NonNull ScheduleItem item
+        );
+
+        void onAddShift(
+                @NonNull ScheduleItem item
+        );
     }
 
-    private static final Locale VIETNAM_LOCALE = new Locale("vi", "VN");
+    public static final class ScheduleItem {
 
-    private final List<WorkShift> shifts = new ArrayList<>();
-    private final Map<String, String> barberNames = new HashMap<>();
-    private final Map<String, String> branchNames = new HashMap<>();
+        private final String barberId;
+        private final int dayOfWeek;
+        private final String startTime;
+        private final String endTime;
+        private final int shiftIndex;
+        private final int shiftCount;
+        private final int durationMinutes;
+        private final boolean dayOff;
+        private final String warning;
+
+        private ScheduleItem(
+                @NonNull String barberId,
+                int dayOfWeek,
+                @NonNull String startTime,
+                @NonNull String endTime,
+                int shiftIndex,
+                int shiftCount,
+                int durationMinutes,
+                boolean dayOff,
+                @NonNull String warning
+        ) {
+            this.barberId = barberId;
+            this.dayOfWeek = dayOfWeek;
+            this.startTime = startTime;
+            this.endTime = endTime;
+            this.shiftIndex = shiftIndex;
+            this.shiftCount = shiftCount;
+            this.durationMinutes = durationMinutes;
+            this.dayOff = dayOff;
+            this.warning = warning;
+        }
+
+        @NonNull
+        public String getBarberId() {
+            return barberId;
+        }
+
+        public int getDayOfWeek() {
+            return dayOfWeek;
+        }
+
+        @NonNull
+        public String getStartTime() {
+            return startTime;
+        }
+
+        @NonNull
+        public String getEndTime() {
+            return endTime;
+        }
+
+        public int getShiftIndex() {
+            return shiftIndex;
+        }
+
+        public int getShiftCount() {
+            return shiftCount;
+        }
+
+        public int getDurationMinutes() {
+            return durationMinutes;
+        }
+
+        public boolean isDayOff() {
+            return dayOff;
+        }
+
+        @NonNull
+        public String getWarning() {
+            return warning;
+        }
+
+        public boolean hasWarning() {
+            return !warning.isEmpty();
+        }
+
+        @NonNull
+        public String getDayName() {
+            return formatDayOfWeek(dayOfWeek);
+        }
+
+        @NonNull
+        public String getKey() {
+
+            if (dayOff) {
+
+                return barberId
+                        + "|"
+                        + dayOfWeek
+                        + "|DAY_OFF";
+            }
+
+            return barberId
+                    + "|"
+                    + dayOfWeek
+                    + "|"
+                    + startTime
+                    + "|"
+                    + endTime;
+        }
+    }
+
+    private final List<ScheduleItem> items =
+            new ArrayList<>();
 
     @Nullable
-    private final OnShiftClickListener onShiftClickListener;
+    private final OnScheduleActionListener actionListener;
 
-    private boolean interactionEnabled = true;
+    private boolean interactionEnabled = false;
 
-    public AdminScheduleAdapter(@Nullable OnShiftClickListener listener) {
-        this.onShiftClickListener = listener;
+    public AdminScheduleAdapter(
+            @Nullable OnScheduleActionListener listener
+    ) {
+        this.actionListener = listener;
+        setHasStableIds(false);
     }
 
     @NonNull
@@ -59,11 +173,14 @@ public class AdminScheduleAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View itemView = LayoutInflater.from(parent.getContext()).inflate(
-                R.layout.item_admin_schedule_shift,
-                parent,
-                false
-        );
+        View itemView = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_schedule_shift,
+                        parent,
+                        false
+                );
+
         return new ShiftViewHolder(itemView);
     }
 
@@ -72,279 +189,735 @@ public class AdminScheduleAdapter
             @NonNull ShiftViewHolder holder,
             int position
     ) {
-        WorkShift shift = shifts.get(position);
+        ScheduleItem item = items.get(position);
 
-        holder.txtDate.setText(formatWorkDate(shift.getWorkDate()));
-        holder.txtCode.setText("Mã ca: " + shift.getShiftId());
-        holder.txtBarberName.setText(
-                resolveName(barberNames, shift.getBarberId(), "Barber")
-        );
-        holder.txtBranchName.setText(
-                "Chi nhánh: " + resolveName(
-                        branchNames,
-                        shift.getBranchId(),
-                        "Chi nhánh"
-                )
-        );
-        holder.txtStartTime.setText(shift.getStartTime());
-        holder.txtEndTime.setText(shift.getEndTime());
-        holder.txtDuration.setText(
-                "Thời lượng: " + formatDuration(shift.getDurationMinutes())
+        holder.txtDate.setText(
+                item.getDayName()
         );
 
-        bindStatus(holder, shift);
+        holder.txtCode.setVisibility(View.GONE);
 
-        holder.cardShift.setEnabled(interactionEnabled);
-        holder.cardShift.setAlpha(shift.isCancelled() ? 0.85f : 1.0f);
-        holder.cardShift.setContentDescription(
-                shift.getStatusDisplayName()
-                        + ", " + formatWorkDate(shift.getWorkDate())
-                        + ", " + resolveName(
-                        barberNames,
-                        shift.getBarberId(),
-                        "Barber"
-                )
-                        + ", " + shift.getStartTime()
-                        + " đến " + shift.getEndTime()
-        );
+        holder.txtBarberName.setVisibility(View.GONE);
 
-        holder.cardShift.setOnClickListener(view -> {
-            if (!interactionEnabled || onShiftClickListener == null) {
-                return;
-            }
+        holder.txtBranchName.setVisibility(View.GONE);
 
-            int currentPosition = holder.getBindingAdapterPosition();
-            if (currentPosition == RecyclerView.NO_POSITION) {
-                return;
-            }
+        holder.cardShift.setAlpha(1.0f);
 
-            onShiftClickListener.onShiftClick(shifts.get(currentPosition));
-        });
+        holder.cardShift.setClickable(false);
+
+        holder.cardShift.setFocusable(false);
+
+        holder.cardShift.setOnClickListener(null);
+
+        if (item.isDayOff()) {
+
+            bindDayOff(holder, item);
+
+        } else {
+
+            bindWorkingShift(holder, item);
+        }
+
+        bindWarning(holder, item);
+
+        bindActions(holder, item);
     }
 
     @Override
     public int getItemCount() {
-        return shifts.size();
+        return items.size();
     }
 
-    public void updateReferenceData(
-            @NonNull List<Barber> barbers,
-            @NonNull List<Branch> branches
+    @Override
+    public void onViewRecycled(
+            @NonNull ShiftViewHolder holder
     ) {
-        barberNames.clear();
-        branchNames.clear();
+        holder.btnEdit.setOnClickListener(null);
 
-        for (Barber barber : barbers) {
-            if (barber == null) {
-                continue;
-            }
+        holder.btnRemove.setOnClickListener(null);
 
-            String key = normalizeKey(barber.getId());
-            if (key != null) {
-                barberNames.put(key, displayText(barber.getName(), barber.getId()));
-            }
-        }
+        holder.btnAdd.setOnClickListener(null);
 
-        for (Branch branch : branches) {
-            if (branch == null) {
-                continue;
-            }
+        holder.cardShift.setOnClickListener(null);
 
-            String key = normalizeKey(branch.getId());
-            if (key != null) {
-                branchNames.put(key, displayText(branch.getName(), branch.getId()));
-            }
-        }
-
-        notifyDataSetChanged();
+        super.onViewRecycled(holder);
     }
 
-    public void updateShifts(@NonNull List<WorkShift> newShifts) {
-        List<WorkShift> previous = new ArrayList<>(shifts);
-        List<WorkShift> updated = new ArrayList<>();
-        Set<String> seenIds = new HashSet<>();
+    public void updateSchedule(
+            @Nullable WeeklyScheduleResponse schedule,
+            @Nullable BranchResponse branch
+    ) {
+        List<ScheduleItem> updated =
+                buildScheduleItems(
+                        schedule,
+                        branch
+                );
 
-        for (WorkShift shift : newShifts) {
-            if (shift == null) {
-                continue;
-            }
+        replaceItems(updated);
+    }
 
-            String key = normalizeKey(shift.getShiftId());
-            if (key != null && seenIds.add(key)) {
-                updated.add(shift);
-            }
-        }
+    public void clearSchedule() {
 
-        Collections.sort(updated, (first, second) -> {
-            int dateComparison = first.getWorkDate().compareTo(second.getWorkDate());
-            if (dateComparison != 0) {
-                return dateComparison;
-            }
-
-            int timeComparison = Integer.compare(
-                    first.getStartMinutes(), second.getStartMinutes()
-            );
-            if (timeComparison != 0) {
-                return timeComparison;
-            }
-
-            int barberComparison = first.getBarberId().compareToIgnoreCase(
-                    second.getBarberId()
-            );
-            if (barberComparison != 0) {
-                return barberComparison;
-            }
-
-            return first.getShiftId().compareToIgnoreCase(second.getShiftId());
-        });
-
-        DiffUtil.DiffResult changes = DiffUtil.calculateDiff(
-                new DiffUtil.Callback() {
-                    @Override
-                    public int getOldListSize() {
-                        return previous.size();
-                    }
-
-                    @Override
-                    public int getNewListSize() {
-                        return updated.size();
-                    }
-
-                    @Override
-                    public boolean areItemsTheSame(int oldPosition, int newPosition) {
-                        return previous.get(oldPosition).getShiftId().equalsIgnoreCase(
-                                updated.get(newPosition).getShiftId()
-                        );
-                    }
-
-                    @Override
-                    public boolean areContentsTheSame(int oldPosition, int newPosition) {
-                        WorkShift oldShift = previous.get(oldPosition);
-                        WorkShift newShift = updated.get(newPosition);
-
-                        return Objects.equals(oldShift.getShiftId(), newShift.getShiftId())
-                                && Objects.equals(oldShift.getBarberId(), newShift.getBarberId())
-                                && Objects.equals(oldShift.getBranchId(), newShift.getBranchId())
-                                && Objects.equals(oldShift.getWorkDate(), newShift.getWorkDate())
-                                && Objects.equals(oldShift.getStartTime(), newShift.getStartTime())
-                                && Objects.equals(oldShift.getEndTime(), newShift.getEndTime())
-                                && Objects.equals(oldShift.getStatus(), newShift.getStatus());
-                    }
-                }
+        replaceItems(
+                new ArrayList<>()
         );
-
-        shifts.clear();
-        shifts.addAll(updated);
-        changes.dispatchUpdatesTo(this);
     }
 
     public void clearShifts() {
-        updateShifts(new ArrayList<>());
+
+        clearSchedule();
     }
 
-    public void setInteractionEnabled(boolean enabled) {
+    public void setInteractionEnabled(
+            boolean enabled
+    ) {
         if (interactionEnabled == enabled) {
             return;
         }
 
         interactionEnabled = enabled;
+
         notifyDataSetChanged();
+    }
+
+    public int getWorkingShiftCount() {
+
+        int count = 0;
+
+        for (ScheduleItem item : items) {
+
+            if (!item.isDayOff()) {
+
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public int getDayOffCount() {
+
+        int count = 0;
+
+        for (ScheduleItem item : items) {
+
+            if (item.isDayOff()) {
+
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public int getWarningCount() {
+
+        int count = 0;
+
+        for (ScheduleItem item : items) {
+
+            if (item.hasWarning()) {
+
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public boolean hasWarnings() {
+
+        return getWarningCount() > 0;
+    }
+
+    @NonNull
+    private List<ScheduleItem> buildScheduleItems(
+            @Nullable WeeklyScheduleResponse schedule,
+            @Nullable BranchResponse branch
+    ) {
+        List<ScheduleItem> result =
+                new ArrayList<>();
+
+        if (schedule == null
+                || !schedule.isValid()) {
+
+            return result;
+        }
+
+        if (!schedule.hasConfiguredSchedule()
+                || !schedule.hasWorkingDays()) {
+
+            return result;
+        }
+
+        String barberId =
+                schedule.getBarberId();
+
+        for (
+                int day = WorkingDayResponse.MONDAY;
+                day <= WorkingDayResponse.SUNDAY;
+                day++
+        ) {
+            List<WorkingShiftResponse> shifts =
+                    schedule.getShiftsForDay(day);
+
+            if (shifts.isEmpty()) {
+
+                result.add(
+                        new ScheduleItem(
+                                barberId,
+                                day,
+                                "",
+                                "",
+                                0,
+                                0,
+                                0,
+                                true,
+                                ""
+                        )
+                );
+
+                continue;
+            }
+
+            int shiftCount =
+                    shifts.size();
+
+            for (int index = 0; index < shiftCount; index++) {
+
+                WorkingShiftResponse shift =
+                        shifts.get(index);
+
+                String warning =
+                        getBranchHoursWarning(
+                                shift,
+                                branch
+                        );
+
+                result.add(
+                        new ScheduleItem(
+                                barberId,
+                                day,
+                                shift.getStartTime(),
+                                shift.getEndTime(),
+                                index + 1,
+                                shiftCount,
+                                shift.getDurationMinutes(),
+                                false,
+                                warning
+                        )
+                );
+            }
+        }
+
+        return result;
+    }
+
+    @NonNull
+    private String getBranchHoursWarning(
+            @NonNull WorkingShiftResponse shift,
+            @Nullable BranchResponse branch
+    ) {
+        if (branch == null) {
+
+            return "Chưa xác định được giờ hoạt động "
+                    + "của chi nhánh.";
+        }
+
+        String openingTime =
+                safeText(branch.getOpeningTime());
+
+        String closingTime =
+                safeText(branch.getClosingTime());
+
+        int openingMinutes =
+                parseTimeToMinutes(openingTime);
+
+        int closingMinutes =
+                parseTimeToMinutes(closingTime);
+
+        if (openingMinutes < 0
+                || closingMinutes < 0
+                || closingMinutes <= openingMinutes) {
+
+            return "Giờ hoạt động của chi nhánh "
+                    + "chưa được cấu hình hợp lệ.";
+        }
+
+        if (shift.getStartMinutes() < openingMinutes
+                || shift.getEndMinutes() > closingMinutes) {
+
+            return "Ca làm nằm ngoài giờ hoạt động "
+                    + "hiện tại của chi nhánh ("
+                    + openingTime
+                    + " – "
+                    + closingTime
+                    + ").";
+        }
+
+        return "";
+    }
+
+    private void replaceItems(
+            @NonNull List<ScheduleItem> newItems
+    ) {
+        List<ScheduleItem> previous =
+                new ArrayList<>(items);
+
+        List<ScheduleItem> updated =
+                new ArrayList<>(newItems);
+
+        DiffUtil.DiffResult changes =
+                DiffUtil.calculateDiff(
+                        new DiffUtil.Callback() {
+
+                            @Override
+                            public int getOldListSize() {
+
+                                return previous.size();
+                            }
+
+                            @Override
+                            public int getNewListSize() {
+
+                                return updated.size();
+                            }
+
+                            @Override
+                            public boolean areItemsTheSame(
+                                    int oldPosition,
+                                    int newPosition
+                            ) {
+                                return previous
+                                        .get(oldPosition)
+                                        .getKey()
+                                        .equals(
+                                                updated
+                                                        .get(newPosition)
+                                                        .getKey()
+                                        );
+                            }
+
+                            @Override
+                            public boolean areContentsTheSame(
+                                    int oldPosition,
+                                    int newPosition
+                            ) {
+                                ScheduleItem oldItem =
+                                        previous.get(oldPosition);
+
+                                ScheduleItem newItem =
+                                        updated.get(newPosition);
+
+                                return Objects.equals(
+                                        oldItem.getBarberId(),
+                                        newItem.getBarberId()
+                                )
+                                        && oldItem.getDayOfWeek()
+                                        == newItem.getDayOfWeek()
+                                        && Objects.equals(
+                                        oldItem.getStartTime(),
+                                        newItem.getStartTime()
+                                )
+                                        && Objects.equals(
+                                        oldItem.getEndTime(),
+                                        newItem.getEndTime()
+                                )
+                                        && oldItem.getShiftIndex()
+                                        == newItem.getShiftIndex()
+                                        && oldItem.getShiftCount()
+                                        == newItem.getShiftCount()
+                                        && oldItem.getDurationMinutes()
+                                        == newItem.getDurationMinutes()
+                                        && oldItem.isDayOff()
+                                        == newItem.isDayOff()
+                                        && Objects.equals(
+                                        oldItem.getWarning(),
+                                        newItem.getWarning()
+                                );
+                            }
+                        }
+                );
+
+        items.clear();
+
+        items.addAll(updated);
+
+        changes.dispatchUpdatesTo(this);
+    }
+
+    private void bindWorkingShift(
+            @NonNull ShiftViewHolder holder,
+            @NonNull ScheduleItem item
+    ) {
+        holder.layoutTimes.setVisibility(
+                View.VISIBLE
+        );
+
+        holder.txtDayOff.setVisibility(
+                View.GONE
+        );
+
+        holder.layoutActions.setVisibility(
+                View.VISIBLE
+        );
+
+        holder.btnAdd.setVisibility(
+                View.GONE
+        );
+
+        holder.txtStartTime.setText(
+                item.getStartTime()
+        );
+
+        holder.txtEndTime.setText(
+                item.getEndTime()
+        );
+
+        holder.txtDuration.setText(
+                "Thời lượng: "
+                        + formatDuration(
+                        item.getDurationMinutes()
+                )
+        );
+
+        bindStatus(
+                holder,
+                "Ca "
+                        + item.getShiftIndex()
+                        + "/"
+                        + item.getShiftCount(),
+                R.color.primary_dark
+        );
+
+        holder.btnEdit.setContentDescription(
+                "Chỉnh sửa ca "
+                        + item.getDayName()
+                        + ", "
+                        + item.getStartTime()
+                        + " đến "
+                        + item.getEndTime()
+        );
+
+        holder.btnRemove.setContentDescription(
+                "Gỡ ca "
+                        + item.getDayName()
+                        + ", "
+                        + item.getStartTime()
+                        + " đến "
+                        + item.getEndTime()
+        );
+    }
+
+    private void bindDayOff(
+            @NonNull ShiftViewHolder holder,
+            @NonNull ScheduleItem item
+    ) {
+        holder.layoutTimes.setVisibility(
+                View.GONE
+        );
+
+        holder.layoutActions.setVisibility(
+                View.GONE
+        );
+
+        holder.txtDayOff.setVisibility(
+                View.VISIBLE
+        );
+
+        holder.txtDayOff.setText(
+                "Không có ca làm việc cố định."
+        );
+
+        holder.btnAdd.setVisibility(
+                View.VISIBLE
+        );
+
+        holder.txtStartTime.setText("");
+
+        holder.txtEndTime.setText("");
+
+        holder.txtDuration.setText("");
+
+        bindStatus(
+                holder,
+                "Ngày nghỉ",
+                R.color.text_secondary
+        );
+
+        holder.btnAdd.setContentDescription(
+                "Thêm ca làm vào "
+                        + item.getDayName()
+        );
     }
 
     private void bindStatus(
             @NonNull ShiftViewHolder holder,
-            @NonNull WorkShift shift
+            @NonNull String label,
+            int colorResource
     ) {
-        int statusColor = ContextCompat.getColor(
-                holder.itemView.getContext(),
-                shift.isScheduled() ? R.color.status_confirmed : R.color.status_cancelled
-        );
-        int surfaceColor = ContextCompat.getColor(
-                holder.itemView.getContext(),
-                R.color.surface
-        );
+        Context context =
+                holder.itemView.getContext();
 
-        holder.txtStatus.setText(shift.getStatusDisplayName());
-        holder.txtStatus.setTextColor(statusColor);
+        int textColor =
+                ContextCompat.getColor(
+                        context,
+                        colorResource
+                );
+
+        int surfaceColor =
+                ContextCompat.getColor(
+                        context,
+                        R.color.surface
+                );
+
+        holder.txtStatus.setText(label);
+
+        holder.txtStatus.setTextColor(textColor);
+
         holder.cardStatus.setCardBackgroundColor(
-                ColorUtils.blendARGB(surfaceColor, statusColor, 0.12f)
+                ColorUtils.blendARGB(
+                        surfaceColor,
+                        textColor,
+                        0.12f
+                )
         );
     }
 
-    @NonNull
-    private static String formatWorkDate(@NonNull String date) {
-        SimpleDateFormat source = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        SimpleDateFormat destination = new SimpleDateFormat(
-                "EEEE, dd/MM/yyyy", VIETNAM_LOCALE
+    private void bindWarning(
+            @NonNull ShiftViewHolder holder,
+            @NonNull ScheduleItem item
+    ) {
+        boolean showWarning =
+                !item.isDayOff()
+                        && item.hasWarning();
+
+        holder.txtWarning.setText(
+                showWarning
+                        ? item.getWarning()
+                        : ""
         );
-        source.setLenient(false);
 
-        ParsePosition position = new ParsePosition(0);
-        java.util.Date parsedDate = source.parse(date, position);
-
-        if (parsedDate == null || position.getIndex() != date.length()) {
-            return date;
-        }
-
-        String formatted = destination.format(parsedDate);
-        if (formatted.isEmpty()) {
-            return date;
-        }
-
-        return formatted.substring(0, 1).toUpperCase(VIETNAM_LOCALE)
-                + formatted.substring(1);
+        holder.cardWarning.setVisibility(
+                showWarning
+                        ? View.VISIBLE
+                        : View.GONE
+        );
     }
 
-    @NonNull
-    private static String formatDuration(int durationMinutes) {
-        if (durationMinutes <= 0) {
-            return "Chưa xác định";
-        }
-
-        int hours = durationMinutes / 60;
-        int minutes = durationMinutes % 60;
-
-        if (hours == 0) {
-            return minutes + " phút";
-        }
-        if (minutes == 0) {
-            return hours + " giờ";
-        }
-        return hours + " giờ " + minutes + " phút";
-    }
-
-    @NonNull
-    private static String resolveName(
-            @NonNull Map<String, String> names,
-            @NonNull String id,
-            @NonNull String type
+    private void bindActions(
+            @NonNull ShiftViewHolder holder,
+            @NonNull ScheduleItem item
     ) {
-        String key = normalizeKey(id);
-        String name = key == null ? null : names.get(key);
-        return name == null ? type + " (" + id + ")" : name;
-    }
+        boolean canInteract =
+                interactionEnabled
+                        && actionListener != null;
 
-    @NonNull
-    private static String displayText(
-            @Nullable String value,
-            @NonNull String fallback
-    ) {
-        return value == null || value.trim().isEmpty()
-                ? fallback
-                : value.trim();
+        holder.btnEdit.setEnabled(
+                canInteract
+                        && !item.isDayOff()
+        );
+
+        holder.btnRemove.setEnabled(
+                canInteract
+                        && !item.isDayOff()
+        );
+
+        holder.btnAdd.setEnabled(
+                canInteract
+                        && item.isDayOff()
+        );
+
+        holder.btnEdit.setOnClickListener(
+                view -> {
+
+                    ScheduleItem current =
+                            getCurrentItem(holder);
+
+                    if (current == null
+                            || current.isDayOff()) {
+
+                        return;
+                    }
+
+                    if (actionListener != null) {
+
+                        actionListener.onEditShift(
+                                current
+                        );
+                    }
+                }
+        );
+
+        holder.btnRemove.setOnClickListener(
+                view -> {
+
+                    ScheduleItem current =
+                            getCurrentItem(holder);
+
+                    if (current == null
+                            || current.isDayOff()) {
+
+                        return;
+                    }
+
+                    if (actionListener != null) {
+
+                        actionListener.onRemoveShift(
+                                current
+                        );
+                    }
+                }
+        );
+
+        holder.btnAdd.setOnClickListener(
+                view -> {
+
+                    ScheduleItem current =
+                            getCurrentItem(holder);
+
+                    if (current == null
+                            || !current.isDayOff()) {
+
+                        return;
+                    }
+
+                    if (actionListener != null) {
+
+                        actionListener.onAddShift(
+                                current
+                        );
+                    }
+                }
+        );
     }
 
     @Nullable
-    private static String normalizeKey(@Nullable String value) {
-        return value == null || value.trim().isEmpty()
-                ? null
-                : value.trim().toLowerCase(Locale.ROOT);
+    private ScheduleItem getCurrentItem(
+            @NonNull ShiftViewHolder holder
+    ) {
+        if (!interactionEnabled
+                || actionListener == null) {
+
+            return null;
+        }
+
+        int position =
+                holder.getBindingAdapterPosition();
+
+        if (position == RecyclerView.NO_POSITION
+                || position < 0
+                || position >= items.size()) {
+
+            return null;
+        }
+
+        return items.get(position);
     }
 
-    static final class ShiftViewHolder extends RecyclerView.ViewHolder {
+    @NonNull
+    public static String formatDayOfWeek(
+            int dayOfWeek
+    ) {
+        switch (dayOfWeek) {
+
+            case WorkingDayResponse.MONDAY:
+                return "Thứ hai";
+
+            case WorkingDayResponse.TUESDAY:
+                return "Thứ ba";
+
+            case WorkingDayResponse.WEDNESDAY:
+                return "Thứ tư";
+
+            case WorkingDayResponse.THURSDAY:
+                return "Thứ năm";
+
+            case WorkingDayResponse.FRIDAY:
+                return "Thứ sáu";
+
+            case WorkingDayResponse.SATURDAY:
+                return "Thứ bảy";
+
+            case WorkingDayResponse.SUNDAY:
+                return "Chủ nhật";
+
+            default:
+                return "Chưa xác định";
+        }
+    }
+
+    @NonNull
+    public static String formatDuration(
+            int durationMinutes
+    ) {
+        if (durationMinutes < 0) {
+
+            return "Chưa xác định";
+        }
+
+        int hours =
+                durationMinutes / 60;
+
+        int minutes =
+                durationMinutes % 60;
+
+        if (hours == 0) {
+
+            return minutes + " phút";
+        }
+
+        if (minutes == 0) {
+
+            return hours + " giờ";
+        }
+
+        return hours
+                + " giờ "
+                + minutes
+                + " phút";
+    }
+
+    public static int parseTimeToMinutes(
+            @Nullable String time
+    ) {
+        String normalized =
+                safeText(time);
+
+        if (!TIME_PATTERN
+                .matcher(normalized)
+                .matches()) {
+
+            return -1;
+        }
+
+        int hours = Integer.parseInt(
+                normalized.substring(0, 2)
+        );
+
+        int minutes = Integer.parseInt(
+                normalized.substring(3, 5)
+        );
+
+        return hours * 60 + minutes;
+    }
+
+    @NonNull
+    private static String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
+    }
+
+    static final class ShiftViewHolder
+            extends RecyclerView.ViewHolder {
 
         private final MaterialCardView cardShift;
         private final MaterialCardView cardStatus;
+        private final MaterialCardView cardWarning;
+
         private final TextView txtDate;
         private final TextView txtCode;
         private final TextView txtBarberName;
@@ -353,19 +926,92 @@ public class AdminScheduleAdapter
         private final TextView txtEndTime;
         private final TextView txtDuration;
         private final TextView txtStatus;
+        private final TextView txtDayOff;
+        private final TextView txtWarning;
 
-        private ShiftViewHolder(@NonNull View itemView) {
+        private final View layoutTimes;
+        private final View layoutActions;
+
+        private final MaterialButton btnEdit;
+        private final MaterialButton btnRemove;
+        private final MaterialButton btnAdd;
+
+        private ShiftViewHolder(
+                @NonNull View itemView
+        ) {
             super(itemView);
-            cardShift = itemView.findViewById(R.id.cardAdminScheduleShiftItem);
-            cardStatus = itemView.findViewById(R.id.cardAdminScheduleShiftStatus);
-            txtDate = itemView.findViewById(R.id.txtAdminScheduleShiftDate);
-            txtCode = itemView.findViewById(R.id.txtAdminScheduleShiftCode);
-            txtBarberName = itemView.findViewById(R.id.txtAdminScheduleShiftBarberName);
-            txtBranchName = itemView.findViewById(R.id.txtAdminScheduleShiftBranchName);
-            txtStartTime = itemView.findViewById(R.id.txtAdminScheduleShiftStartTime);
-            txtEndTime = itemView.findViewById(R.id.txtAdminScheduleShiftEndTime);
-            txtDuration = itemView.findViewById(R.id.txtAdminScheduleShiftDuration);
-            txtStatus = itemView.findViewById(R.id.txtAdminScheduleShiftStatus);
+
+            cardShift = itemView.findViewById(
+                    R.id.cardAdminScheduleShiftItem
+            );
+
+            cardStatus = itemView.findViewById(
+                    R.id.cardAdminScheduleShiftStatus
+            );
+
+            cardWarning = itemView.findViewById(
+                    R.id.cardAdminScheduleShiftWarning
+            );
+
+            txtDate = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftDate
+            );
+
+            txtCode = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftCode
+            );
+
+            txtBarberName = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftBarberName
+            );
+
+            txtBranchName = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftBranchName
+            );
+
+            txtStartTime = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftStartTime
+            );
+
+            txtEndTime = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftEndTime
+            );
+
+            txtDuration = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftDuration
+            );
+
+            txtStatus = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftStatus
+            );
+
+            txtDayOff = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftDayOff
+            );
+
+            txtWarning = itemView.findViewById(
+                    R.id.txtAdminScheduleShiftWarning
+            );
+
+            layoutTimes = itemView.findViewById(
+                    R.id.layoutAdminScheduleShiftTimes
+            );
+
+            layoutActions = itemView.findViewById(
+                    R.id.layoutAdminScheduleShiftActions
+            );
+
+            btnEdit = itemView.findViewById(
+                    R.id.btnAdminScheduleShiftEdit
+            );
+
+            btnRemove = itemView.findViewById(
+                    R.id.btnAdminScheduleShiftRemove
+            );
+
+            btnAdd = itemView.findViewById(
+                    R.id.btnAdminScheduleShiftAdd
+            );
         }
     }
 }

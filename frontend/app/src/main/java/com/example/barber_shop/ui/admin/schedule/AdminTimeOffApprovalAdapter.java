@@ -5,7 +5,6 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -16,51 +15,89 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.BarberTimeOff;
-import com.example.barber_shop.data.model.Branch;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.remote.dto.response.TimeOffResponse;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TimeZone;
 
 public final class AdminTimeOffApprovalAdapter
-        extends RecyclerView.Adapter<AdminTimeOffApprovalAdapter.RequestViewHolder> {
+        extends RecyclerView.Adapter<
+        AdminTimeOffApprovalAdapter.RequestViewHolder> {
+
+    public static final String STATUS_ALL = "ALL";
+    public static final String STATUS_UPCOMING = "UPCOMING";
+    public static final String STATUS_ONGOING = "ONGOING";
+    public static final String STATUS_PAST = "PAST";
+    public static final String STATUS_UNKNOWN = "UNKNOWN";
+
+    private static final Locale VIETNAM_LOCALE =
+            new Locale("vi", "VN");
+
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     public interface OnRequestActionListener {
 
-        void onRequestClick(@NonNull BarberTimeOff request);
+        void onRequestClick(
+                @NonNull TimeOffResponse request
+        );
 
-        void onApproveClick(@NonNull BarberTimeOff request);
-
-        void onRejectClick(@NonNull BarberTimeOff request);
+        void onDeleteClick(
+                @NonNull TimeOffResponse request
+        );
     }
 
-    private static final Locale VIETNAM_LOCALE = new Locale("vi", "VN");
+    private static final class TimeOffItem {
 
-    private final List<BarberTimeOff> requests = new ArrayList<>();
+        private final TimeOffResponse request;
+        private final String status;
 
-    private final Map<String, String> barberNames = new HashMap<>();
-    private final Map<String, String> barberBranchIds = new HashMap<>();
-    private final Map<String, String> branchNames = new HashMap<>();
+        private TimeOffItem(
+                @NonNull TimeOffResponse request,
+                @NonNull String status
+        ) {
+            this.request = request;
+            this.status = status;
+        }
+    }
+
+    private final List<TimeOffItem> items =
+            new ArrayList<>();
+
+    private final Map<String, String> barberNames =
+            new HashMap<>();
+
+    private final Map<String, String> barberBranchIds =
+            new HashMap<>();
+
+    private final Map<String, String> branchNames =
+            new HashMap<>();
 
     @Nullable
     private final OnRequestActionListener actionListener;
 
-    private boolean interactionEnabled = true;
+    private boolean interactionEnabled = false;
 
     public AdminTimeOffApprovalAdapter(
             @Nullable OnRequestActionListener listener
     ) {
         this.actionListener = listener;
+        setHasStableIds(false);
     }
 
     @NonNull
@@ -69,11 +106,13 @@ public final class AdminTimeOffApprovalAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View itemView = LayoutInflater.from(parent.getContext()).inflate(
-                R.layout.item_admin_time_off_request,
-                parent,
-                false
-        );
+        View itemView = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_time_off_request,
+                        parent,
+                        false
+                );
 
         return new RequestViewHolder(itemView);
     }
@@ -83,113 +122,121 @@ public final class AdminTimeOffApprovalAdapter
             @NonNull RequestViewHolder holder,
             int position
     ) {
-        BarberTimeOff request = requests.get(position);
+        TimeOffItem item = items.get(position);
 
-        String barberName = resolveBarberName(request.getBarberId());
-        String branchName = resolveBranchName(request.getBarberId());
+        TimeOffResponse request = item.request;
 
-        holder.txtBarberName.setText(barberName);
+        bindBarberInformation(holder, request);
 
-        holder.txtCode.setText(
-                "Mã yêu cầu: " + request.getRequestId()
-        );
+        bindTimeInformation(holder, request);
 
-        holder.txtBranch.setText(
-                "Chi nhánh: " + branchName
-        );
+        bindStatus(holder, item.status);
 
-        holder.txtType.setText(
-                request.getTypeDisplayName()
-        );
+        bindReason(holder, request);
 
-        holder.txtDateRange.setText(
-                formatDateRange(
-                        request.getStartDate(),
-                        request.getEndDate()
-                )
-        );
-
-        bindTimeRange(holder, request);
-        bindReasonAndNote(holder, request);
-        bindStatus(holder, request);
         bindCreatedAt(holder, request);
+
         bindActions(holder, request);
 
-        holder.cardRequest.setEnabled(interactionEnabled);
+        holder.txtCode.setVisibility(View.GONE);
 
-        holder.cardRequest.setContentDescription(
-                barberName
-                        + ", " + request.getTypeDisplayName()
-                        + ", " + formatDateRange(
-                        request.getStartDate(),
-                        request.getEndDate()
-                )
-                        + ", " + request.getStatusDisplayName()
-        );
+        holder.txtTimeRange.setVisibility(View.GONE);
 
-        holder.cardRequest.setOnClickListener(view -> {
-            BarberTimeOff selectedRequest = getRequestAt(holder);
+        holder.layoutNote.setVisibility(View.GONE);
 
-            if (!interactionEnabled
-                    || selectedRequest == null
-                    || actionListener == null) {
-                return;
-            }
+        holder.btnApprove.setVisibility(View.GONE);
 
-            actionListener.onRequestClick(selectedRequest);
-        });
+        holder.btnReject.setVisibility(View.GONE);
+
+        holder.btnApprove.setEnabled(false);
+
+        holder.btnReject.setEnabled(false);
     }
 
     @Override
     public int getItemCount() {
-        return requests.size();
+        return items.size();
+    }
+
+    @Override
+    public void onViewRecycled(
+            @NonNull RequestViewHolder holder
+    ) {
+        holder.cardRequest.setOnClickListener(null);
+
+        holder.btnDetail.setOnClickListener(null);
+
+        holder.btnDelete.setOnClickListener(null);
+
+        holder.btnApprove.setOnClickListener(null);
+
+        holder.btnReject.setOnClickListener(null);
+
+        super.onViewRecycled(holder);
     }
 
     public void updateReferenceData(
-            @NonNull List<Barber> barbers,
-            @NonNull List<Branch> branches
+            @NonNull List<BarberResponse> barbers,
+            @NonNull List<BranchResponse> branches
     ) {
         barberNames.clear();
+
         barberBranchIds.clear();
+
         branchNames.clear();
 
-        for (Barber barber : barbers) {
+        for (BarberResponse barber : barbers) {
+
             if (barber == null) {
                 continue;
             }
 
-            String barberKey = normalizeKey(barber.getId());
+            String barberId =
+                    normalizeKey(barber.getId());
 
-            if (barberKey == null) {
+            if (barberId.isEmpty()) {
                 continue;
             }
 
             barberNames.put(
-                    barberKey,
-                    displayText(barber.getName(), barber.getId())
+                    barberId,
+                    displayText(
+                            barber.getName(),
+                            barberId
+                    )
             );
 
-            String branchId = normalizeText(barber.getBranchId());
+            String branchId =
+                    normalizeKey(barber.getBranchId());
 
-            if (branchId != null) {
-                barberBranchIds.put(barberKey, branchId);
+            if (!branchId.isEmpty()) {
+
+                barberBranchIds.put(
+                        barberId,
+                        branchId
+                );
             }
         }
 
-        for (Branch branch : branches) {
+        for (BranchResponse branch : branches) {
+
             if (branch == null) {
                 continue;
             }
 
-            String branchKey = normalizeKey(branch.getId());
+            String branchId =
+                    normalizeKey(branch.getId());
 
-            if (branchKey == null) {
+            if (branchId.isEmpty()) {
                 continue;
             }
 
             branchNames.put(
-                    branchKey,
-                    displayText(branch.getName(), branch.getId())
+                    branchId,
+                    displayText(
+                            branch.getName(),
+                            branchId
+                    )
             );
         }
 
@@ -197,181 +244,315 @@ public final class AdminTimeOffApprovalAdapter
     }
 
     public void updateRequests(
-            @NonNull List<BarberTimeOff> newRequests
+            @NonNull List<TimeOffResponse> requests
     ) {
-        List<BarberTimeOff> previousRequests =
-                new ArrayList<>(requests);
+        updateRequests(
+                requests,
+                System.currentTimeMillis()
+        );
+    }
 
-        List<BarberTimeOff> updatedRequests =
+    public void updateRequests(
+            @NonNull List<TimeOffResponse> requests,
+            long currentTimestamp
+    ) {
+        List<TimeOffItem> updated =
                 new ArrayList<>();
 
-        for (BarberTimeOff request : newRequests) {
-            if (request != null) {
-                updatedRequests.add(request);
+        Set<String> usedIds =
+                new HashSet<>();
+
+        for (TimeOffResponse request : requests) {
+
+            if (request == null
+                    || !request.isValid()) {
+
+                continue;
             }
+
+            String id =
+                    normalizeKey(request.getId());
+
+            if (id.isEmpty()
+                    || !usedIds.add(id)) {
+
+                continue;
+            }
+
+            updated.add(
+                    new TimeOffItem(
+                            request,
+                            getStatusCode(
+                                    request,
+                                    currentTimestamp
+                            )
+                    )
+            );
         }
 
-        DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(
-                new DiffUtil.Callback() {
-
-                    @Override
-                    public int getOldListSize() {
-                        return previousRequests.size();
-                    }
-
-                    @Override
-                    public int getNewListSize() {
-                        return updatedRequests.size();
-                    }
-
-                    @Override
-                    public boolean areItemsTheSame(
-                            int oldItemPosition,
-                            int newItemPosition
-                    ) {
-                        BarberTimeOff oldRequest =
-                                previousRequests.get(oldItemPosition);
-
-                        BarberTimeOff newRequest =
-                                updatedRequests.get(newItemPosition);
-
-                        return oldRequest.getRequestId().equals(
-                                newRequest.getRequestId()
-                        );
-                    }
-
-                    @Override
-                    public boolean areContentsTheSame(
-                            int oldItemPosition,
-                            int newItemPosition
-                    ) {
-                        BarberTimeOff oldRequest =
-                                previousRequests.get(oldItemPosition);
-
-                        BarberTimeOff newRequest =
-                                updatedRequests.get(newItemPosition);
-
-                        return Objects.equals(
-                                oldRequest.getRequestId(),
-                                newRequest.getRequestId()
-                        )
-                                && Objects.equals(
-                                oldRequest.getBarberId(),
-                                newRequest.getBarberId()
-                        )
-                                && Objects.equals(
-                                oldRequest.getType(),
-                                newRequest.getType()
-                        )
-                                && Objects.equals(
-                                oldRequest.getStartDate(),
-                                newRequest.getStartDate()
-                        )
-                                && Objects.equals(
-                                oldRequest.getEndDate(),
-                                newRequest.getEndDate()
-                        )
-                                && Objects.equals(
-                                oldRequest.getStartTime(),
-                                newRequest.getStartTime()
-                        )
-                                && Objects.equals(
-                                oldRequest.getEndTime(),
-                                newRequest.getEndTime()
-                        )
-                                && Objects.equals(
-                                oldRequest.getReason(),
-                                newRequest.getReason()
-                        )
-                                && Objects.equals(
-                                oldRequest.getNote(),
-                                newRequest.getNote()
-                        )
-                                && Objects.equals(
-                                oldRequest.getStatus(),
-                                newRequest.getStatus()
-                        )
-                                && oldRequest.getCreatedAtMillis()
-                                == newRequest.getCreatedAtMillis();
-                    }
-                }
-        );
-
-        requests.clear();
-        requests.addAll(updatedRequests);
-
-        diffResult.dispatchUpdatesTo(this);
+        replaceItems(updated);
     }
 
     public void clearRequests() {
-        updateRequests(new ArrayList<>());
+
+        replaceItems(
+                new ArrayList<>()
+        );
     }
 
-    public void setInteractionEnabled(boolean enabled) {
+    public void refreshTimeStatuses(
+            long currentTimestamp
+    ) {
+        List<TimeOffResponse> requests =
+                new ArrayList<>();
+
+        for (TimeOffItem item : items) {
+
+            requests.add(item.request);
+        }
+
+        updateRequests(
+                requests,
+                currentTimestamp
+        );
+    }
+
+    public void setInteractionEnabled(
+            boolean enabled
+    ) {
         if (interactionEnabled == enabled) {
             return;
         }
 
         interactionEnabled = enabled;
+
         notifyDataSetChanged();
     }
 
-    private void bindTimeRange(
-            @NonNull RequestViewHolder holder,
-            @NonNull BarberTimeOff request
+    private void replaceItems(
+            @NonNull List<TimeOffItem> updatedItems
     ) {
-        if (request.isHourly()) {
-            holder.txtTimeRange.setVisibility(View.VISIBLE);
+        List<TimeOffItem> previous =
+                new ArrayList<>(items);
 
-            holder.txtTimeRange.setText(
-                    request.getStartTime()
-                            + " – "
-                            + request.getEndTime()
-            );
-        } else {
-            holder.txtTimeRange.setText("");
-            holder.txtTimeRange.setVisibility(View.GONE);
-        }
+        List<TimeOffItem> updated =
+                new ArrayList<>(updatedItems);
+
+        DiffUtil.DiffResult result =
+                DiffUtil.calculateDiff(
+                        new DiffUtil.Callback() {
+
+                            @Override
+                            public int getOldListSize() {
+                                return previous.size();
+                            }
+
+                            @Override
+                            public int getNewListSize() {
+                                return updated.size();
+                            }
+
+                            @Override
+                            public boolean areItemsTheSame(
+                                    int oldPosition,
+                                    int newPosition
+                            ) {
+                                return normalizeKey(
+                                        previous.get(oldPosition)
+                                                .request.getId()
+                                ).equals(
+                                        normalizeKey(
+                                                updated.get(newPosition)
+                                                        .request.getId()
+                                        )
+                                );
+                            }
+
+                            @Override
+                            public boolean areContentsTheSame(
+                                    int oldPosition,
+                                    int newPosition
+                            ) {
+                                TimeOffItem oldItem =
+                                        previous.get(oldPosition);
+
+                                TimeOffItem newItem =
+                                        updated.get(newPosition);
+
+                                TimeOffResponse oldRequest =
+                                        oldItem.request;
+
+                                TimeOffResponse newRequest =
+                                        newItem.request;
+
+                                return Objects.equals(
+                                        oldRequest.getId(),
+                                        newRequest.getId()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getBarberId(),
+                                        newRequest.getBarberId()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getStartAt(),
+                                        newRequest.getStartAt()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getEndAt(),
+                                        newRequest.getEndAt()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getReason(),
+                                        newRequest.getReason()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getCreatedAt(),
+                                        newRequest.getCreatedAt()
+                                )
+                                        && Objects.equals(
+                                        oldRequest.getUpdatedAt(),
+                                        newRequest.getUpdatedAt()
+                                )
+                                        && Objects.equals(
+                                        oldItem.status,
+                                        newItem.status
+                                );
+                            }
+                        }
+                );
+
+        items.clear();
+
+        items.addAll(updated);
+
+        result.dispatchUpdatesTo(this);
     }
 
-    private void bindReasonAndNote(
+    private void bindBarberInformation(
             @NonNull RequestViewHolder holder,
-            @NonNull BarberTimeOff request
+            @NonNull TimeOffResponse request
     ) {
-        holder.txtReason.setText(request.getReason());
+        String barberName =
+                resolveBarberName(
+                        request.getBarberId()
+                );
 
-        String note = normalizeText(request.getNote());
+        String branchName =
+                resolveBranchName(
+                        request.getBarberId()
+                );
 
-        if (note == null) {
-            holder.layoutNote.setVisibility(View.GONE);
-            holder.txtNote.setText("");
-        } else {
-            holder.layoutNote.setVisibility(View.VISIBLE);
-            holder.txtNote.setText(note);
-        }
+        holder.txtBarberName.setText(barberName);
+
+        holder.txtBranch.setText(
+                "Chi nhánh: " + branchName
+        );
+
+        holder.txtCode.setText(
+                "UUID: " + request.getId()
+        );
+    }
+
+    private void bindTimeInformation(
+            @NonNull RequestViewHolder holder,
+            @NonNull TimeOffResponse request
+    ) {
+        Long start =
+                request.getStartTimestamp();
+
+        Long end =
+                request.getEndTimestamp();
+
+        holder.txtDateRange.setText(
+                formatDateRange(request)
+        );
+
+        holder.txtType.setText(
+                formatType(request)
+        );
+
+        holder.txtStartTime.setText(
+                formatTime(start)
+        );
+
+        holder.txtStartDate.setText(
+                formatDate(start)
+        );
+
+        holder.txtEndTime.setText(
+                formatTime(end)
+        );
+
+        holder.txtEndDate.setText(
+                formatDate(end)
+        );
+
+        holder.txtTimeRange.setText(
+                formatDateTime(start)
+                        + " – "
+                        + formatDateTime(end)
+        );
+
+        holder.txtDuration.setText(
+                "Thời lượng nghỉ: "
+                        + formatDuration(
+                        request.getDurationMinutes()
+                )
+        );
     }
 
     private void bindStatus(
             @NonNull RequestViewHolder holder,
-            @NonNull BarberTimeOff request
+            @NonNull String status
     ) {
-        Context context = holder.itemView.getContext();
+        Context context =
+                holder.itemView.getContext();
 
-        int statusColor = getStatusColor(
-                context,
-                request.getStatus()
-        );
+        int colorResource;
 
-        int surfaceColor = ContextCompat.getColor(
-                context,
-                R.color.surface
-        );
+        switch (status) {
+
+            case STATUS_UPCOMING:
+
+                colorResource =
+                        R.color.status_pending;
+
+                break;
+
+            case STATUS_ONGOING:
+
+                colorResource =
+                        R.color.status_confirmed;
+
+                break;
+
+            default:
+
+                colorResource =
+                        R.color.text_secondary;
+
+                break;
+        }
+
+        int statusColor =
+                ContextCompat.getColor(
+                        context,
+                        colorResource
+                );
+
+        int surfaceColor =
+                ContextCompat.getColor(
+                        context,
+                        R.color.surface
+                );
 
         holder.txtStatus.setText(
-                request.getStatusDisplayName()
+                getStatusDisplayName(status)
         );
 
-        holder.txtStatus.setTextColor(statusColor);
+        holder.txtStatus.setTextColor(
+                statusColor
+        );
 
         holder.cardStatus.setCardBackgroundColor(
                 ColorUtils.blendARGB(
@@ -382,240 +563,522 @@ public final class AdminTimeOffApprovalAdapter
         );
     }
 
+    private void bindReason(
+            @NonNull RequestViewHolder holder,
+            @NonNull TimeOffResponse request
+    ) {
+        holder.txtReason.setText(
+                displayText(
+                        request.getReason(),
+                        "Không có lý do"
+                )
+        );
+
+        holder.txtNote.setText("");
+
+        holder.layoutNote.setVisibility(
+                View.GONE
+        );
+    }
+
     private void bindCreatedAt(
             @NonNull RequestViewHolder holder,
-            @NonNull BarberTimeOff request
+            @NonNull TimeOffResponse request
     ) {
-        SimpleDateFormat formatter = new SimpleDateFormat(
-                "dd/MM/yyyy HH:mm",
-                VIETNAM_LOCALE
-        );
-
-        String createdAt = formatter.format(
-                new Date(request.getCreatedAtMillis())
-        );
+        String createdAt =
+                safeText(request.getCreatedAt());
 
         holder.txtCreatedAt.setText(
-                "Ngày gửi: " + createdAt
+                "Ngày tạo: "
+                        + formatApiTimestamp(createdAt)
+        );
+
+        holder.txtCreatedAt.setVisibility(
+                createdAt.isEmpty()
+                        ? View.GONE
+                        : View.VISIBLE
         );
     }
 
     private void bindActions(
             @NonNull RequestViewHolder holder,
-            @NonNull BarberTimeOff request
+            @NonNull TimeOffResponse request
     ) {
-        boolean pending = request.isPending();
+        boolean enabled =
+                interactionEnabled
+                        && actionListener != null;
+
+        holder.cardRequest.setOnClickListener(null);
+
+        holder.cardRequest.setClickable(false);
+
+        holder.cardRequest.setFocusable(false);
 
         holder.layoutActions.setVisibility(
-                pending ? View.VISIBLE : View.GONE
+                View.VISIBLE
         );
 
-        holder.btnApprove.setEnabled(
-                pending && interactionEnabled
+        holder.btnDetail.setVisibility(
+                View.VISIBLE
         );
 
-        holder.btnReject.setEnabled(
-                pending && interactionEnabled
+        holder.btnDelete.setVisibility(
+                View.VISIBLE
         );
 
-        holder.btnApprove.setOnClickListener(view -> {
-            BarberTimeOff selectedRequest = getRequestAt(holder);
+        holder.btnDetail.setEnabled(enabled);
 
-            if (!interactionEnabled
-                    || selectedRequest == null
-                    || !selectedRequest.isPending()
-                    || actionListener == null) {
-                return;
-            }
+        holder.btnDelete.setEnabled(enabled);
 
-            actionListener.onApproveClick(selectedRequest);
-        });
+        holder.btnDetail.setContentDescription(
+                "Xem chi tiết thời gian nghỉ "
+                        + formatDateRange(request)
+        );
 
-        holder.btnReject.setOnClickListener(view -> {
-            BarberTimeOff selectedRequest = getRequestAt(holder);
+        holder.btnDelete.setContentDescription(
+                "Xóa thời gian nghỉ "
+                        + formatDateRange(request)
+        );
 
-            if (!interactionEnabled
-                    || selectedRequest == null
-                    || !selectedRequest.isPending()
-                    || actionListener == null) {
-                return;
-            }
+        holder.btnDetail.setOnClickListener(
+                view -> {
 
-            actionListener.onRejectClick(selectedRequest);
-        });
+                    TimeOffResponse selected =
+                            getRequestAt(holder);
+
+                    if (selected == null
+                            || actionListener == null) {
+
+                        return;
+                    }
+
+                    actionListener.onRequestClick(
+                            selected
+                    );
+                }
+        );
+
+        holder.btnDelete.setOnClickListener(
+                view -> {
+
+                    TimeOffResponse selected =
+                            getRequestAt(holder);
+
+                    if (selected == null
+                            || actionListener == null) {
+
+                        return;
+                    }
+
+                    actionListener.onDeleteClick(
+                            selected
+                    );
+                }
+        );
     }
 
     @Nullable
-    private BarberTimeOff getRequestAt(
+    private TimeOffResponse getRequestAt(
             @NonNull RequestViewHolder holder
     ) {
-        int position = holder.getBindingAdapterPosition();
+        if (!interactionEnabled) {
 
-        if (position == RecyclerView.NO_POSITION
-                || position < 0
-                || position >= requests.size()) {
             return null;
         }
 
-        return requests.get(position);
+        int position =
+                holder.getBindingAdapterPosition();
+
+        if (position == RecyclerView.NO_POSITION
+                || position < 0
+                || position >= items.size()) {
+
+            return null;
+        }
+
+        return items.get(position).request;
     }
 
-    private static int getStatusColor(
-            @NonNull Context context,
-            @NonNull String status
+    @NonNull
+    public String resolveBarberName(
+            @Nullable String barberId
     ) {
-        int colorResId;
+        String id =
+                normalizeKey(barberId);
 
-        switch (status) {
-            case BarberTimeOff.STATUS_PENDING:
-                colorResId = R.color.status_pending;
-                break;
+        return displayText(
+                barberNames.get(id),
+                "Barber chưa xác định"
+        );
+    }
 
-            case BarberTimeOff.STATUS_APPROVED:
-                colorResId = R.color.status_completed;
-                break;
+    @NonNull
+    public String resolveBranchName(
+            @Nullable String barberId
+    ) {
+        String branchId =
+                barberBranchIds.get(
+                        normalizeKey(barberId)
+                );
 
-            case BarberTimeOff.STATUS_REJECTED:
-                colorResId = R.color.status_cancelled;
-                break;
+        return displayText(
+                branchNames.get(branchId),
+                "Chưa xác định"
+        );
+    }
 
-            case BarberTimeOff.STATUS_CANCELLED:
-                colorResId = R.color.text_secondary;
-                break;
+    @NonNull
+    public static String getStatusCode(
+            @Nullable TimeOffResponse request,
+            long currentTimestamp
+    ) {
+        if (request == null
+                || !request.isValid()) {
+
+            return STATUS_UNKNOWN;
+        }
+
+        if (request.isUpcoming(currentTimestamp)) {
+
+            return STATUS_UPCOMING;
+        }
+
+        if (request.isOngoing(currentTimestamp)) {
+
+            return STATUS_ONGOING;
+        }
+
+        if (request.isPast(currentTimestamp)) {
+
+            return STATUS_PAST;
+        }
+
+        return STATUS_UNKNOWN;
+    }
+
+    @NonNull
+    public static String getStatusDisplayName(
+            @Nullable String status
+    ) {
+        switch (safeText(status)) {
+
+            case STATUS_ALL:
+                return "Tất cả";
+
+            case STATUS_UPCOMING:
+                return "Sắp tới";
+
+            case STATUS_ONGOING:
+                return "Đang nghỉ";
+
+            case STATUS_PAST:
+                return "Đã qua";
 
             default:
-                colorResId = R.color.text_secondary;
-                break;
+                return "Chưa xác định";
         }
-
-        return ContextCompat.getColor(
-                context,
-                colorResId
-        );
     }
 
     @NonNull
-    private String resolveBarberName(
-            @NonNull String barberId
+    public static String formatType(
+            @NonNull TimeOffResponse request
     ) {
-        String key = normalizeKey(barberId);
+        Long start =
+                request.getStartTimestamp();
 
-        String name = key == null
-                ? null
-                : barberNames.get(key);
+        Long end =
+                request.getEndTimestamp();
 
-        return name == null
-                ? "Barber (" + barberId + ")"
-                : name;
-    }
+        if (start == null
+                || end == null
+                || end <= start) {
 
-    @NonNull
-    private String resolveBranchName(
-            @NonNull String barberId
-    ) {
-        String barberKey = normalizeKey(barberId);
-
-        if (barberKey == null) {
             return "Chưa xác định";
         }
 
-        String branchId = barberBranchIds.get(barberKey);
+        if (isMidnight(start)
+                && isMidnight(end)) {
 
-        if (branchId == null) {
+            Calendar nextDay =
+                    Calendar.getInstance(
+                            VIETNAM_TIME_ZONE
+                    );
+
+            nextDay.setTimeInMillis(start);
+
+            nextDay.add(
+                    Calendar.DAY_OF_MONTH,
+                    1
+            );
+
+            if (nextDay.getTimeInMillis() == end) {
+
+                return "Nghỉ cả ngày";
+            }
+
+            return "Nghỉ nhiều ngày";
+        }
+
+        if (formatDate(start).equals(
+                formatDate(end - 1L)
+        )) {
+
+            return "Nghỉ theo giờ";
+        }
+
+        return "Nghỉ qua ngày";
+    }
+
+    private static boolean isMidnight(
+            long timestamp
+    ) {
+        Calendar calendar =
+                Calendar.getInstance(
+                        VIETNAM_TIME_ZONE
+                );
+
+        calendar.setTimeInMillis(timestamp);
+
+        return calendar.get(
+                Calendar.HOUR_OF_DAY
+        ) == 0
+                && calendar.get(
+                Calendar.MINUTE
+        ) == 0
+                && calendar.get(
+                Calendar.SECOND
+        ) == 0
+                && calendar.get(
+                Calendar.MILLISECOND
+        ) == 0;
+    }
+
+    @NonNull
+    public static String formatDateRange(
+            @NonNull TimeOffResponse request
+    ) {
+        Long start =
+                request.getStartTimestamp();
+
+        Long end =
+                request.getEndTimestamp();
+
+        if (start == null
+                || end == null
+                || end <= start) {
+
             return "Chưa xác định";
         }
 
-        String branchKey = normalizeKey(branchId);
+        String startDate =
+                formatDate(start);
 
-        String branchName = branchKey == null
-                ? null
-                : branchNames.get(branchKey);
+        String lastCoveredDate =
+                formatDate(end - 1L);
 
-        return branchName == null
-                ? "Chi nhánh (" + branchId + ")"
-                : branchName;
+        if (startDate.equals(lastCoveredDate)) {
+
+            return startDate;
+        }
+
+        return startDate
+                + " – "
+                + lastCoveredDate;
     }
 
     @NonNull
-    private static String formatDateRange(
-            @NonNull String startDate,
-            @NonNull String endDate
+    public static String formatDate(
+            @Nullable Long timestamp
     ) {
-        String formattedStart = formatDate(startDate);
-        String formattedEnd = formatDate(endDate);
-
-        if (startDate.equals(endDate)) {
-            return formattedStart;
-        }
-
-        return formattedStart + " – " + formattedEnd;
+        return formatTimestamp(
+                timestamp,
+                "dd/MM/yyyy"
+        );
     }
 
     @NonNull
-    private static String formatDate(
-            @NonNull String date
+    public static String formatTime(
+            @Nullable Long timestamp
     ) {
-        SimpleDateFormat source = new SimpleDateFormat(
-                "yyyy-MM-dd",
-                Locale.US
+        return formatTimestamp(
+                timestamp,
+                "HH:mm"
         );
+    }
 
-        SimpleDateFormat destination = new SimpleDateFormat(
-                "dd/MM/yyyy",
-                VIETNAM_LOCALE
+    @NonNull
+    public static String formatDateTime(
+            @Nullable Long timestamp
+    ) {
+        return formatTimestamp(
+                timestamp,
+                "dd/MM/yyyy HH:mm"
         );
+    }
 
-        source.setLenient(false);
+    @NonNull
+    private static String formatTimestamp(
+            @Nullable Long timestamp,
+            @NonNull String pattern
+    ) {
+        if (timestamp == null) {
 
-        ParsePosition position = new ParsePosition(0);
-
-        Date parsedDate = source.parse(
-                date,
-                position
-        );
-
-        if (parsedDate == null
-                || position.getIndex() != date.length()) {
-            return date;
+            return "—";
         }
 
-        return destination.format(parsedDate);
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        pattern,
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    @NonNull
+    public static String formatApiTimestamp(
+            @Nullable String value
+    ) {
+        String normalized =
+                safeText(value);
+
+        if (normalized.isEmpty()) {
+
+            return "Chưa xác định";
+        }
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+        };
+
+        for (String pattern : patterns) {
+
+            SimpleDateFormat formatter =
+                    new SimpleDateFormat(
+                            pattern,
+                            Locale.US
+                    );
+
+            formatter.setLenient(false);
+
+            formatter.setTimeZone(
+                    TimeZone.getTimeZone("UTC")
+            );
+
+            ParsePosition position =
+                    new ParsePosition(0);
+
+            Date parsed =
+                    formatter.parse(
+                            normalized,
+                            position
+                    );
+
+            if (parsed != null
+                    && position.getIndex()
+                    == normalized.length()) {
+
+                return formatDateTime(
+                        parsed.getTime()
+                );
+            }
+        }
+
+        return normalized;
+    }
+
+    @NonNull
+    public static String formatDuration(
+            long durationMinutes
+    ) {
+        if (durationMinutes < 0) {
+
+            return "Chưa xác định";
+        }
+
+        if (durationMinutes == 0) {
+
+            return "Dưới 1 phút";
+        }
+
+        long days =
+                durationMinutes / 1440L;
+
+        long hours =
+                (durationMinutes % 1440L) / 60L;
+
+        long minutes =
+                durationMinutes % 60L;
+
+        StringBuilder result =
+                new StringBuilder();
+
+        if (days > 0) {
+
+            result.append(days)
+                    .append(" ngày");
+        }
+
+        if (hours > 0) {
+
+            if (result.length() > 0) {
+
+                result.append(" ");
+            }
+
+            result.append(hours)
+                    .append(" giờ");
+        }
+
+        if (minutes > 0) {
+
+            if (result.length() > 0) {
+
+                result.append(" ");
+            }
+
+            result.append(minutes)
+                    .append(" phút");
+        }
+
+        return result.toString();
+    }
+
+    @NonNull
+    private static String normalizeKey(
+            @Nullable String value
+    ) {
+        return safeText(value)
+                .toLowerCase(Locale.ROOT);
+    }
+
+    @NonNull
+    private static String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
     }
 
     @NonNull
     private static String displayText(
             @Nullable String value,
-            @Nullable String fallback
+            @NonNull String fallback
     ) {
-        String normalized = normalizeText(value);
+        String normalized =
+                safeText(value);
 
-        if (normalized != null) {
-            return normalized;
-        }
-
-        return fallback == null ? "" : fallback.trim();
-    }
-
-    @Nullable
-    private static String normalizeText(
-            @Nullable String value
-    ) {
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-
-        return value.trim();
-    }
-
-    @Nullable
-    private static String normalizeKey(
-            @Nullable String value
-    ) {
-        String normalized = normalizeText(value);
-
-        return normalized == null
-                ? null
-                : normalized.toLowerCase(Locale.ROOT);
+        return normalized.isEmpty()
+                ? fallback
+                : normalized;
     }
 
     static final class RequestViewHolder
@@ -625,21 +1088,28 @@ public final class AdminTimeOffApprovalAdapter
         private final MaterialCardView cardStatus;
 
         private final TextView txtBarberName;
-        private final TextView txtCode;
         private final TextView txtBranch;
+        private final TextView txtCode;
         private final TextView txtType;
+        private final TextView txtStatus;
         private final TextView txtDateRange;
         private final TextView txtTimeRange;
+        private final TextView txtStartTime;
+        private final TextView txtStartDate;
+        private final TextView txtEndTime;
+        private final TextView txtEndDate;
+        private final TextView txtDuration;
         private final TextView txtReason;
         private final TextView txtNote;
-        private final TextView txtStatus;
         private final TextView txtCreatedAt;
 
-        private final LinearLayout layoutNote;
-        private final LinearLayout layoutActions;
+        private final View layoutNote;
+        private final View layoutActions;
 
         private final MaterialButton btnApprove;
         private final MaterialButton btnReject;
+        private final MaterialButton btnDelete;
+        private final MaterialButton btnDetail;
 
         private RequestViewHolder(
                 @NonNull View itemView
@@ -658,16 +1128,20 @@ public final class AdminTimeOffApprovalAdapter
                     R.id.txtAdminTimeOffRequestBarberName
             );
 
-            txtCode = itemView.findViewById(
-                    R.id.txtAdminTimeOffRequestCode
-            );
-
             txtBranch = itemView.findViewById(
                     R.id.txtAdminTimeOffRequestBranch
             );
 
+            txtCode = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestCode
+            );
+
             txtType = itemView.findViewById(
                     R.id.txtAdminTimeOffRequestType
+            );
+
+            txtStatus = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestStatus
             );
 
             txtDateRange = itemView.findViewById(
@@ -678,16 +1152,32 @@ public final class AdminTimeOffApprovalAdapter
                     R.id.txtAdminTimeOffRequestTimeRange
             );
 
+            txtStartTime = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestStartTime
+            );
+
+            txtStartDate = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestStartDate
+            );
+
+            txtEndTime = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestEndTime
+            );
+
+            txtEndDate = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestEndDate
+            );
+
+            txtDuration = itemView.findViewById(
+                    R.id.txtAdminTimeOffRequestDuration
+            );
+
             txtReason = itemView.findViewById(
                     R.id.txtAdminTimeOffRequestReason
             );
 
             txtNote = itemView.findViewById(
                     R.id.txtAdminTimeOffRequestNote
-            );
-
-            txtStatus = itemView.findViewById(
-                    R.id.txtAdminTimeOffRequestStatus
             );
 
             txtCreatedAt = itemView.findViewById(
@@ -708,6 +1198,14 @@ public final class AdminTimeOffApprovalAdapter
 
             btnReject = itemView.findViewById(
                     R.id.btnAdminTimeOffReject
+            );
+
+            btnDelete = itemView.findViewById(
+                    R.id.btnAdminTimeOffRequestDelete
+            );
+
+            btnDetail = itemView.findViewById(
+                    R.id.btnAdminTimeOffRequestDetail
             );
         }
     }

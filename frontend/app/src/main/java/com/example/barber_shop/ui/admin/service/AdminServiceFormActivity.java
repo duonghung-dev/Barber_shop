@@ -1,14 +1,14 @@
 
 package com.example.barber_shop.ui.admin.service;
 
-import android.app.Activity;
 import android.content.Intent;
-import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
-import android.util.Log;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,105 +17,132 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.widget.NestedScrollView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.SalonService;
-import com.example.barber_shop.data.repository.ServiceRepository;
+import com.example.barber_shop.data.remote.dto.response.ServiceResponse;
+import com.example.barber_shop.data.repository.AdminServiceRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.NumberFormat;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 public class AdminServiceFormActivity extends AppCompatActivity {
 
     public static final String EXTRA_SERVICE_ID =
             AdminServiceDetailActivity.EXTRA_SERVICE_ID;
 
-    private static final String TAG = "AdminServiceFormActivity";
-    private static final String STATE_DRAFT = "state_admin_service_form_draft";
-    private static final String STATE_CODE = "state_admin_service_form_code";
-    private static final String STATE_NAME = "state_admin_service_form_name";
-    private static final String STATE_CATEGORY = "state_admin_service_form_category";
-    private static final String STATE_PRICE = "state_admin_service_form_price";
-    private static final String STATE_DURATION = "state_admin_service_form_duration";
-    private static final String STATE_DESCRIPTION = "state_admin_service_form_description";
-    private static final String STATE_STATUS = "state_admin_service_form_status";
+    private static final String STATE_DRAFT =
+            "state_admin_service_form_draft";
 
-    private static final Pattern SERVICE_ID_PATTERN =
-            Pattern.compile("^[A-Za-z0-9_-]{3,30}$");
+    private static final String STATE_BASELINE =
+            "state_admin_service_form_baseline";
 
-    private MaterialToolbar toolbarAdminServiceForm;
-    private NestedScrollView scrollAdminServiceFormContent;
-    private ImageView imgAdminServiceFormImage;
-    private TextView txtAdminServiceFormHeading;
-    private TextView txtAdminServiceFormSubtitle;
-    private TextView txtAdminServiceFormCurrentStatus;
-    private TextView txtAdminServiceFormError;
-    private TextView txtAdminServiceFormLoadError;
+    private static final String STATE_SESSION =
+            "state_admin_service_form_session";
 
-    private TextInputLayout tilAdminServiceFormCode;
-    private TextInputLayout tilAdminServiceFormName;
-    private TextInputLayout tilAdminServiceFormCategory;
-    private TextInputLayout tilAdminServiceFormPrice;
-    private TextInputLayout tilAdminServiceFormDuration;
-    private TextInputLayout tilAdminServiceFormDescription;
+    private static final String STATE_SERVICE_ID =
+            "state_admin_service_form_id";
 
-    private TextInputEditText edtAdminServiceFormCode;
-    private TextInputEditText edtAdminServiceFormName;
-    private TextInputEditText edtAdminServiceFormCategory;
-    private TextInputEditText edtAdminServiceFormPrice;
-    private TextInputEditText edtAdminServiceFormDuration;
-    private TextInputEditText edtAdminServiceFormDescription;
+    private static final String STATE_UNCONFIRMED =
+            "state_admin_service_form_unconfirmed";
 
-    private ChipGroup chipGroupAdminServiceFormStatus;
-    private View layoutAdminServiceFormCreateStatus;
-    private View layoutAdminServiceFormEditStatus;
-    private View layoutAdminServiceFormLoading;
-    private View layoutAdminServiceFormError;
-    private View layoutAdminServiceFormActions;
-    private View btnAdminServiceFormRetry;
-    private View btnAdminServiceFormCancel;
-    private View btnAdminServiceFormSave;
-    private ProgressBar progressAdminServiceFormSaving;
+    private static final int FIELD_NAME = 0;
+    private static final int FIELD_PRICE = 1;
+    private static final int FIELD_DURATION = 2;
+    private static final int FIELD_DESCRIPTION = 3;
+    private static final int FIELD_IMAGE = 4;
+
+    private static final long MAX_PRICE = 1000000000L;
+
+    private static final int MAX_DURATION = 480;
+
+    private static final int MAX_IMAGE_BYTES =
+            5 * 1024 * 1024;
+
+    private static final Locale VIETNAM_LOCALE =
+            new Locale("vi", "VN");
+
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile(
+                    "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    Pattern.CASE_INSENSITIVE
+            );
+
+    private static final OkHttpClient IMAGE_CLIENT =
+            new OkHttpClient.Builder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(15, TimeUnit.SECONDS)
+                    .callTimeout(20, TimeUnit.SECONDS)
+                    .build();
+
+    private MaterialToolbar toolbar;
+
+    private ImageView imgService;
+
+    private MaterialButton btnSave;
+    private MaterialButton btnCancel;
+    private MaterialButton btnPreviewImage;
+
+    private TextInputEditText[] inputFields;
+
+    private TextInputLayout[] inputLayouts;
 
     private SessionManager sessionManager;
-    private final ExecutorService serviceExecutor =
-            Executors.newSingleThreadExecutor();
+
+    private SessionManager.SessionSnapshot screenSession;
 
     @Nullable
-    private SalonService originalService;
+    private ServiceResponse originalService;
 
     @Nullable
-    private String editingServiceId;
+    private String[] pendingDraft;
 
     @Nullable
-    private Bundle restoredFormState;
+    private String[] pendingBaseline;
 
-    private boolean isEditMode = false;
-    private boolean isFormReady = false;
-    private boolean isSaving = false;
-    private boolean isRedirectingToLogin = false;
-    private int loadRequestVersion = 0;
+    @Nullable
+    private Call imageCall;
 
-    private String originalCode = "";
-    private String originalName = "";
-    private String originalCategory = "";
-    private String originalPrice = "";
-    private String originalDuration = "";
-    private String originalDescription = "";
-    private int originalStatusChipId = R.id.chipAdminServiceFormActive;
+    private String[] initialValues = {
+            "", "", "", "", ""
+    };
+
+    private String serviceId = "";
+
+    private boolean isEditMode;
+    private boolean isFormReady;
+    private boolean isSaving;
+    private boolean isImageLoading;
+    private boolean isBindingForm;
+    private boolean isRedirectingToLogin;
+    private boolean saveResultUnconfirmed;
+
+    private int requestVersion;
 
     private enum FormState {
         LOADING,
@@ -123,75 +150,42 @@ public class AdminServiceFormActivity extends AppCompatActivity {
         ERROR
     }
 
-    private static final class FormValues {
-        private final String id;
-        private final String name;
-        private final String category;
-        private final String description;
-        private final int durationMinutes;
-        private final long priceVnd;
-        private final String status;
-
-        private FormValues(
-                String id,
-                String name,
-                String category,
-                String description,
-                int durationMinutes,
-                long priceVnd,
-                String status
-        ) {
-            this.id = id;
-            this.name = name;
-            this.category = category;
-            this.description = description;
-            this.durationMinutes = durationMinutes;
-            this.priceVnd = priceVnd;
-            this.status = status;
-        }
-    }
-
-    private static final class SaveResult {
-        private final boolean success;
-        private final String message;
-
-        private SaveResult(boolean success, String message) {
-            this.success = success;
-            this.message = message;
-        }
-    }
-
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
+    protected void onCreate(
+            @Nullable Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
 
         sessionManager = new SessionManager(this);
+
+        screenSession =
+                sessionManager.getSessionSnapshot();
 
         if (!hasValidAdminSession()) {
             openLogin();
             return;
         }
 
-        Intent intent = getIntent();
-        isEditMode = intent != null && intent.hasExtra(EXTRA_SERVICE_ID);
-
-        if (isEditMode) {
-            editingServiceId = intent.getStringExtra(EXTRA_SERVICE_ID);
-            if (editingServiceId != null) {
-                editingServiceId = editingServiceId.trim();
-            }
-        }
-
-        restoredFormState = savedInstanceState;
-
         EdgeToEdge.enable(this);
-        setContentView(R.layout.activity_admin_service_form);
+
+        setContentView(
+                R.layout.activity_admin_service_form
+        );
 
         setupWindowInsets();
+
         initViews();
-        setupMode();
+
+        readFormMode();
+
+        setupFormMode();
+
+        restoreSavedDraft(savedInstanceState);
+
         setupListeners();
-        setupBackNavigation();
+
+        setupBackHandler();
+
         loadFormData();
     }
 
@@ -199,621 +193,2146 @@ public class AdminServiceFormActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
 
-        if (!isFinishing() && !isRedirectingToLogin) {
+        if (!isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin) {
+
             ensureAdminSession();
         }
     }
 
     private void setupWindowInsets() {
-        View root = findViewById(R.id.adminServiceFormRoot);
-        final int left = root.getPaddingLeft();
-        final int top = root.getPaddingTop();
-        final int right = root.getPaddingRight();
-        final int bottom = root.getPaddingBottom();
 
-        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
-            Insets bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars()
-            );
-            view.setPadding(
-                    left + bars.left,
-                    top + bars.top,
-                    right + bars.right,
-                    bottom + bars.bottom
-            );
-            return insets;
-        });
+        View root = view(
+                R.id.adminServiceFormRoot
+        );
+
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
+
+        ViewCompat.setOnApplyWindowInsetsListener(
+                root,
+                (v, windowInsets) -> {
+
+                    Insets insets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                                    | WindowInsetsCompat.Type.ime()
+                    );
+
+                    v.setPadding(
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
+                    );
+
+                    return windowInsets;
+                }
+        );
 
         ViewCompat.requestApplyInsets(root);
     }
 
     private void initViews() {
-        toolbarAdminServiceForm = findViewById(R.id.toolbarAdminServiceForm);
-        scrollAdminServiceFormContent = findViewById(R.id.scrollAdminServiceFormContent);
-        imgAdminServiceFormImage = findViewById(R.id.imgAdminServiceFormImage);
-        txtAdminServiceFormHeading = findViewById(R.id.txtAdminServiceFormHeading);
-        txtAdminServiceFormSubtitle = findViewById(R.id.txtAdminServiceFormSubtitle);
-        txtAdminServiceFormCurrentStatus = findViewById(R.id.txtAdminServiceFormCurrentStatus);
-        txtAdminServiceFormError = findViewById(R.id.txtAdminServiceFormError);
-        txtAdminServiceFormLoadError = findViewById(R.id.txtAdminServiceFormLoadError);
 
-        tilAdminServiceFormCode = findViewById(R.id.tilAdminServiceFormCode);
-        tilAdminServiceFormName = findViewById(R.id.tilAdminServiceFormName);
-        tilAdminServiceFormCategory = findViewById(R.id.tilAdminServiceFormCategory);
-        tilAdminServiceFormPrice = findViewById(R.id.tilAdminServiceFormPrice);
-        tilAdminServiceFormDuration = findViewById(R.id.tilAdminServiceFormDuration);
-        tilAdminServiceFormDescription = findViewById(R.id.tilAdminServiceFormDescription);
+        toolbar = findViewById(
+                R.id.toolbarAdminServiceForm
+        );
 
-        edtAdminServiceFormCode = findViewById(R.id.edtAdminServiceFormCode);
-        edtAdminServiceFormName = findViewById(R.id.edtAdminServiceFormName);
-        edtAdminServiceFormCategory = findViewById(R.id.edtAdminServiceFormCategory);
-        edtAdminServiceFormPrice = findViewById(R.id.edtAdminServiceFormPrice);
-        edtAdminServiceFormDuration = findViewById(R.id.edtAdminServiceFormDuration);
-        edtAdminServiceFormDescription = findViewById(R.id.edtAdminServiceFormDescription);
+        imgService = findViewById(
+                R.id.imgAdminServiceFormImage
+        );
 
-        chipGroupAdminServiceFormStatus = findViewById(R.id.chipGroupAdminServiceFormStatus);
-        layoutAdminServiceFormCreateStatus = findViewById(R.id.layoutAdminServiceFormCreateStatus);
-        layoutAdminServiceFormEditStatus = findViewById(R.id.layoutAdminServiceFormEditStatus);
-        layoutAdminServiceFormLoading = findViewById(R.id.layoutAdminServiceFormLoading);
-        layoutAdminServiceFormError = findViewById(R.id.layoutAdminServiceFormError);
-        layoutAdminServiceFormActions = findViewById(R.id.layoutAdminServiceFormActions);
-        btnAdminServiceFormRetry = findViewById(R.id.btnAdminServiceFormRetry);
-        btnAdminServiceFormCancel = findViewById(R.id.btnAdminServiceFormCancel);
-        btnAdminServiceFormSave = findViewById(R.id.btnAdminServiceFormSave);
-        progressAdminServiceFormSaving = findViewById(R.id.progressAdminServiceFormSaving);
+        btnSave = findViewById(
+                R.id.btnAdminServiceFormSave
+        );
+
+        btnCancel = findViewById(
+                R.id.btnAdminServiceFormCancel
+        );
+
+        btnPreviewImage = findViewById(
+                R.id.btnAdminServiceFormPreviewImage
+        );
+
+        inputFields = new TextInputEditText[] {
+                findViewById(
+                        R.id.edtAdminServiceFormName
+                ),
+                findViewById(
+                        R.id.edtAdminServiceFormPrice
+                ),
+                findViewById(
+                        R.id.edtAdminServiceFormDuration
+                ),
+                findViewById(
+                        R.id.edtAdminServiceFormDescription
+                ),
+                findViewById(
+                        R.id.edtAdminServiceFormImageUrl
+                )
+        };
+
+        inputLayouts = new TextInputLayout[] {
+                findViewById(
+                        R.id.tilAdminServiceFormName
+                ),
+                findViewById(
+                        R.id.tilAdminServiceFormPrice
+                ),
+                findViewById(
+                        R.id.tilAdminServiceFormDuration
+                ),
+                findViewById(
+                        R.id.tilAdminServiceFormDescription
+                ),
+                findViewById(
+                        R.id.tilAdminServiceFormImageUrl
+                )
+        };
+
+        for (TextInputEditText field : inputFields) {
+
+            field.setSaveEnabled(false);
+        }
+
+        for (TextInputLayout layout : inputLayouts) {
+
+            layout.setSaveEnabled(false);
+        }
     }
 
-    private void setupMode() {
-        toolbarAdminServiceForm.setTitle(
-                isEditMode ? "Chỉnh sửa dịch vụ" : "Thêm dịch vụ"
-        );
-        txtAdminServiceFormHeading.setText(
-                isEditMode ? "Chỉnh sửa dịch vụ" : "Thêm dịch vụ mới"
-        );
-        txtAdminServiceFormSubtitle.setText(
+    private void readFormMode() {
+
+        Intent intent = getIntent();
+
+        isEditMode = intent != null
+                && intent.hasExtra(EXTRA_SERVICE_ID);
+
+        serviceId = isEditMode
+                ? safeText(
+                intent.getStringExtra(
+                        EXTRA_SERVICE_ID
+                )
+        )
+                : "";
+    }
+
+    private void setupFormMode() {
+
+        toolbar.setTitle(
                 isEditMode
-                        ? "Cập nhật thông tin dịch vụ đang được quản lý."
-                        : "Nhập thông tin dịch vụ để lưu vào dữ liệu quản trị."
+                        ? "Chỉnh sửa dịch vụ"
+                        : "Thêm dịch vụ"
         );
 
-        layoutAdminServiceFormCreateStatus.setVisibility(
-                isEditMode ? View.GONE : View.VISIBLE
+        text(
+                R.id.txtAdminServiceFormHeading
+        ).setText(
+                isEditMode
+                        ? "Chỉnh sửa dịch vụ"
+                        : "Thêm dịch vụ mới"
         );
-        layoutAdminServiceFormEditStatus.setVisibility(
-                isEditMode ? View.VISIBLE : View.GONE
+
+        text(
+                R.id.txtAdminServiceFormSubtitle
+        ).setText(
+                isEditMode
+                        ? "Cập nhật thông tin, giá "
+                          + "và thời lượng dịch vụ."
+                        : "Nhập thông tin để tạo "
+                          + "dịch vụ mới cho salon."
         );
-        edtAdminServiceFormCode.setEnabled(!isEditMode);
-        chipGroupAdminServiceFormStatus.check(R.id.chipAdminServiceFormActive);
+
+        visible(
+                R.id.layoutAdminServiceFormCreateStatus,
+                false
+        );
+
+        visible(
+                R.id.layoutAdminServiceFormEditStatus,
+                isEditMode
+        );
+
+        visible(
+                R.id.cardAdminServiceFormBookingNote,
+                isEditMode
+        );
+
+        text(
+                R.id.txtAdminServiceFormNote
+        ).setText(
+                isEditMode
+                        ? "Mã dịch vụ không thể thay đổi. "
+                          + "Trạng thái được quản lý tại "
+                          + "màn hình chi tiết dịch vụ."
+                        : "Mã dịch vụ được hệ thống tự động tạo. "
+                          + "Sau khi lưu, Admin có thể "
+                          + "phân công dịch vụ cho các Barber."
+        );
     }
 
     private void setupListeners() {
-        toolbarAdminServiceForm.setNavigationOnClickListener(
-                view -> requestExit()
+
+        toolbar.setNavigationOnClickListener(
+                v -> attemptToLeave()
         );
-        btnAdminServiceFormCancel.setOnClickListener(
-                view -> requestExit()
+
+        btnCancel.setOnClickListener(
+                v -> attemptToLeave()
         );
-        btnAdminServiceFormSave.setOnClickListener(
-                view -> saveService()
+
+        btnSave.setOnClickListener(
+                v -> validateAndSave()
         );
-        btnAdminServiceFormRetry.setOnClickListener(
-                view -> loadFormData()
+
+        view(
+                R.id.btnAdminServiceFormRetry
+        ).setOnClickListener(
+                v -> loadFormData()
         );
+
+        btnPreviewImage.setOnClickListener(
+                v -> previewImage()
+        );
+
+        for (int i = 0; i < inputFields.length; i++) {
+
+            final int fieldIndex = i;
+
+            inputFields[i].addTextChangedListener(
+                    new TextWatcher() {
+
+                        @Override
+                        public void beforeTextChanged(
+                                CharSequence s,
+                                int start,
+                                int count,
+                                int after
+                        ) {
+                        }
+
+                        @Override
+                        public void onTextChanged(
+                                CharSequence s,
+                                int start,
+                                int before,
+                                int count
+                        ) {
+                            if (isBindingForm) {
+                                return;
+                            }
+
+                            inputLayouts[fieldIndex]
+                                    .setError(null);
+
+                            if (fieldIndex == FIELD_PRICE) {
+
+                                updatePricePreview();
+                            }
+
+                            if (fieldIndex == FIELD_IMAGE) {
+
+                                cancelImageRequest();
+
+                                showDefaultImage();
+
+                                showImageMessage(
+                                        "",
+                                        R.color.text_secondary
+                                );
+
+                                updateActionState();
+                            }
+
+                            if (fieldIndex == FIELD_PRICE
+                                    || fieldIndex == FIELD_DURATION) {
+
+                                updateBookingNote();
+                            }
+                        }
+
+                        @Override
+                        public void afterTextChanged(
+                                Editable editable
+                        ) {
+                        }
+                    }
+            );
+        }
     }
 
-    private void setupBackNavigation() {
+    private void setupBackHandler() {
+
         getOnBackPressedDispatcher().addCallback(
                 this,
                 new OnBackPressedCallback(true) {
+
                     @Override
                     public void handleOnBackPressed() {
-                        requestExit();
+
+                        attemptToLeave();
                     }
                 }
         );
     }
 
     private void loadFormData() {
-        if (!ensureAdminSession() || serviceExecutor.isShutdown() || isSaving) {
+
+        if (isFinishing()
+                || isDestroyed()
+                || isSaving
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        isFormReady = false;
-        int requestVersion = ++loadRequestVersion;
-        showFormState(FormState.LOADING);
+        if (isFormReady) {
 
-        if (isEditMode && (editingServiceId == null || editingServiceId.isEmpty())) {
-            showLoadError("Không tìm thấy mã dịch vụ cần chỉnh sửa.");
-            return;
+            pendingDraft = captureFormValues();
+
+            pendingBaseline = initialValues.clone();
         }
 
-        serviceExecutor.execute(() -> {
-            try {
-                SalonService service = null;
+        int version = ++requestVersion;
 
-                if (isEditMode) {
-                    service = ServiceRepository.findManagedById(
-                            getApplicationContext(),
-                            editingServiceId
-                    );
-                } else {
-                    ServiceRepository.getManagedServices(getApplicationContext());
-                }
+        cancelImageRequest();
 
-                final SalonService loadedService = service;
-                runOnUiThread(() -> {
-                    if (!canHandleLoadResult(requestVersion)) {
-                        return;
-                    }
+        originalService = null;
 
-                    if (isEditMode && loadedService == null) {
-                        showLoadError("Dịch vụ không còn tồn tại trong dữ liệu quản trị.");
-                        return;
-                    }
-
-                    originalService = loadedService;
-                    populateForm(loadedService);
-                    captureInitialValues();
-                    restoreDraftIfNeeded();
-                    isFormReady = true;
-                    showFormState(FormState.CONTENT);
-                });
-            } catch (RuntimeException exception) {
-                Log.e(TAG, "Không thể tải biểu mẫu dịch vụ.", exception);
-                runOnUiThread(() -> {
-                    if (canHandleLoadResult(requestVersion)) {
-                        showLoadError("Không thể đọc dữ liệu dịch vụ. Vui lòng thử lại.");
-                    }
-                });
-            }
-        });
-    }
-
-    private boolean canHandleLoadResult(int requestVersion) {
-        return !isFinishing()
-                && !isDestroyed()
-                && !isRedirectingToLogin
-                && !isSaving
-                && requestVersion == loadRequestVersion
-                && ensureAdminSession();
-    }
-
-    private void populateForm(@Nullable SalonService service) {
-        if (service == null) {
-            edtAdminServiceFormCode.setText("");
-            edtAdminServiceFormName.setText("");
-            edtAdminServiceFormCategory.setText("");
-            edtAdminServiceFormPrice.setText("");
-            edtAdminServiceFormDuration.setText("");
-            edtAdminServiceFormDescription.setText("");
-            chipGroupAdminServiceFormStatus.check(R.id.chipAdminServiceFormActive);
-            imgAdminServiceFormImage.setImageResource(R.drawable.ic_splash_scissors);
-        } else {
-            edtAdminServiceFormCode.setText(service.getId());
-            edtAdminServiceFormName.setText(service.getName());
-            edtAdminServiceFormCategory.setText(service.getCategory());
-            edtAdminServiceFormPrice.setText(String.valueOf(service.getPriceVnd()));
-            edtAdminServiceFormDuration.setText(String.valueOf(service.getDurationMinutes()));
-            edtAdminServiceFormDescription.setText(service.getDescription());
-
-            String statusLabel = service.isActive()
-                    ? "Đang hoạt động"
-                    : service.isInactive() ? "Ngừng hoạt động" : "Chưa xác định";
-            txtAdminServiceFormCurrentStatus.setText(statusLabel);
-            bindServiceImage(service.getImageResId());
-        }
-
-        clearErrors();
-        scrollAdminServiceFormContent.scrollTo(0, 0);
-    }
-
-    private void bindServiceImage(int imageResId) {
-        int drawableId = imageResId > 0
-                ? imageResId : R.drawable.ic_splash_scissors;
-        try {
-            imgAdminServiceFormImage.setImageResource(drawableId);
-        } catch (Resources.NotFoundException exception) {
-            imgAdminServiceFormImage.setImageResource(R.drawable.ic_splash_scissors);
-        }
-    }
-
-    private void captureInitialValues() {
-        originalCode = readText(edtAdminServiceFormCode);
-        originalName = readText(edtAdminServiceFormName);
-        originalCategory = readText(edtAdminServiceFormCategory);
-        originalPrice = readText(edtAdminServiceFormPrice);
-        originalDuration = readText(edtAdminServiceFormDuration);
-        originalDescription = readText(edtAdminServiceFormDescription);
-        originalStatusChipId = chipGroupAdminServiceFormStatus.getCheckedChipId();
-    }
-
-    private void restoreDraftIfNeeded() {
-        if (restoredFormState == null
-                || !restoredFormState.getBoolean(STATE_DRAFT, false)) {
-            restoredFormState = null;
-            return;
-        }
-
-        edtAdminServiceFormCode.setText(
-                restoredFormState.getString(STATE_CODE, "")
-        );
-        edtAdminServiceFormName.setText(
-                restoredFormState.getString(STATE_NAME, "")
-        );
-        edtAdminServiceFormCategory.setText(
-                restoredFormState.getString(STATE_CATEGORY, "")
-        );
-        edtAdminServiceFormPrice.setText(
-                restoredFormState.getString(STATE_PRICE, "")
-        );
-        edtAdminServiceFormDuration.setText(
-                restoredFormState.getString(STATE_DURATION, "")
-        );
-        edtAdminServiceFormDescription.setText(
-                restoredFormState.getString(STATE_DESCRIPTION, "")
+        showFormState(
+                FormState.LOADING
         );
 
         if (!isEditMode) {
-            int statusId = restoredFormState.getInt(
-                    STATE_STATUS,
-                    R.id.chipAdminServiceFormActive
+
+            prepareForm(null);
+
+            return;
+        }
+
+        if (!isValidUuid(serviceId)) {
+
+            showLoadError(
+                    "Không tìm thấy ID dịch vụ hợp lệ."
             );
-            if (statusId == R.id.chipAdminServiceFormActive
-                    || statusId == R.id.chipAdminServiceFormInactive) {
-                chipGroupAdminServiceFormStatus.check(statusId);
-            }
-        }
-        restoredFormState = null;
-    }
 
-    private void saveService() {
-        if (!ensureAdminSession() || !isFormReady || isSaving
-                || serviceExecutor.isShutdown()) {
             return;
         }
 
-        FormValues values = validateForm();
-        if (values == null) {
-            return;
-        }
+        AdminServiceRemoteRepository.getServiceById(
+                this,
+                serviceId,
+                new AdminServiceRemoteRepository
+                        .ResultCallback<ServiceResponse>() {
 
-        isSaving = true;
-        ++loadRequestVersion;
-        setSavingState(true);
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
 
-        serviceExecutor.execute(() -> {
-            SaveResult result;
+                        if (!serviceId.equalsIgnoreCase(
+                                service.getId()
+                        )) {
 
-            try {
-                if (isEditMode) {
-                    SalonService latestService =
-                            ServiceRepository.findManagedById(
-                                    getApplicationContext(),
-                                    editingServiceId
+                            showLoadError(
+                                    "Thông tin dịch vụ trả về "
+                                            + "không chính xác."
                             );
 
-                    if (latestService == null) {
-                        result = new SaveResult(
-                                false,
-                                "Dịch vụ không còn tồn tại. Không thể lưu thay đổi."
-                        );
-                    } else {
-                        SalonService updatedService = new SalonService(
-                                latestService.getId(),
-                                values.name,
-                                values.category,
-                                values.description,
-                                values.durationMinutes,
-                                values.priceVnd,
-                                latestService.getImageResId(),
-                                latestService.getStatus()
-                        );
+                            return;
+                        }
 
-                        boolean updated = ServiceRepository.updateManagedService(
-                                getApplicationContext(),
-                                updatedService
-                        );
-                        result = new SaveResult(
-                                updated,
-                                updated ? "Đã cập nhật dịch vụ trên thiết bị."
-                                        : "Không thể tìm thấy dịch vụ để cập nhật."
-                        );
+                        prepareForm(service);
                     }
-                } else {
-                    SalonService newService = new SalonService(
-                            values.id,
-                            values.name,
-                            values.category,
-                            values.description,
-                            values.durationMinutes,
-                            values.priceVnd,
-                            R.drawable.ic_splash_scissors,
-                            values.status
-                    );
 
-                    boolean added = ServiceRepository.addManagedService(
-                            getApplicationContext(),
-                            newService
-                    );
-                    result = new SaveResult(
-                            added,
-                            added ? "Đã thêm dịch vụ trên thiết bị."
-                                    : "Mã dịch vụ đã tồn tại. Vui lòng nhập mã khác."
-                    );
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        showLoadError(message);
+                    }
                 }
-            } catch (RuntimeException exception) {
-                Log.e(TAG, "Không thể lưu dịch vụ.", exception);
-                String message = exception instanceof IllegalArgumentException
-                        && exception.getMessage() != null
-                        ? exception.getMessage()
-                        : "Không thể lưu dịch vụ. Vui lòng thử lại.";
-                result = new SaveResult(false, message);
-            }
-
-            final SaveResult saveResult = result;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || isRedirectingToLogin) {
-                    return;
-                }
-
-                if (!ensureAdminSession()) {
-                    return;
-                }
-
-                isSaving = false;
-                setSavingState(false);
-
-                if (saveResult.success) {
-                    Toast.makeText(this, saveResult.message, Toast.LENGTH_SHORT).show();
-                    Intent resultIntent = new Intent();
-                    resultIntent.putExtra(EXTRA_SERVICE_ID, values.id);
-                    setResult(Activity.RESULT_OK, resultIntent);
-                    finish();
-                } else {
-                    showFormError(saveResult.message);
-                }
-            });
-        });
+        );
     }
 
-    @Nullable
-    private FormValues validateForm() {
+    private void prepareForm(
+            @Nullable ServiceResponse service
+    ) {
+        originalService = service;
+
+        if (service == null) {
+
+            initialValues = new String[] {
+                    "", "", "", "", ""
+            };
+
+        } else {
+
+            initialValues = new String[] {
+                    safeText(service.getName()),
+                    String.valueOf(service.getPrice()),
+                    String.valueOf(
+                            service.getDurationMinutes()
+                    ),
+                    safeText(service.getDescription()),
+                    safeText(service.getImageUrl())
+            };
+
+            bindCurrentStatus(
+                    service.getStatus()
+            );
+        }
+
+        String[] formValues =
+                initialValues.clone();
+
+        boolean hasConcurrentChanges = false;
+
+        if (pendingDraft != null
+                && pendingDraft.length == 5) {
+
+            if (pendingBaseline != null
+                    && pendingBaseline.length == 5) {
+
+                for (int i = 0; i < 5; i++) {
+
+                    boolean userChangedField =
+                            !sameFieldValue(
+                                    i,
+                                    pendingDraft[i],
+                                    pendingBaseline[i]
+                            );
+
+                    if (!userChangedField) {
+                        continue;
+                    }
+
+                    if (!sameFieldValue(
+                            i,
+                            initialValues[i],
+                            pendingBaseline[i]
+                    )
+                            && !sameFieldValue(
+                            i,
+                            initialValues[i],
+                            pendingDraft[i]
+                    )) {
+
+                        hasConcurrentChanges = true;
+                    }
+
+                    formValues[i] =
+                            safeText(pendingDraft[i]);
+                }
+
+            } else {
+
+                formValues = pendingDraft.clone();
+            }
+        }
+
+        pendingDraft = null;
+
+        pendingBaseline = null;
+
+        setFormValues(formValues);
+
         clearErrors();
 
-        String id = readText(edtAdminServiceFormCode).trim();
-        String name = readText(edtAdminServiceFormName).trim();
-        String category = readText(edtAdminServiceFormCategory).trim();
-        String priceText = readText(edtAdminServiceFormPrice).trim();
-        String durationText = readText(edtAdminServiceFormDuration).trim();
-        String description = readText(edtAdminServiceFormDescription).trim();
+        showFormState(
+                FormState.CONTENT
+        );
 
-        if (!SERVICE_ID_PATTERN.matcher(id).matches()) {
-            tilAdminServiceFormCode.setError(
-                    "Mã dịch vụ phải gồm 3–30 ký tự chữ, số, _ hoặc -."
+        updatePricePreview();
+
+        updateBookingNote();
+
+        showDefaultImage();
+
+        if (!readField(FIELD_IMAGE).isEmpty()) {
+
+            previewImage();
+        }
+
+        if (saveResultUnconfirmed) {
+
+            showFormError(
+                    "Yêu cầu lưu trước đó chưa được xác nhận. "
+                            + "Vui lòng kiểm tra dữ liệu trên hệ thống "
+                            + "trước khi gửi lại."
             );
-            edtAdminServiceFormCode.requestFocus();
-            return null;
-        }
 
-        if (name.isEmpty()) {
-            tilAdminServiceFormName.setError("Vui lòng nhập tên dịch vụ.");
-            edtAdminServiceFormName.requestFocus();
-            return null;
-        }
+        } else if (hasConcurrentChanges) {
 
-        if (category.isEmpty()) {
-            tilAdminServiceFormCategory.setError("Vui lòng nhập danh mục dịch vụ.");
-            edtAdminServiceFormCategory.requestFocus();
-            return null;
-        }
-
-        long price;
-        try {
-            if (priceText.isEmpty()) {
-                throw new NumberFormatException();
-            }
-            price = Long.parseLong(priceText);
-            if (price < 0) {
-                throw new NumberFormatException();
-            }
-        } catch (NumberFormatException exception) {
-            tilAdminServiceFormPrice.setError("Giá phải là số nguyên không âm hợp lệ.");
-            edtAdminServiceFormPrice.requestFocus();
-            return null;
-        }
-
-        int duration;
-        try {
-            if (durationText.isEmpty()) {
-                throw new NumberFormatException();
-            }
-            duration = Integer.parseInt(durationText);
-            if (duration <= 0) {
-                throw new NumberFormatException();
-            }
-        } catch (NumberFormatException exception) {
-            tilAdminServiceFormDuration.setError(
-                    "Thời lượng phải là số phút nguyên lớn hơn 0."
+            showFormError(
+                    "Dữ liệu dịch vụ đã thay đổi trên hệ thống "
+                            + "trong khi biểu mẫu được khôi phục. "
+                            + "Vui lòng kiểm tra lại nội dung "
+                            + "trước khi lưu."
             );
-            edtAdminServiceFormDuration.requestFocus();
-            return null;
+        }
+    }
+
+    private void setFormValues(
+            @NonNull String[] values
+    ) {
+        if (values.length != 5) {
+            return;
         }
 
-        String status;
-        if (isEditMode) {
-            if (originalService == null) {
-                showFormError("Không tìm thấy dịch vụ cần chỉnh sửa.");
-                return null;
+        isBindingForm = true;
+
+        try {
+
+            for (int i = 0; i < 5; i++) {
+
+                inputFields[i].setText(
+                        safeText(values[i])
+                );
             }
-            status = originalService.getStatus();
+
+        } finally {
+
+            isBindingForm = false;
+        }
+    }
+
+    private void bindCurrentStatus(
+            @Nullable String status
+    ) {
+        String label;
+
+        int colorResource;
+
+        if (AdminServiceRemoteRepository
+                .STATUS_ACTIVE.equals(status)) {
+
+            label = "Đang hoạt động";
+
+            colorResource =
+                    R.color.status_completed;
+
+        } else if (AdminServiceRemoteRepository
+                .STATUS_INACTIVE.equals(status)) {
+
+            label = "Ngừng hoạt động";
+
+            colorResource =
+                    R.color.status_cancelled;
+
         } else {
-            int statusId = chipGroupAdminServiceFormStatus.getCheckedChipId();
-            if (statusId == R.id.chipAdminServiceFormActive) {
-                status = SalonService.STATUS_ACTIVE;
-            } else if (statusId == R.id.chipAdminServiceFormInactive) {
-                status = SalonService.STATUS_INACTIVE;
-            } else {
-                showFormError("Vui lòng chọn trạng thái dịch vụ.");
-                return null;
+
+            label = "Chưa xác định";
+
+            colorResource =
+                    R.color.text_secondary;
+        }
+
+        TextView statusText = text(
+                R.id.txtAdminServiceFormCurrentStatus
+        );
+
+        statusText.setText(label);
+
+        statusText.setTextColor(
+                color(colorResource)
+        );
+    }
+
+    private void updatePricePreview() {
+
+        TextView preview = text(
+                R.id.txtAdminServiceFormPricePreview
+        );
+
+        Long price = parsePrice(
+                readField(FIELD_PRICE)
+        );
+
+        if (price == null) {
+
+            preview.setText("");
+
+            preview.setVisibility(View.GONE);
+
+            return;
+        }
+
+        preview.setText(
+                "Giá dịch vụ: " + formatPrice(price)
+        );
+
+        preview.setVisibility(
+                View.VISIBLE
+        );
+    }
+
+    private void updateBookingNote() {
+
+        if (!isEditMode || originalService == null) {
+
+            visible(
+                    R.id.cardAdminServiceFormBookingNote,
+                    false
+            );
+
+            return;
+        }
+
+        visible(
+                R.id.cardAdminServiceFormBookingNote,
+                true
+        );
+
+        Long price = parsePrice(
+                readField(FIELD_PRICE)
+        );
+
+        Integer duration = parseDuration(
+                readField(FIELD_DURATION)
+        );
+
+        boolean priceChanged =
+                price != null
+                        && price.longValue()
+                        != originalService.getPrice();
+
+        boolean durationChanged =
+                duration != null
+                        && duration.intValue()
+                        != originalService.getDurationMinutes();
+
+        TextView note = text(
+                R.id.txtAdminServiceFormBookingNote
+        );
+
+        if (priceChanged || durationChanged) {
+
+            note.setText(
+                    "Bạn đang thay đổi giá hoặc thời lượng. "
+                            + "Backend sẽ kiểm tra các lịch hẹn "
+                            + "chưa hoàn thành liên quan "
+                            + "trước khi cho phép cập nhật."
+            );
+
+        } else {
+
+            note.setText(
+                    "Giá và thời lượng hiện chưa thay đổi. "
+                            + "Hệ thống sẽ kiểm tra lịch hẹn "
+                            + "nếu bạn thay đổi những thông tin này."
+            );
+        }
+    }
+
+    private void validateAndSave() {
+
+        if (!isFormReady
+                || isSaving
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        clearErrors();
+
+        String[] values = captureFormValues();
+
+        if (!validateInput(values)) {
+            return;
+        }
+
+        long price = Long.parseLong(
+                values[FIELD_PRICE]
+        );
+
+        int duration = Integer.parseInt(
+                values[FIELD_DURATION]
+        );
+
+        boolean pricingChanged = false;
+
+        if (isEditMode) {
+
+            if (originalService == null) {
+
+                showFormError(
+                        "Không tìm thấy dữ liệu dịch vụ "
+                                + "cần chỉnh sửa."
+                );
+
+                return;
+            }
+
+            if (!hasChanges(values, initialValues)) {
+
+                Toast.makeText(
+                        this,
+                        "Bạn chưa thay đổi thông tin dịch vụ.",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                return;
+            }
+
+            pricingChanged =
+                    price != originalService.getPrice()
+                            || duration
+                            != originalService.getDurationMinutes();
+        }
+
+        if (pricingChanged || saveResultUnconfirmed) {
+
+            showSaveConfirmation(
+                    values,
+                    price,
+                    duration,
+                    pricingChanged
+            );
+
+            return;
+        }
+
+        submitService(values, price, duration);
+    }
+
+    private boolean validateInput(
+            @NonNull String[] values
+    ) {
+        String name = values[FIELD_NAME];
+
+        String description = values[FIELD_DESCRIPTION];
+
+        String imageUrl = values[FIELD_IMAGE];
+
+        boolean valid = true;
+
+        if (name.length() < 2
+                || name.length() > 120
+                || name.indexOf('\u0000') >= 0) {
+
+            inputLayouts[FIELD_NAME].setError(
+                    "Tên dịch vụ phải từ 2 đến 120 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (parsePrice(values[FIELD_PRICE]) == null) {
+
+            inputLayouts[FIELD_PRICE].setError(
+                    "Giá phải là số nguyên từ 0 "
+                            + "đến 1.000.000.000 VNĐ."
+            );
+
+            valid = false;
+        }
+
+        if (parseDuration(values[FIELD_DURATION]) == null) {
+
+            inputLayouts[FIELD_DURATION].setError(
+                    "Thời lượng phải là số nguyên "
+                            + "từ 1 đến 480 phút."
+            );
+
+            valid = false;
+        }
+
+        if (description.length() > 1000
+                || description.indexOf('\u0000') >= 0) {
+
+            inputLayouts[FIELD_DESCRIPTION].setError(
+                    "Mô tả phải hợp lệ "
+                            + "và không vượt quá 1000 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (!isValidImageUrl(imageUrl)) {
+
+            inputLayouts[FIELD_IMAGE].setError(
+                    "URL hình ảnh phải là HTTP hoặc HTTPS "
+                            + "và không vượt quá 2048 ký tự."
+            );
+
+            valid = false;
+        }
+
+        if (!valid) {
+
+            focusFirstInvalidField();
+        }
+
+        return valid;
+    }
+
+    private void focusFirstInvalidField() {
+
+        for (int i = 0; i < inputLayouts.length; i++) {
+
+            if (inputLayouts[i].getError() != null) {
+
+                inputFields[i].requestFocus();
+
+                return;
+            }
+        }
+    }
+
+    private void showSaveConfirmation(
+            @NonNull String[] values,
+            long price,
+            int duration,
+            boolean pricingChanged
+    ) {
+        StringBuilder message =
+                new StringBuilder();
+
+        if (saveResultUnconfirmed) {
+
+            message.append(
+                    "Kết quả yêu cầu lưu trước đó "
+                            + "chưa được xác nhận. "
+                            + "Hãy kiểm tra dữ liệu trên hệ thống "
+                            + "trước khi gửi lại yêu cầu."
+            );
+        }
+
+        if (pricingChanged && originalService != null) {
+
+            if (message.length() > 0) {
+
+                message.append("\n\n");
+            }
+
+            message.append(
+                    "Thông tin thay đổi:"
+            );
+
+            if (price != originalService.getPrice()) {
+
+                message.append("\n\nGiá dịch vụ: ")
+                        .append(
+                                formatPrice(
+                                        originalService.getPrice()
+                                )
+                        )
+                        .append(" → ")
+                        .append(formatPrice(price));
+            }
+
+            if (duration
+                    != originalService.getDurationMinutes()) {
+
+                message.append("\n\nThời lượng: ")
+                        .append(
+                                originalService.getDurationMinutes()
+                        )
+                        .append(" phút → ")
+                        .append(duration)
+                        .append(" phút");
+            }
+
+            message.append(
+                    "\n\nBackend sẽ kiểm tra "
+                            + "các lịch hẹn chưa hoàn thành "
+                            + "trước khi cho phép cập nhật."
+            );
+        }
+
+        int version = requestVersion;
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(
+                        saveResultUnconfirmed
+                                ? "Xác nhận gửi lại yêu cầu"
+                                : "Xác nhận thay đổi dịch vụ"
+                )
+                .setMessage(
+                        message.toString()
+                )
+                .setNegativeButton(
+                        "Hủy",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .setPositiveButton(
+                        "Xác nhận lưu",
+                        (dialog, which) -> {
+
+                            if (!canHandleResult(version)
+                                    || isSaving
+                                    || !isFormReady) {
+
+                                return;
+                            }
+
+                            if (!Arrays.equals(
+                                    values,
+                                    captureFormValues()
+                            )) {
+
+                                validateAndSave();
+
+                                return;
+                            }
+
+                            submitService(
+                                    values,
+                                    price,
+                                    duration
+                            );
+                        }
+                )
+                .show();
+    }
+
+    private void submitService(
+            @NonNull String[] values,
+            long price,
+            int duration
+    ) {
+        if (!isFormReady
+                || isSaving
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        if (isEditMode && originalService == null) {
+
+            return;
+        }
+
+        String updatedName = values[FIELD_NAME];
+
+        String updatedDescription =
+                values[FIELD_DESCRIPTION];
+
+        String updatedImageUrl =
+                values[FIELD_IMAGE];
+
+        Integer updatedDuration = duration;
+
+        Long updatedPrice = price;
+
+        if (isEditMode) {
+
+            if (updatedName.equals(
+                    safeText(originalService.getName())
+            )) {
+
+                updatedName = null;
+            }
+
+            if (updatedDescription.equals(
+                    safeText(
+                            originalService.getDescription()
+                    )
+            )) {
+
+                updatedDescription = null;
+            }
+
+            if (updatedImageUrl.equals(
+                    safeText(
+                            originalService.getImageUrl()
+                    )
+            )) {
+
+                updatedImageUrl = null;
+            }
+
+            if (duration
+                    == originalService.getDurationMinutes()) {
+
+                updatedDuration = null;
+            }
+
+            if (price == originalService.getPrice()) {
+
+                updatedPrice = null;
+            }
+
+            if (updatedName == null
+                    && updatedDescription == null
+                    && updatedImageUrl == null
+                    && updatedDuration == null
+                    && updatedPrice == null) {
+
+                Toast.makeText(
+                        this,
+                        "Không có thông tin cần cập nhật.",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                return;
             }
         }
 
-        return new FormValues(
-                id,
-                name,
-                category,
-                description,
-                duration,
-                price,
-                status
+        int version = ++requestVersion;
+
+        cancelImageRequest();
+
+        isSaving = true;
+
+        saveResultUnconfirmed = true;
+
+        updateActionState();
+
+        AdminServiceRemoteRepository
+                .ResultCallback<ServiceResponse> callback =
+                new AdminServiceRemoteRepository
+                        .ResultCallback<ServiceResponse>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull ServiceResponse service
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        isSaving = false;
+
+                        if (!isValidUuid(service.getId())
+                                || (
+                                isEditMode
+                                        && !serviceId.equalsIgnoreCase(
+                                        service.getId()
+                                )
+                        )) {
+
+                            updateActionState();
+
+                            showSaveError(
+                                    "Không thể xác nhận dịch vụ "
+                                            + "đã được lưu."
+                            );
+
+                            return;
+                        }
+
+                        saveResultUnconfirmed = false;
+
+                        handleSaveSuccess(service);
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        if (!canHandleResult(version)) {
+                            return;
+                        }
+
+                        isSaving = false;
+
+                        updateActionState();
+
+                        showSaveError(message);
+                    }
+                };
+
+        if (isEditMode) {
+
+            AdminServiceRemoteRepository.updateService(
+                    this,
+                    serviceId,
+                    updatedName,
+                    updatedDescription,
+                    updatedDuration,
+                    updatedPrice,
+                    updatedImageUrl,
+                    callback
+            );
+
+        } else {
+
+            AdminServiceRemoteRepository.createService(
+                    this,
+                    values[FIELD_NAME],
+                    values[FIELD_DESCRIPTION],
+                    duration,
+                    price,
+                    values[FIELD_IMAGE],
+                    callback
+            );
+        }
+    }
+
+    private void handleSaveSuccess(
+            @NonNull ServiceResponse service
+    ) {
+        originalService = service;
+
+        initialValues = captureFormValues();
+
+        Toast.makeText(
+                this,
+                isEditMode
+                        ? "Đã cập nhật dịch vụ thành công."
+                        : "Đã thêm dịch vụ thành công.",
+                Toast.LENGTH_SHORT
+        ).show();
+
+        Intent resultIntent = new Intent();
+
+        resultIntent.putExtra(
+                EXTRA_SERVICE_ID,
+                service.getId()
+        );
+
+        setResult(
+                RESULT_OK,
+                resultIntent
+        );
+
+        finish();
+    }
+
+    private void showSaveError(
+            @Nullable String message
+    ) {
+        String error = displayText(
+                message,
+                "Không thể xác nhận kết quả lưu dịch vụ."
+        );
+
+        showFormError(error);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(
+                        "Không thể xác nhận lưu dịch vụ"
+                )
+                .setMessage(
+                        error
+                                + "\n\n"
+                                + "Thông tin bạn đã nhập "
+                                + "vẫn được giữ lại."
+                                + "\n\n"
+                                + "Nếu yêu cầu bị gián đoạn, "
+                                + "vui lòng kiểm tra dữ liệu "
+                                + "trên hệ thống trước khi lưu lại."
+                )
+                .setNegativeButton(
+                        "Tiếp tục chỉnh sửa",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .setPositiveButton(
+                        isEditMode
+                                ? "Tải lại dữ liệu"
+                                : "Về danh sách",
+                        (dialog, which) -> {
+
+                            if (isEditMode) {
+
+                                loadFormData();
+
+                            } else {
+
+                                attemptToLeave();
+                            }
+                        }
+                )
+                .show();
+    }
+
+    private void showFormState(
+            @NonNull FormState state
+    ) {
+        isFormReady =
+                state == FormState.CONTENT;
+
+        visible(
+                R.id.scrollAdminServiceFormContent,
+                isFormReady
+        );
+
+        visible(
+                R.id.layoutAdminServiceFormActions,
+                isFormReady
+        );
+
+        visible(
+                R.id.layoutAdminServiceFormLoading,
+                state == FormState.LOADING
+        );
+
+        visible(
+                R.id.layoutAdminServiceFormError,
+                state == FormState.ERROR
+        );
+
+        view(
+                R.id.btnAdminServiceFormRetry
+        ).setEnabled(
+                state != FormState.LOADING
+        );
+
+        updateActionState();
+    }
+
+    private void updateActionState() {
+
+        boolean canEdit =
+                isFormReady && !isSaving;
+
+        for (int i = 0; i < inputFields.length; i++) {
+
+            inputLayouts[i].setEnabled(canEdit);
+
+            inputFields[i].setEnabled(canEdit);
+        }
+
+        btnSave.setEnabled(canEdit);
+
+        btnCancel.setEnabled(!isSaving);
+
+        btnSave.setText(
+                isSaving
+                        ? "Đang lưu..."
+                        : isEditMode
+                          ? "Lưu thay đổi"
+                          : "Thêm dịch vụ"
+        );
+
+        btnPreviewImage.setEnabled(
+                canEdit
+                        && !isImageLoading
+                        && !readField(FIELD_IMAGE).isEmpty()
+        );
+
+        visible(
+                R.id.progressAdminServiceFormSaving,
+                isSaving
+        );
+
+        visible(
+                R.id.progressAdminServiceFormImage,
+                isImageLoading
         );
     }
 
     private void clearErrors() {
-        tilAdminServiceFormCode.setError(null);
-        tilAdminServiceFormName.setError(null);
-        tilAdminServiceFormCategory.setError(null);
-        tilAdminServiceFormPrice.setError(null);
-        tilAdminServiceFormDuration.setError(null);
-        tilAdminServiceFormDescription.setError(null);
-        txtAdminServiceFormError.setVisibility(View.GONE);
-        txtAdminServiceFormError.setText("");
-    }
 
-    private void showFormError(@NonNull String message) {
-        txtAdminServiceFormError.setText(message);
-        txtAdminServiceFormError.setVisibility(View.VISIBLE);
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-    }
+        for (TextInputLayout layout : inputLayouts) {
 
-    private void showLoadError(@NonNull String message) {
-        isFormReady = false;
-        txtAdminServiceFormLoadError.setText(message);
-        showFormState(FormState.ERROR);
-    }
-
-    private void showFormState(@NonNull FormState state) {
-        scrollAdminServiceFormContent.setVisibility(
-                state == FormState.CONTENT ? View.VISIBLE : View.GONE
-        );
-        layoutAdminServiceFormLoading.setVisibility(
-                state == FormState.LOADING ? View.VISIBLE : View.GONE
-        );
-        layoutAdminServiceFormError.setVisibility(
-                state == FormState.ERROR ? View.VISIBLE : View.GONE
-        );
-        layoutAdminServiceFormActions.setVisibility(
-                state == FormState.CONTENT ? View.VISIBLE : View.GONE
-        );
-    }
-
-    private void setSavingState(boolean saving) {
-        progressAdminServiceFormSaving.setVisibility(
-                saving ? View.VISIBLE : View.GONE
-        );
-        btnAdminServiceFormSave.setEnabled(!saving);
-        btnAdminServiceFormCancel.setEnabled(!saving);
-        edtAdminServiceFormCode.setEnabled(!saving && !isEditMode);
-        edtAdminServiceFormName.setEnabled(!saving);
-        edtAdminServiceFormCategory.setEnabled(!saving);
-        edtAdminServiceFormPrice.setEnabled(!saving);
-        edtAdminServiceFormDuration.setEnabled(!saving);
-        edtAdminServiceFormDescription.setEnabled(!saving);
-        chipGroupAdminServiceFormStatus.setEnabled(!saving);
-        findViewById(R.id.chipAdminServiceFormActive).setEnabled(!saving);
-        findViewById(R.id.chipAdminServiceFormInactive).setEnabled(!saving);
-    }
-
-    @NonNull
-    private String readText(@NonNull TextInputEditText editText) {
-        return editText.getText() == null ? "" : editText.getText().toString();
-    }
-
-    private boolean hasUnsavedChanges() {
-        if (!isFormReady) {
-            return false;
+            layout.setError(null);
         }
 
-        return !Objects.equals(originalCode, readText(edtAdminServiceFormCode))
-                || !Objects.equals(originalName, readText(edtAdminServiceFormName))
-                || !Objects.equals(originalCategory, readText(edtAdminServiceFormCategory))
-                || !Objects.equals(originalPrice, readText(edtAdminServiceFormPrice))
-                || !Objects.equals(originalDuration, readText(edtAdminServiceFormDuration))
-                || !Objects.equals(originalDescription, readText(edtAdminServiceFormDescription))
-                || (!isEditMode
-                && originalStatusChipId != chipGroupAdminServiceFormStatus.getCheckedChipId());
+        text(
+                R.id.txtAdminServiceFormError
+        ).setText("");
+
+        visible(
+                R.id.txtAdminServiceFormError,
+                false
+        );
     }
 
-    private void requestExit() {
-        if (isSaving) {
-            Toast.makeText(this, "Đang lưu dịch vụ, vui lòng không thoát.", Toast.LENGTH_SHORT).show();
+    private void showFormError(
+            @NonNull String message
+    ) {
+        text(
+                R.id.txtAdminServiceFormError
+        ).setText(message);
+
+        visible(
+                R.id.txtAdminServiceFormError,
+                true
+        );
+    }
+
+    private void showLoadError(
+            @Nullable String message
+    ) {
+        text(
+                R.id.txtAdminServiceFormLoadError
+        ).setText(
+                displayText(
+                        message,
+                        "Không thể tải biểu mẫu dịch vụ. "
+                                + "Vui lòng thử lại."
+                )
+        );
+
+        showFormState(
+                FormState.ERROR
+        );
+    }
+
+    private void previewImage() {
+
+        if (!isFormReady
+                || isSaving
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        if (!hasUnsavedChanges()) {
+        cancelImageRequest();
+
+        showDefaultImage();
+
+        String imageUrl =
+                readField(FIELD_IMAGE);
+
+        inputLayouts[FIELD_IMAGE].setError(null);
+
+        if (imageUrl.isEmpty()) {
+
+            showImageMessage(
+                    "Đang sử dụng hình ảnh mặc định.",
+                    R.color.text_secondary
+            );
+
+            updateActionState();
+
+            return;
+        }
+
+        if (!isValidImageUrl(imageUrl)) {
+
+            inputLayouts[FIELD_IMAGE].setError(
+                    "Đường dẫn hình ảnh không hợp lệ."
+            );
+
+            updateActionState();
+
+            return;
+        }
+
+        HttpUrl url = HttpUrl.parse(imageUrl);
+
+        if (url == null) {
+
+            inputLayouts[FIELD_IMAGE].setError(
+                    "Không thể xử lý URL hình ảnh."
+            );
+
+            updateActionState();
+
+            return;
+        }
+
+        int version = requestVersion;
+
+        isImageLoading = true;
+
+        showImageMessage(
+                "Đang tải hình ảnh...",
+                R.color.text_secondary
+        );
+
+        updateActionState();
+
+        try {
+
+            Request request =
+                    new Request.Builder()
+                            .url(url)
+                            .get()
+                            .build();
+
+            imageCall =
+                    IMAGE_CLIENT.newCall(request);
+
+            imageCall.enqueue(
+                    new Callback() {
+
+                        @Override
+                        public void onFailure(
+                                @NonNull Call call,
+                                @NonNull IOException exception
+                        ) {
+                            runOnUiThread(() -> {
+
+                                if (!canHandleImageResult(
+                                        call,
+                                        version,
+                                        imageUrl
+                                )) {
+
+                                    return;
+                                }
+
+                                handleImageResult(null);
+                            });
+                        }
+
+                        @Override
+                        public void onResponse(
+                                @NonNull Call call,
+                                @NonNull Response response
+                        ) {
+                            Bitmap bitmap = null;
+
+                            try (Response result = response) {
+
+                                if (result.isSuccessful()
+                                        && !call.isCanceled()) {
+
+                                    bitmap = decodeImage(
+                                            result.body()
+                                    );
+                                }
+
+                            } catch (
+                                    IOException
+                                    | RuntimeException exception
+                            ) {
+
+                                bitmap = null;
+                            }
+
+                            Bitmap loadedBitmap = bitmap;
+
+                            runOnUiThread(() -> {
+
+                                if (!canHandleImageResult(
+                                        call,
+                                        version,
+                                        imageUrl
+                                )) {
+
+                                    return;
+                                }
+
+                                handleImageResult(
+                                        loadedBitmap
+                                );
+                            });
+                        }
+                    }
+            );
+
+        } catch (RuntimeException exception) {
+
+            cancelImageRequest();
+
+            handleImageResult(null);
+        }
+    }
+
+    private boolean canHandleImageResult(
+            @NonNull Call call,
+            int version,
+            @NonNull String requestedUrl
+    ) {
+        return imageCall == call
+                && !call.isCanceled()
+                && canHandleResult(version)
+                && isFormReady
+                && !isSaving
+                && requestedUrl.equals(
+                readField(FIELD_IMAGE)
+        );
+    }
+
+    private void handleImageResult(
+            @Nullable Bitmap bitmap
+    ) {
+        imageCall = null;
+
+        isImageLoading = false;
+
+        if (bitmap == null) {
+
+            showDefaultImage();
+
+            showImageMessage(
+                    "Không thể tải hình ảnh. "
+                            + "Vui lòng kiểm tra URL.",
+                    R.color.error
+            );
+
+        } else {
+
+            showLoadedImage(bitmap);
+
+            showImageMessage(
+                    "Đã tải hình ảnh thành công.",
+                    R.color.status_completed
+            );
+        }
+
+        updateActionState();
+    }
+
+    private void showImageMessage(
+            @NonNull String message,
+            int colorResource
+    ) {
+        TextView messageText = text(
+                R.id.txtAdminServiceFormImageMessage
+        );
+
+        messageText.setText(message);
+
+        messageText.setTextColor(
+                color(colorResource)
+        );
+
+        messageText.setVisibility(
+                message.isEmpty()
+                        ? View.GONE
+                        : View.VISIBLE
+        );
+    }
+
+    private void showDefaultImage() {
+
+        int padding = dp(24);
+
+        imgService.setPadding(
+                padding,
+                padding,
+                padding,
+                padding
+        );
+
+        imgService.setScaleType(
+                ImageView.ScaleType.FIT_CENTER
+        );
+
+        imgService.setImageTintList(null);
+
+        imgService.setImageResource(
+                R.drawable.ic_splash_scissors
+        );
+
+        imgService.setColorFilter(
+                color(R.color.primary)
+        );
+    }
+
+    private void showLoadedImage(
+            @NonNull Bitmap bitmap
+    ) {
+        imgService.clearColorFilter();
+
+        imgService.setImageTintList(null);
+
+        imgService.setPadding(
+                0, 0, 0, 0
+        );
+
+        imgService.setScaleType(
+                ImageView.ScaleType.CENTER_CROP
+        );
+
+        imgService.setImageBitmap(bitmap);
+    }
+
+    @Nullable
+    private static Bitmap decodeImage(
+            @Nullable ResponseBody body
+    ) throws IOException {
+
+        if (body == null
+                || body.contentLength() > MAX_IMAGE_BYTES) {
+
+            return null;
+        }
+
+        byte[] imageBytes;
+
+        try (
+                InputStream input = body.byteStream();
+
+                ByteArrayOutputStream output =
+                        new ByteArrayOutputStream()
+        ) {
+            byte[] buffer = new byte[8192];
+
+            int bytesRead;
+
+            int totalBytes = 0;
+
+            while ((bytesRead = input.read(buffer)) != -1) {
+
+                totalBytes += bytesRead;
+
+                if (totalBytes > MAX_IMAGE_BYTES) {
+
+                    return null;
+                }
+
+                output.write(
+                        buffer,
+                        0,
+                        bytesRead
+                );
+            }
+
+            imageBytes = output.toByteArray();
+        }
+
+        BitmapFactory.Options bounds =
+                new BitmapFactory.Options();
+
+        bounds.inJustDecodeBounds = true;
+
+        BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                bounds
+        );
+
+        if (bounds.outWidth <= 0
+                || bounds.outHeight <= 0
+                || bounds.outWidth > 8192
+                || bounds.outHeight > 8192) {
+
+            return null;
+        }
+
+        int sampleSize = 1;
+
+        while (
+                Math.max(
+                        bounds.outWidth,
+                        bounds.outHeight
+                ) / sampleSize > 512
+        ) {
+
+            sampleSize *= 2;
+        }
+
+        BitmapFactory.Options options =
+                new BitmapFactory.Options();
+
+        options.inSampleSize = sampleSize;
+
+        options.inPreferredConfig =
+                Bitmap.Config.ARGB_8888;
+
+        return BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                options
+        );
+    }
+
+    private void cancelImageRequest() {
+
+        Call currentCall = imageCall;
+
+        imageCall = null;
+
+        isImageLoading = false;
+
+        if (currentCall != null) {
+
+            currentCall.cancel();
+        }
+    }
+
+    private boolean isValidImageUrl(
+            @NonNull String value
+    ) {
+        if (value.isEmpty()) {
+            return true;
+        }
+
+        if (value.length() > 2048
+                || value.indexOf('\u0000') >= 0
+                || value.matches(".*\\s.*")) {
+
+            return false;
+        }
+
+        try {
+
+            HttpUrl url = HttpUrl.parse(value);
+
+            return url != null
+                    && !url.host().isEmpty()
+                    && (
+                    "http".equalsIgnoreCase(url.scheme())
+                            || "https".equalsIgnoreCase(url.scheme())
+            );
+
+        } catch (RuntimeException exception) {
+
+            return false;
+        }
+    }
+
+    @Nullable
+    private Long parsePrice(
+            @NonNull String value
+    ) {
+        if (!value.matches("[0-9]{1,10}")) {
+
+            return null;
+        }
+
+        try {
+
+            long price = Long.parseLong(value);
+
+            return price >= 0 && price <= MAX_PRICE
+                    ? price
+                    : null;
+
+        } catch (NumberFormatException exception) {
+
+            return null;
+        }
+    }
+
+    @Nullable
+    private Integer parseDuration(
+            @NonNull String value
+    ) {
+        if (!value.matches("[0-9]{1,3}")) {
+
+            return null;
+        }
+
+        try {
+
+            int duration = Integer.parseInt(value);
+
+            return duration >= 1
+                    && duration <= MAX_DURATION
+                    ? duration
+                    : null;
+
+        } catch (NumberFormatException exception) {
+
+            return null;
+        }
+    }
+
+    @NonNull
+    private String formatPrice(long price) {
+
+        return NumberFormat
+                .getIntegerInstance(VIETNAM_LOCALE)
+                .format(price) + "đ";
+    }
+
+    private boolean sameFieldValue(
+            int field,
+            @Nullable String first,
+            @Nullable String second
+    ) {
+        String a = safeText(first);
+
+        String b = safeText(second);
+
+        if (a.equals(b)) {
+            return true;
+        }
+
+        if (field == FIELD_PRICE) {
+
+            Long firstPrice = parsePrice(a);
+
+            Long secondPrice = parsePrice(b);
+
+            return firstPrice != null
+                    && firstPrice.equals(secondPrice);
+        }
+
+        if (field == FIELD_DURATION) {
+
+            Integer firstDuration = parseDuration(a);
+
+            Integer secondDuration = parseDuration(b);
+
+            return firstDuration != null
+                    && firstDuration.equals(secondDuration);
+        }
+
+        return false;
+    }
+
+    private boolean hasChanges(
+            @NonNull String[] values,
+            @NonNull String[] baseline
+    ) {
+        if (values.length != baseline.length) {
+
+            return true;
+        }
+
+        for (int i = 0; i < values.length; i++) {
+
+            if (!sameFieldValue(
+                    i,
+                    values[i],
+                    baseline[i]
+            )) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private boolean hasUnsavedChanges() {
+
+        if (isFormReady) {
+
+            return hasChanges(
+                    captureFormValues(),
+                    initialValues
+            );
+        }
+
+        if (pendingDraft != null) {
+
+            String[] baseline =
+                    pendingBaseline == null
+                            ? initialValues
+                            : pendingBaseline;
+
+            return hasChanges(
+                    pendingDraft,
+                    baseline
+            );
+        }
+
+        return false;
+    }
+
+    private void attemptToLeave() {
+
+        if (isSaving) {
+
+            Toast.makeText(
+                    this,
+                    "Đang lưu dịch vụ, vui lòng không thoát.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            return;
+        }
+
+        if (!hasUnsavedChanges()
+                && !saveResultUnconfirmed) {
+
             finish();
+
             return;
         }
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Hủy thay đổi?")
-                .setMessage("Những thông tin chưa lưu sẽ bị mất. Bạn có muốn thoát không?")
-                .setNegativeButton("Tiếp tục chỉnh sửa", (dialog, which) -> dialog.dismiss())
-                .setPositiveButton("Thoát", (dialog, which) -> finish())
+                .setTitle(
+                        "Rời khỏi biểu mẫu?"
+                )
+                .setMessage(
+                        "Thông tin bạn đã nhập "
+                                + "chưa được lưu hoặc chưa được xác nhận. "
+                                + "Bạn có muốn thoát không?"
+                )
+                .setNegativeButton(
+                        "Tiếp tục chỉnh sửa",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .setPositiveButton(
+                        "Rời trang",
+                        (dialog, which) -> finish()
+                )
                 .show();
     }
 
-    private boolean hasValidAdminSession() {
-        if (sessionManager == null || !sessionManager.isAdmin()) {
-            return false;
+    @NonNull
+    private String[] captureFormValues() {
+
+        return new String[] {
+                readField(FIELD_NAME),
+                readField(FIELD_PRICE),
+                readField(FIELD_DURATION),
+                readField(FIELD_DESCRIPTION),
+                readField(FIELD_IMAGE)
+        };
+    }
+
+    @NonNull
+    private String readField(int fieldIndex) {
+
+        TextInputEditText editText =
+                inputFields[fieldIndex];
+
+        return editText.getText() == null
+                ? ""
+                : editText.getText()
+                .toString()
+                .trim();
+    }
+
+    private void restoreSavedDraft(
+            @Nullable Bundle savedInstanceState
+    ) {
+        if (savedInstanceState == null
+                || screenSession == null) {
+
+            return;
         }
-        String userId = sessionManager.getUserId();
-        return userId != null && !userId.trim().isEmpty();
+
+        if (!Objects.equals(
+                screenSession.getGeneration(),
+                savedInstanceState.getString(
+                        STATE_SESSION
+                )
+        )) {
+
+            return;
+        }
+
+        if (!Objects.equals(
+                serviceId,
+                savedInstanceState.getString(
+                        STATE_SERVICE_ID,
+                        ""
+                )
+        )) {
+
+            return;
+        }
+
+        String[] savedDraft =
+                savedInstanceState.getStringArray(
+                        STATE_DRAFT
+                );
+
+        String[] savedBaseline =
+                savedInstanceState.getStringArray(
+                        STATE_BASELINE
+                );
+
+        if (savedDraft != null
+                && savedDraft.length == 5) {
+
+            pendingDraft = savedDraft;
+        }
+
+        if (savedBaseline != null
+                && savedBaseline.length == 5) {
+
+            pendingBaseline = savedBaseline;
+        }
+
+        saveResultUnconfirmed =
+                savedInstanceState.getBoolean(
+                        STATE_UNCONFIRMED,
+                        false
+                );
+    }
+
+    private boolean canHandleResult(
+            int version
+    ) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !isRedirectingToLogin
+                && version == requestVersion
+                && ensureAdminSession();
+    }
+
+    private boolean hasValidAdminSession() {
+
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        )
+                && !safeText(
+                sessionManager.getUserId()
+        ).isEmpty();
     }
 
     private boolean ensureAdminSession() {
+
         if (hasValidAdminSession()) {
+
             return true;
         }
+
         openLogin();
+
         return false;
     }
 
     private void openLogin() {
+
         if (isRedirectingToLogin) {
+
             return;
         }
 
         isRedirectingToLogin = true;
-        Intent intent = new Intent(
-                AdminServiceFormActivity.this,
-                LoginActivity.class
-        );
+
+        ++requestVersion;
+
+        cancelImageRequest();
+
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
+
         intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
         );
+
         startActivity(intent);
+
         finish();
     }
 
+    private boolean isValidUuid(
+            @Nullable String value
+    ) {
+        return value != null
+                && UUID_PATTERN.matcher(value).matches();
+    }
+
+    @NonNull
+    private String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
+    }
+
+    @NonNull
+    private String displayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        String normalized =
+                safeText(value);
+
+        return normalized.isEmpty()
+                ? fallback
+                : normalized;
+    }
+
+    private View view(int resourceId) {
+
+        return findViewById(resourceId);
+    }
+
+    private TextView text(int resourceId) {
+
+        return findViewById(resourceId);
+    }
+
+    private void visible(
+            int resourceId,
+            boolean visible
+    ) {
+        view(resourceId).setVisibility(
+                visible
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private int color(int resourceId) {
+
+        return ContextCompat.getColor(
+                this,
+                resourceId
+        );
+    }
+
+    private int dp(float value) {
+
+        return Math.round(
+                value * getResources()
+                        .getDisplayMetrics().density
+        );
+    }
+
     @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        if (isFormReady) {
-            outState.putBoolean(STATE_DRAFT, true);
-            outState.putString(STATE_CODE, readText(edtAdminServiceFormCode));
-            outState.putString(STATE_NAME, readText(edtAdminServiceFormName));
-            outState.putString(STATE_CATEGORY, readText(edtAdminServiceFormCategory));
-            outState.putString(STATE_PRICE, readText(edtAdminServiceFormPrice));
-            outState.putString(STATE_DURATION, readText(edtAdminServiceFormDuration));
-            outState.putString(STATE_DESCRIPTION, readText(edtAdminServiceFormDescription));
-            outState.putInt(STATE_STATUS, chipGroupAdminServiceFormStatus.getCheckedChipId());
-        }
+    protected void onSaveInstanceState(
+            @NonNull Bundle outState
+    ) {
         super.onSaveInstanceState(outState);
+
+        if (screenSession == null
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
+        outState.putString(
+                STATE_SESSION,
+                screenSession.getGeneration()
+        );
+
+        outState.putString(
+                STATE_SERVICE_ID,
+                serviceId
+        );
+
+        if (isFormReady) {
+
+            outState.putStringArray(
+                    STATE_DRAFT,
+                    captureFormValues()
+            );
+
+            outState.putStringArray(
+                    STATE_BASELINE,
+                    initialValues.clone()
+            );
+
+        } else if (pendingDraft != null) {
+
+            outState.putStringArray(
+                    STATE_DRAFT,
+                    pendingDraft
+            );
+
+            outState.putStringArray(
+                    STATE_BASELINE,
+                    pendingBaseline
+            );
+        }
+
+        outState.putBoolean(
+                STATE_UNCONFIRMED,
+                isSaving || saveResultUnconfirmed
+        );
     }
 
     @Override
     protected void onDestroy() {
-        serviceExecutor.shutdownNow();
+
+        ++requestVersion;
+
+        cancelImageRequest();
+
         super.onDestroy();
     }
 }

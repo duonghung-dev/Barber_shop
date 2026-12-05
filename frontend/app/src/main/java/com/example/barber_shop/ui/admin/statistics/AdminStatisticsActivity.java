@@ -1,18 +1,21 @@
-
 package com.example.barber_shop.ui.admin.statistics;
 
+import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -21,116 +24,132 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.Booking;
-import com.example.barber_shop.data.repository.BookingRepository;
+import com.example.barber_shop.data.remote.dto.response.AdminStatisticsResponse;
+import com.example.barber_shop.data.remote.dto.response.BookingResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
+import com.example.barber_shop.data.repository.AdminStatisticsRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 
-import java.text.NumberFormat;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Objects;
+import java.util.TimeZone;
 
-public class AdminStatisticsActivity extends AppCompatActivity {
-
-    private static final String TAG = "AdminStatistics";
-
-    private static final String STATE_PERIOD =
-            "state_admin_statistics_period";
-
-    private static final String PERIOD_ALL = "ALL";
-    private static final String PERIOD_TODAY = "TODAY";
-    private static final String PERIOD_LAST_7_DAYS = "LAST_7_DAYS";
-    private static final String PERIOD_THIS_MONTH = "THIS_MONTH";
-    private static final String PERIOD_LAST_MONTH = "LAST_MONTH";
-    private static final String PERIOD_THIS_YEAR = "THIS_YEAR";
+public final class AdminStatisticsActivity
+        extends AppCompatActivity {
 
     private static final Locale VIETNAM_LOCALE =
             new Locale("vi", "VN");
 
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+
+    private static final TimeZone UTC_TIME_ZONE =
+            TimeZone.getTimeZone("UTC");
+
+    private static final int SERIES_PAGE_SIZE = 7;
+
+    private static final String STATE_GENERATION =
+            "statistics_generation";
+
+    private static final String STATE_APPLIED =
+            "statistics_applied";
+
+    private static final String STATE_DRAFT =
+            "statistics_draft";
+
+    private static final String STATE_PAGE =
+            "statistics_page";
+
+    private static final String STATE_FILTERS_EXPANDED =
+            "statistics_filters_expanded";
+
     private static final String[] PERIOD_LABELS = {
-            "Tất cả thời gian",
             "Hôm nay",
             "7 ngày gần đây",
             "Tháng này",
             "Tháng trước",
-            "Năm nay"
+            "Năm nay",
+            "Khoảng thời gian tùy chọn"
     };
 
     private static final String[] PERIOD_VALUES = {
-            PERIOD_ALL,
-            PERIOD_TODAY,
-            PERIOD_LAST_7_DAYS,
-            PERIOD_THIS_MONTH,
-            PERIOD_LAST_MONTH,
-            PERIOD_THIS_YEAR
+            AdminStatisticsRemoteRepository.PERIOD_TODAY,
+            AdminStatisticsRemoteRepository.PERIOD_LAST_7_DAYS,
+            AdminStatisticsRemoteRepository.PERIOD_THIS_MONTH,
+            AdminStatisticsRemoteRepository.PERIOD_LAST_MONTH,
+            AdminStatisticsRemoteRepository.PERIOD_THIS_YEAR,
+            AdminStatisticsRemoteRepository.PERIOD_CUSTOM
     };
 
-    private final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
+    private static final String[] GROUP_LABELS = {
+            "Theo ngày",
+            "Theo tuần",
+            "Theo tháng"
+    };
+
+    private static final String[] GROUP_VALUES = {
+            AdminStatisticsRemoteRepository.GROUP_BY_DAY,
+            AdminStatisticsRemoteRepository.GROUP_BY_WEEK,
+            AdminStatisticsRemoteRepository.GROUP_BY_MONTH
+    };
+
+    private static final String[] BOOKING_STATUSES = {
+            BookingResponse.STATUS_PENDING,
+            BookingResponse.STATUS_CONFIRMED,
+            BookingResponse.STATUS_IN_PROGRESS,
+            BookingResponse.STATUS_COMPLETED,
+            BookingResponse.STATUS_CANCELLED
+    };
 
     private SessionManager sessionManager;
 
-    private AdminStatisticsRankingAdapter barberRankingAdapter;
-    private AdminStatisticsRankingAdapter serviceRankingAdapter;
+    private SessionManager.SessionSnapshot screenSession;
 
-    private MaterialToolbar toolbarStatistics;
+    private AdminStatisticsRankingAdapter barberAdapter;
+    private AdminStatisticsRankingAdapter serviceAdapter;
+    private AdminStatisticsRankingAdapter branchAdapter;
+
     private MaterialAutoCompleteTextView actPeriod;
+    private MaterialAutoCompleteTextView actBranch;
+    private MaterialAutoCompleteTextView actGroupBy;
 
-    private TextView txtPeriodDescription;
-    private TextView txtRevenue;
-    private TextView txtRevenueBookingCount;
+    private LinearLayout seriesContainer;
 
-    private TextView txtTotalBookings;
-    private TextView txtCompletedBookings;
-    private TextView txtPendingBookings;
-    private TextView txtConfirmedBookings;
-    private TextView txtCancelledBookings;
+    private final List<BranchOption> branchOptions =
+            new ArrayList<>();
 
-    private TextView txtCompletionRate;
-    private TextView txtCancellationRate;
+    private List<BranchResponse> availableBranches =
+            Collections.emptyList();
 
-    private TextView txtBarbersEmpty;
-    private TextView txtServicesEmpty;
-    private TextView txtDataNote;
+    private FilterState appliedFilters;
 
-    private TextView txtEmptyMessage;
-    private TextView txtErrorMessage;
+    private FilterState draftFilters;
 
-    private ProgressBar progressHeader;
-    private ProgressBar progressCompletionRate;
-    private ProgressBar progressCancellationRate;
+    private StatisticsBatch currentBatch;
 
-    private RecyclerView recyclerBarbers;
-    private RecyclerView recyclerServices;
+    private AdminStatisticsResponse.BookingStatistics bookingStatistics;
 
-    private View scrollContent;
-    private View layoutLoading;
-    private View layoutEmpty;
-    private View layoutError;
+    private int seriesPage = 0;
 
-    private View btnRefresh;
-    private View btnEmptyRefresh;
-    private View btnRetry;
-
-    private String selectedPeriod = PERIOD_THIS_MONTH;
-
-    private int loadVersion = 0;
+    private int requestVersion = 0;
 
     private boolean initialized = false;
+    private boolean loading = false;
+    private boolean bindingFilters = false;
+    private boolean filtersExpanded = false;
     private boolean hasResumedOnce = false;
     private boolean redirectingToLogin = false;
-    private boolean loading = false;
+
+    @Nullable
+    private DatePickerDialog activeDatePicker;
 
     private enum ContentState {
         LOADING,
@@ -139,89 +158,170 @@ public class AdminStatisticsActivity extends AppCompatActivity {
         ERROR
     }
 
-    private static final class PeriodRange {
+    private static final class FilterState {
 
-        private final String startDate;
-        private final String endDate;
-        private final String description;
+        private String period;
 
-        private PeriodRange(
-                @Nullable String startDate,
-                @Nullable String endDate,
-                @NonNull String description
+        private String from;
+
+        private String to;
+
+        private String branchId;
+
+        private String groupBy;
+
+        private FilterState(
+                @NonNull String period,
+                @NonNull String from,
+                @NonNull String to,
+                @Nullable String branchId,
+                @NonNull String groupBy
         ) {
-            this.startDate = startDate;
-            this.endDate = endDate;
-            this.description = description;
+            this.period = period;
+            this.from = from;
+            this.to = to;
+            this.branchId = branchId;
+            this.groupBy = groupBy;
         }
 
-        private boolean contains(
-                @NonNull String bookingDate
-        ) {
-            if (startDate != null
-                    && bookingDate.compareTo(startDate) < 0) {
-                return false;
-            }
+        private FilterState copy() {
 
-            return endDate == null
-                    || bookingDate.compareTo(endDate) <= 0;
-        }
-    }
-
-    private static final class RankingAccumulator {
-
-        private final String id;
-        private String name;
-        private int bookingCount;
-        private long totalValue;
-
-        private RankingAccumulator(
-                @NonNull String id,
-                @Nullable String name
-        ) {
-            this.id = id;
-            this.name = name == null ? "" : name;
-        }
-
-        private void addBooking(
-                @Nullable String updatedName,
-                long amount
-        ) {
-            if (name.isEmpty()
-                    && updatedName != null
-                    && !updatedName.isEmpty()) {
-                name = updatedName;
-            }
-
-            bookingCount++;
-
-            totalValue = safeAdd(
-                    totalValue,
-                    amount
+            return new FilterState(
+                    period,
+                    from,
+                    to,
+                    branchId,
+                    groupBy
             );
         }
+
+        private boolean isValid() {
+
+            return containsValue(
+                    PERIOD_VALUES,
+                    period
+            )
+                    && AdminStatisticsRemoteRepository
+                    .validateFilters(
+                            from,
+                            to,
+                            branchId,
+                            groupBy
+                    ) == null;
+        }
+
+        private Bundle toBundle() {
+
+            Bundle bundle = new Bundle();
+
+            bundle.putString("period", period);
+            bundle.putString("from", from);
+            bundle.putString("to", to);
+            bundle.putString("branchId", branchId);
+            bundle.putString("groupBy", groupBy);
+
+            return bundle;
+        }
+
+        @Nullable
+        private static FilterState fromBundle(
+                @Nullable Bundle bundle
+        ) {
+            if (bundle == null) {
+                return null;
+            }
+
+            String period = bundle.getString("period");
+            String from = bundle.getString("from");
+            String to = bundle.getString("to");
+            String branchId = bundle.getString("branchId");
+            String groupBy = bundle.getString("groupBy");
+
+            if (period == null
+                    || from == null
+                    || to == null
+                    || groupBy == null) {
+
+                return null;
+            }
+
+            FilterState state = new FilterState(
+                    period,
+                    from,
+                    to,
+                    branchId,
+                    groupBy
+            );
+
+            return state.isValid()
+                    ? state
+                    : null;
+        }
     }
 
-    private static final class StatisticsResult {
+    private static final class BranchOption {
 
-        private int totalBookings;
-        private int pendingBookings;
-        private int confirmedBookings;
-        private int completedBookings;
-        private int cancelledBookings;
+        private final String id;
 
-        private int invalidDateCount;
-        private int invalidPriceCount;
-        private int missingBarberIdCount;
-        private int missingServiceIdCount;
+        private final String label;
 
-        private long completedValue;
+        private BranchOption(
+                @Nullable String id,
+                @NonNull String label
+        ) {
+            this.id = id;
+            this.label = label;
+        }
+    }
 
-        private final List<AdminStatisticsRankingAdapter.RankingItem>
-                barberRankings = new ArrayList<>();
+    private static final class StatisticsBatch {
 
-        private final List<AdminStatisticsRankingAdapter.RankingItem>
-                serviceRankings = new ArrayList<>();
+        private final int version;
+
+        private final FilterState filters;
+
+        private int remainingRequests = 5;
+
+        private AdminStatisticsResponse.BookingStatistics bookings;
+
+        private AdminStatisticsResponse.BarberStatistics barbers;
+
+        private AdminStatisticsResponse.BranchStatistics branches;
+
+        private AdminStatisticsRemoteRepository.ServiceStatistics services;
+
+        private List<BranchResponse> branchList;
+
+        private String bookingError;
+
+        private String barberError;
+
+        private String branchError;
+
+        private String serviceError;
+
+        private String branchListError;
+
+        private StatisticsBatch(
+                int version,
+                @NonNull FilterState filters
+        ) {
+            this.version = version;
+            this.filters = filters.copy();
+        }
+    }
+
+    private interface RequestStarter<T> {
+
+        void start(
+                AdminStatisticsRemoteRepository.ResultCallback<T>
+                        callback
+        );
+    }
+
+    private interface ResultConsumer<T> {
+
+        void accept(T data);
     }
 
     @Override
@@ -232,11 +332,14 @@ public class AdminStatisticsActivity extends AppCompatActivity {
 
         sessionManager = new SessionManager(this);
 
+        screenSession =
+                sessionManager.getSessionSnapshot();
+
         if (!ensureAdminSession()) {
             return;
         }
 
-        restoreState(savedInstanceState);
+        restoreFilters(savedInstanceState);
 
         EdgeToEdge.enable(this);
 
@@ -247,19 +350,23 @@ public class AdminStatisticsActivity extends AppCompatActivity {
         setupWindowInsets();
         initViews();
         setupRecyclerViews();
-        setupPeriodFilter();
+        setupFilters();
         setupListeners();
 
         initialized = true;
 
-        loadStatistics();
+        bindFilterControls();
+
+        setFiltersExpanded(filtersExpanded);
+
+        loadStatistics(false);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (!initialized || redirectingToLogin) {
+        if (!initialized || !isActivityActive()) {
             return;
         }
 
@@ -267,48 +374,33 @@ public class AdminStatisticsActivity extends AppCompatActivity {
             return;
         }
 
-        if (hasResumedOnce) {
-            loadStatistics();
+        if (hasResumedOnce && !loading) {
+
+            loadStatistics(false);
         }
 
         hasResumedOnce = true;
     }
 
-    private void restoreState(
-            @Nullable Bundle savedInstanceState
-    ) {
-        if (savedInstanceState == null) {
-            return;
-        }
-
-        String restoredPeriod = savedInstanceState.getString(
-                STATE_PERIOD
-        );
-
-        if (isValidPeriod(restoredPeriod)) {
-            selectedPeriod = restoredPeriod;
-        }
-    }
-
     private void setupWindowInsets() {
-        View root = findViewById(
-                R.id.adminStatisticsRoot
-        );
 
-        final int initialLeft = root.getPaddingLeft();
-        final int initialTop = root.getPaddingTop();
-        final int initialRight = root.getPaddingRight();
-        final int initialBottom = root.getPaddingBottom();
+        View root = view(R.id.adminStatisticsRoot);
+
+        int initialLeft = root.getPaddingLeft();
+        int initialTop = root.getPaddingTop();
+        int initialRight = root.getPaddingRight();
+        int initialBottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
-                (view, windowInsets) -> {
+                (v, windowInsets) -> {
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat.Type.systemBars()
+                            );
 
-                    view.setPadding(
+                    v.setPadding(
                             initialLeft + insets.left,
                             initialTop + insets.top,
                             initialRight + insets.right,
@@ -323,520 +415,450 @@ public class AdminStatisticsActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        toolbarStatistics = findViewById(
-                R.id.toolbarAdminStatistics
-        );
 
         actPeriod = findViewById(
                 R.id.actAdminStatisticsPeriod
         );
 
-        txtPeriodDescription = findViewById(
-                R.id.txtAdminStatisticsPeriodDescription
+        actBranch = findViewById(
+                R.id.actAdminStatisticsBranch
         );
 
-        txtRevenue = findViewById(
-                R.id.txtAdminStatisticsRevenue
+        actGroupBy = findViewById(
+                R.id.actAdminStatisticsGroupBy
         );
 
-        txtRevenueBookingCount = findViewById(
-                R.id.txtAdminStatisticsRevenueBookingCount
+        seriesContainer = findViewById(
+                R.id.containerAdminStatisticsSeries
         );
 
-        txtTotalBookings = findViewById(
-                R.id.txtAdminStatisticsTotalBookings
-        );
+        actPeriod.setSaveEnabled(false);
+        actBranch.setSaveEnabled(false);
+        actGroupBy.setSaveEnabled(false);
 
-        txtCompletedBookings = findViewById(
-                R.id.txtAdminStatisticsCompletedBookings
-        );
+        view(R.id.tilAdminStatisticsPeriod)
+                .setSaveEnabled(false);
 
-        txtPendingBookings = findViewById(
-                R.id.txtAdminStatisticsPendingBookings
-        );
+        view(R.id.tilAdminStatisticsBranch)
+                .setSaveEnabled(false);
 
-        txtConfirmedBookings = findViewById(
-                R.id.txtAdminStatisticsConfirmedBookings
-        );
-
-        txtCancelledBookings = findViewById(
-                R.id.txtAdminStatisticsCancelledBookings
-        );
-
-        txtCompletionRate = findViewById(
-                R.id.txtAdminStatisticsCompletionRate
-        );
-
-        txtCancellationRate = findViewById(
-                R.id.txtAdminStatisticsCancellationRate
-        );
-
-        txtBarbersEmpty = findViewById(
-                R.id.txtAdminStatisticsBarbersEmpty
-        );
-
-        txtServicesEmpty = findViewById(
-                R.id.txtAdminStatisticsServicesEmpty
-        );
-
-        txtDataNote = findViewById(
-                R.id.txtAdminStatisticsDataNote
-        );
-
-        txtEmptyMessage = findViewById(
-                R.id.txtAdminStatisticsEmptyMessage
-        );
-
-        txtErrorMessage = findViewById(
-                R.id.txtAdminStatisticsErrorMessage
-        );
-
-        progressHeader = findViewById(
-                R.id.progressAdminStatisticsHeader
-        );
-
-        progressCompletionRate = findViewById(
-                R.id.progressAdminStatisticsCompletionRate
-        );
-
-        progressCancellationRate = findViewById(
-                R.id.progressAdminStatisticsCancellationRate
-        );
-
-        recyclerBarbers = findViewById(
-                R.id.recyclerAdminStatisticsBarbers
-        );
-
-        recyclerServices = findViewById(
-                R.id.recyclerAdminStatisticsServices
-        );
-
-        scrollContent = findViewById(
-                R.id.scrollAdminStatisticsContent
-        );
-
-        layoutLoading = findViewById(
-                R.id.layoutAdminStatisticsLoading
-        );
-
-        layoutEmpty = findViewById(
-                R.id.layoutAdminStatisticsEmpty
-        );
-
-        layoutError = findViewById(
-                R.id.layoutAdminStatisticsError
-        );
-
-        btnRefresh = findViewById(
-                R.id.btnAdminStatisticsRefresh
-        );
-
-        btnEmptyRefresh = findViewById(
-                R.id.btnAdminStatisticsEmptyRefresh
-        );
-
-        btnRetry = findViewById(
-                R.id.btnAdminStatisticsRetry
-        );
+        view(R.id.tilAdminStatisticsGroupBy)
+                .setSaveEnabled(false);
     }
 
     private void setupRecyclerViews() {
-        barberRankingAdapter =
+
+        barberAdapter =
                 new AdminStatisticsRankingAdapter(
-                        AdminStatisticsRankingAdapter.RankingType.BARBER
+                        AdminStatisticsRankingAdapter
+                                .RankingType.BARBER
                 );
 
-        serviceRankingAdapter =
+        serviceAdapter =
                 new AdminStatisticsRankingAdapter(
-                        AdminStatisticsRankingAdapter.RankingType.SERVICE
+                        AdminStatisticsRankingAdapter
+                                .RankingType.SERVICE
                 );
 
-        recyclerBarbers.setLayoutManager(
-                new LinearLayoutManager(this)
+        branchAdapter =
+                new AdminStatisticsRankingAdapter(
+                        AdminStatisticsRankingAdapter
+                                .RankingType.BRANCH
+                );
+
+        setupRecycler(
+                R.id.recyclerAdminStatisticsBarbers,
+                barberAdapter
         );
 
-        recyclerBarbers.setAdapter(
-                barberRankingAdapter
+        setupRecycler(
+                R.id.recyclerAdminStatisticsServices,
+                serviceAdapter
         );
 
-        recyclerBarbers.setHasFixedSize(false);
-        recyclerBarbers.setNestedScrollingEnabled(false);
-
-        recyclerServices.setLayoutManager(
-                new LinearLayoutManager(this)
+        setupRecycler(
+                R.id.recyclerAdminStatisticsBranches,
+                branchAdapter
         );
-
-        recyclerServices.setAdapter(
-                serviceRankingAdapter
-        );
-
-        recyclerServices.setHasFixedSize(false);
-        recyclerServices.setNestedScrollingEnabled(false);
     }
 
-    private void setupPeriodFilter() {
+    private void setupRecycler(
+            int recyclerId,
+            @NonNull AdminStatisticsRankingAdapter adapter
+    ) {
+        RecyclerView recycler =
+                findViewById(recyclerId);
+
+        recycler.setLayoutManager(
+                new LinearLayoutManager(this)
+        );
+
+        recycler.setNestedScrollingEnabled(false);
+
+        recycler.setHasFixedSize(false);
+
+        recycler.setAdapter(adapter);
+    }
+
+    private void setupFilters() {
+
         actPeriod.setAdapter(
                 new ArrayAdapter<>(
                         this,
-                        android.R.layout.simple_list_item_1,
+                        android.R.layout.simple_dropdown_item_1line,
                         PERIOD_LABELS
                 )
         );
 
-        updatePeriodLabel();
-    }
+        actGroupBy.setAdapter(
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_dropdown_item_1line,
+                        GROUP_LABELS
+                )
+        );
 
-    private void setupListeners() {
-        toolbarStatistics.setNavigationOnClickListener(
-                view -> finish()
+        actPeriod.setKeyListener(null);
+        actBranch.setKeyListener(null);
+        actGroupBy.setKeyListener(null);
+
+        actPeriod.setOnClickListener(
+                v -> {
+
+                    if (!loading) {
+                        actPeriod.showDropDown();
+                    }
+                }
+        );
+
+        actBranch.setOnClickListener(
+                v -> {
+
+                    if (!loading) {
+                        actBranch.showDropDown();
+                    }
+                }
+        );
+
+        actGroupBy.setOnClickListener(
+                v -> {
+
+                    if (!loading) {
+                        actGroupBy.showDropDown();
+                    }
+                }
         );
 
         actPeriod.setOnItemClickListener(
-                (parent, view, position, id) -> {
+                (parent, selectedView, position, id) -> {
 
-                    if (loading
+                    if (bindingFilters
+                            || loading
                             || position < 0
                             || position >= PERIOD_VALUES.length) {
-                        updatePeriodLabel();
+
                         return;
                     }
 
-                    String newPeriod = PERIOD_VALUES[position];
-
-                    if (newPeriod.equals(selectedPeriod)) {
-                        updatePeriodLabel();
-                        return;
-                    }
-
-                    selectedPeriod = newPeriod;
-
-                    updatePeriodLabel();
-                    loadStatistics();
+                    selectPeriod(
+                            PERIOD_VALUES[position]
+                    );
                 }
         );
 
-        btnRefresh.setOnClickListener(
-                view -> loadStatistics()
+        actBranch.setOnItemClickListener(
+                (parent, selectedView, position, id) -> {
+
+                    if (bindingFilters
+                            || loading
+                            || position < 0
+                            || position >= branchOptions.size()) {
+
+                        return;
+                    }
+
+                    draftFilters.branchId =
+                            branchOptions.get(position).id;
+
+                    hideFilterError();
+                }
         );
 
-        btnEmptyRefresh.setOnClickListener(
-                view -> loadStatistics()
-        );
+        actGroupBy.setOnItemClickListener(
+                (parent, selectedView, position, id) -> {
 
-        btnRetry.setOnClickListener(
-                view -> loadStatistics()
+                    if (bindingFilters
+                            || loading
+                            || position < 0
+                            || position >= GROUP_VALUES.length) {
+
+                        return;
+                    }
+
+                    draftFilters.groupBy =
+                            GROUP_VALUES[position];
+
+                    hideFilterError();
+                }
         );
     }
 
-    private void updatePeriodLabel() {
-        for (int i = 0; i < PERIOD_VALUES.length; i++) {
-            if (PERIOD_VALUES[i].equals(selectedPeriod)) {
-                actPeriod.setText(
-                        PERIOD_LABELS[i],
-                        false
+    private void setupListeners() {
+
+        MaterialToolbar toolbar =
+                findViewById(
+                        R.id.toolbarAdminStatistics
                 );
-                return;
-            }
+
+        toolbar.setNavigationOnClickListener(
+                v -> finish()
+        );
+
+        view(R.id.btnAdminStatisticsToggleFilters)
+                .setOnClickListener(
+                        v -> setFiltersExpanded(
+                                !filtersExpanded
+                        )
+                );
+
+        view(R.id.btnAdminStatisticsApplyFilters)
+                .setOnClickListener(
+                        v -> applyFilters()
+                );
+
+        view(R.id.btnAdminStatisticsResetFilters)
+                .setOnClickListener(
+                        v -> resetFilters()
+                );
+
+        view(R.id.btnAdminStatisticsFromDate)
+                .setOnClickListener(
+                        v -> showDatePicker(true)
+                );
+
+        view(R.id.btnAdminStatisticsToDate)
+                .setOnClickListener(
+                        v -> showDatePicker(false)
+                );
+
+        view(R.id.btnAdminStatisticsRefresh)
+                .setOnClickListener(
+                        v -> loadStatistics(false)
+                );
+
+        view(R.id.btnAdminStatisticsEmptyRefresh)
+                .setOnClickListener(
+                        v -> loadStatistics(false)
+                );
+
+        view(R.id.btnAdminStatisticsRetry)
+                .setOnClickListener(
+                        v -> loadStatistics(false)
+                );
+
+        view(R.id.btnAdminStatisticsSeriesPrevious)
+                .setOnClickListener(
+                        v -> changeSeriesPage(-1)
+                );
+
+        view(R.id.btnAdminStatisticsSeriesNext)
+                .setOnClickListener(
+                        v -> changeSeriesPage(1)
+                );
+    }
+
+    @NonNull
+    private static FilterState createDefaultFilters() {
+
+        AdminStatisticsRemoteRepository.DateRange range =
+                AdminStatisticsRemoteRepository.buildDateRange(
+                        AdminStatisticsRemoteRepository
+                                .PERIOD_THIS_MONTH
+                );
+
+        if (range == null) {
+
+            throw new IllegalStateException(
+                    "Không thể tạo khoảng thời gian mặc định."
+            );
         }
 
-        selectedPeriod = PERIOD_THIS_MONTH;
-
-        actPeriod.setText(
-                "Tháng này",
-                false
+        return new FilterState(
+                AdminStatisticsRemoteRepository.PERIOD_THIS_MONTH,
+                range.getFrom(),
+                range.getTo(),
+                null,
+                AdminStatisticsRemoteRepository.GROUP_BY_DAY
         );
     }
 
-    private void loadStatistics() {
-        if (!ensureAdminSession()
-                || executor.isShutdown()) {
+    private void restoreFilters(
+            @Nullable Bundle state
+    ) {
+        appliedFilters = createDefaultFilters();
+
+        draftFilters = appliedFilters.copy();
+
+        if (state == null
+                || !Objects.equals(
+                screenSession.getGeneration(),
+                state.getString(STATE_GENERATION)
+        )) {
+
             return;
         }
 
-        String expectedAdminId = normalize(
-                sessionManager.getUserId()
-        );
-
-        String requestedPeriod = selectedPeriod;
-
-        int currentVersion = ++loadVersion;
-
-        loading = true;
-
-        actPeriod.setEnabled(false);
-        btnRefresh.setEnabled(false);
-
-        setContentState(
-                ContentState.LOADING
-        );
-
-        executor.execute(() -> {
-            try {
-                List<Booking> bookings =
-                        BookingRepository.getBookingsForAdmin(
-                                getApplicationContext()
-                        );
-
-                PeriodRange periodRange =
-                        buildPeriodRange(requestedPeriod);
-
-                StatisticsResult result =
-                        calculateStatistics(
-                                bookings,
-                                periodRange
-                        );
-
-                runOnUiThread(() -> {
-                    if (!canHandleResult(
-                            currentVersion,
-                            expectedAdminId
-                    )) {
-                        return;
-                    }
-
-                    loading = false;
-
-                    bindStatistics(
-                            result,
-                            periodRange
-                    );
-
-                    updateControlAvailability();
-
-                    if (result.totalBookings == 0) {
-                        showEmptyState(
-                                result,
-                                periodRange
-                        );
-                    } else {
-                        setContentState(
-                                ContentState.CONTENT
-                        );
-                    }
-                });
-
-            } catch (RuntimeException exception) {
-                Log.e(
-                        TAG,
-                        "Không thể tổng hợp dữ liệu thống kê.",
-                        exception
+        FilterState restoredApplied =
+                FilterState.fromBundle(
+                        state.getBundle(STATE_APPLIED)
                 );
 
-                runOnUiThread(() -> {
-                    if (!canHandleResult(
-                            currentVersion,
-                            expectedAdminId
-                    )) {
-                        return;
-                    }
+        if (restoredApplied != null) {
 
-                    loading = false;
-
-                    barberRankingAdapter.clearRankings();
-                    serviceRankingAdapter.clearRankings();
-
-                    txtErrorMessage.setText(
-                            "Không thể tải dữ liệu thống kê. "
-                                    + "Vui lòng thử lại."
-                    );
-
-                    updateControlAvailability();
-
-                    setContentState(
-                            ContentState.ERROR
-                    );
-                });
-            }
-        });
-    }
-
-    @NonNull
-    private static StatisticsResult calculateStatistics(
-            @NonNull List<Booking> bookings,
-            @NonNull PeriodRange range
-    ) {
-        StatisticsResult result =
-                new StatisticsResult();
-
-        Map<String, RankingAccumulator> barberMap =
-                new HashMap<>();
-
-        Map<String, RankingAccumulator> serviceMap =
-                new HashMap<>();
-
-        SimpleDateFormat dateParser =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
-
-        dateParser.setLenient(false);
-
-        for (Booking booking : bookings) {
-            if (booking == null) {
-                continue;
-            }
-
-            String bookingDate = normalize(
-                    booking.getBookingDate()
-            );
-
-            if (!isValidBookingDate(
-                    bookingDate,
-                    dateParser
-            )) {
-                result.invalidDateCount++;
-                continue;
-            }
-
-            if (!range.contains(bookingDate)) {
-                continue;
-            }
-
-            result.totalBookings++;
-
-            String status = booking.getStatus();
-
-            if (Booking.STATUS_PENDING.equals(status)) {
-                result.pendingBookings++;
-
-            } else if (Booking.STATUS_CONFIRMED.equals(status)) {
-                result.confirmedBookings++;
-
-            } else if (Booking.STATUS_CANCELLED.equals(status)) {
-                result.cancelledBookings++;
-
-            } else if (Booking.STATUS_COMPLETED.equals(status)) {
-                result.completedBookings++;
-
-                long amount = booking.getTotalPrice();
-
-                if (amount < 0L) {
-                    result.invalidPriceCount++;
-                    amount = 0L;
-                }
-
-                result.completedValue = safeAdd(
-                        result.completedValue,
-                        amount
-                );
-
-                String barberId = normalize(
-                        booking.getBarberId()
-                );
-
-                if (barberId == null) {
-                    result.missingBarberIdCount++;
-                } else {
-                    RankingAccumulator barber =
-                            barberMap.get(barberId);
-
-                    if (barber == null) {
-                        barber = new RankingAccumulator(
-                                barberId,
-                                normalize(
-                                        booking.getBarberName()
-                                )
-                        );
-
-                        barberMap.put(
-                                barberId,
-                                barber
-                        );
-                    }
-
-                    barber.addBooking(
-                            normalize(
-                                    booking.getBarberName()
-                            ),
-                            amount
-                    );
-                }
-
-                String serviceId = normalize(
-                        booking.getServiceId()
-                );
-
-                if (serviceId == null) {
-                    result.missingServiceIdCount++;
-                } else {
-                    RankingAccumulator service =
-                            serviceMap.get(serviceId);
-
-                    if (service == null) {
-                        service = new RankingAccumulator(
-                                serviceId,
-                                normalize(
-                                        booking.getServiceName()
-                                )
-                        );
-
-                        serviceMap.put(
-                                serviceId,
-                                service
-                        );
-                    }
-
-                    service.addBooking(
-                            normalize(
-                                    booking.getServiceName()
-                            ),
-                            amount
-                    );
-                }
-            }
+            appliedFilters = restoredApplied;
         }
 
-        result.barberRankings.addAll(
-                buildRankingItems(barberMap)
+        FilterState restoredDraft =
+                FilterState.fromBundle(
+                        state.getBundle(STATE_DRAFT)
+                );
+
+        draftFilters =
+                restoredDraft == null
+                        ? appliedFilters.copy()
+                        : restoredDraft;
+
+        seriesPage = Math.max(
+                0,
+                state.getInt(STATE_PAGE, 0)
         );
 
-        result.serviceRankings.addAll(
-                buildRankingItems(serviceMap)
-        );
-
-        return result;
+        filtersExpanded =
+                state.getBoolean(
+                        STATE_FILTERS_EXPANDED,
+                        false
+                );
     }
 
-    @NonNull
-    private static List<AdminStatisticsRankingAdapter.RankingItem>
-    buildRankingItems(
-            @NonNull Map<String, RankingAccumulator> rankingMap
+    private void selectPeriod(
+            @NonNull String period
     ) {
-        List<AdminStatisticsRankingAdapter.RankingItem> items =
-                new ArrayList<>();
+        if (!containsValue(
+                PERIOD_VALUES,
+                period
+        )) {
 
-        for (RankingAccumulator item : rankingMap.values()) {
-            items.add(
-                    new AdminStatisticsRankingAdapter.RankingItem(
-                            item.id,
-                            item.name,
-                            item.bookingCount,
-                            item.totalValue
-                    )
-            );
+            return;
         }
 
-        Collections.sort(
-                items,
+        if (!AdminStatisticsRemoteRepository
+                .PERIOD_CUSTOM.equals(period)) {
+
+            AdminStatisticsRemoteRepository.DateRange range =
+                    AdminStatisticsRemoteRepository
+                            .buildDateRange(period);
+
+            if (range == null) {
+
+                showFilterError(
+                        "Không thể tạo khoảng thời gian."
+                );
+
+                bindFilterControls();
+
+                return;
+            }
+
+            draftFilters.from = range.getFrom();
+
+            draftFilters.to = range.getTo();
+        }
+
+        draftFilters.period = period;
+
+        bindFilterControls();
+
+        hideFilterError();
+    }
+
+    private void bindFilterControls() {
+
+        bindingFilters = true;
+
+        actPeriod.setText(
+                findLabel(
+                        draftFilters.period,
+                        PERIOD_VALUES,
+                        PERIOD_LABELS
+                ),
+                false
+        );
+
+        actGroupBy.setText(
+                findLabel(
+                        draftFilters.groupBy,
+                        GROUP_VALUES,
+                        GROUP_LABELS
+                ),
+                false
+        );
+
+        bindBranchOptions();
+
+        text(R.id.btnAdminStatisticsFromDate)
+                .setText(
+                        formatDate(
+                                draftFilters.from
+                        )
+                );
+
+        text(R.id.btnAdminStatisticsToDate)
+                .setText(
+                        formatDate(
+                                draftFilters.to
+                        )
+                );
+
+        visible(
+                R.id.layoutAdminStatisticsCustomRange,
+                AdminStatisticsRemoteRepository
+                        .PERIOD_CUSTOM.equals(
+                                draftFilters.period
+                        )
+        );
+
+        bindingFilters = false;
+
+        updatePeriodDescription();
+    }
+
+    private void bindBranchOptions() {
+
+        branchOptions.clear();
+
+        branchOptions.add(
+                new BranchOption(
+                        null,
+                        "Tất cả chi nhánh"
+                )
+        );
+
+        List<BranchResponse> sortedBranches =
+                new ArrayList<>(
+                        availableBranches
+                );
+
+        sortedBranches.sort(
                 (first, second) -> {
 
-                    int byCount = Integer.compare(
-                            second.getCompletedBookingCount(),
-                            first.getCompletedBookingCount()
-                    );
+                    int comparison =
+                            safeText(first.getName())
+                                    .compareToIgnoreCase(
+                                            safeText(second.getName())
+                                    );
 
-                    if (byCount != 0) {
-                        return byCount;
-                    }
-
-                    int byValue = Long.compare(
-                            second.getTotalValue(),
-                            first.getTotalValue()
-                    );
-
-                    if (byValue != 0) {
-                        return byValue;
+                    if (comparison != 0) {
+                        return comparison;
                     }
 
                     return first.getId().compareTo(
@@ -845,387 +867,1731 @@ public class AdminStatisticsActivity extends AppCompatActivity {
                 }
         );
 
-        return items;
-    }
+        for (BranchResponse branch : sortedBranches) {
 
-    @NonNull
-    private static PeriodRange buildPeriodRange(
-            @NonNull String period
-    ) {
-        if (PERIOD_ALL.equals(period)) {
-            return new PeriodRange(
-                    null,
-                    null,
-                    "Tất cả ngày hẹn hợp lệ"
-            );
-        }
+            String label =
+                    safeText(branch.getName());
 
-        Calendar start = Calendar.getInstance();
-        Calendar end = (Calendar) start.clone();
+            if (!branch.isActive()) {
 
-        if (PERIOD_TODAY.equals(period)) {
-            end = (Calendar) start.clone();
+                label += " (Ngừng hoạt động)";
+            }
 
-        } else if (PERIOD_LAST_7_DAYS.equals(period)) {
-            start.add(
-                    Calendar.DAY_OF_YEAR,
-                    -6
-            );
+            boolean duplicateName = false;
 
-        } else if (PERIOD_LAST_MONTH.equals(period)) {
-            start.add(
-                    Calendar.MONTH,
-                    -1
-            );
+            for (BranchResponse other : sortedBranches) {
 
-            start.set(
-                    Calendar.DAY_OF_MONTH,
-                    1
-            );
+                if (!sameBranchId(
+                        branch.getId(),
+                        other.getId()
+                ) && safeText(branch.getName())
+                        .equalsIgnoreCase(
+                                safeText(other.getName())
+                        )) {
 
-            end = (Calendar) start.clone();
+                    duplicateName = true;
 
-            end.set(
-                    Calendar.DAY_OF_MONTH,
-                    end.getActualMaximum(
-                            Calendar.DAY_OF_MONTH
-                    )
-            );
+                    break;
+                }
+            }
 
-        } else if (PERIOD_THIS_YEAR.equals(period)) {
-            start.set(
-                    Calendar.DAY_OF_YEAR,
-                    1
-            );
+            if (duplicateName) {
 
-            end.set(
-                    Calendar.MONTH,
-                    Calendar.DECEMBER
-            );
+                label += " [" + branch.getId() + "]";
+            }
 
-            end.set(
-                    Calendar.DAY_OF_MONTH,
-                    31
-            );
-
-        } else {
-            start.set(
-                    Calendar.DAY_OF_MONTH,
-                    1
-            );
-
-            end.set(
-                    Calendar.DAY_OF_MONTH,
-                    end.getActualMaximum(
-                            Calendar.DAY_OF_MONTH
+            branchOptions.add(
+                    new BranchOption(
+                            branch.getId(),
+                            label
                     )
             );
         }
 
-        SimpleDateFormat storageFormat =
-                new SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        Locale.US
-                );
-
-        SimpleDateFormat displayFormat =
-                new SimpleDateFormat(
-                        "dd/MM/yyyy",
-                        VIETNAM_LOCALE
-                );
-
-        String startDate = storageFormat.format(
-                start.getTime()
+        addMissingBranchOption(
+                appliedFilters.branchId
         );
 
-        String endDate = storageFormat.format(
-                end.getTime()
+        addMissingBranchOption(
+                draftFilters.branchId
         );
 
-        String description =
-                displayFormat.format(start.getTime())
-                        + " – "
-                        + displayFormat.format(end.getTime());
+        List<String> labels =
+                new ArrayList<>();
 
-        return new PeriodRange(
-                startDate,
-                endDate,
-                description
-        );
-    }
+        for (BranchOption option : branchOptions) {
 
-    private static boolean isValidBookingDate(
-            @Nullable String dateText,
-            @NonNull SimpleDateFormat formatter
-    ) {
-        if (dateText == null
-                || !dateText.matches(
-                "[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        )) {
-            return false;
+            labels.add(option.label);
         }
 
-        try {
-            Date parsed = formatter.parse(dateText);
-
-            return parsed != null
-                    && dateText.equals(
-                    formatter.format(parsed)
-            );
-
-        } catch (ParseException exception) {
-            return false;
-        }
-    }
-
-    private void bindStatistics(
-            @NonNull StatisticsResult result,
-            @NonNull PeriodRange range
-    ) {
-        txtPeriodDescription.setText(
-                range.description
-        );
-
-        txtRevenue.setText(
-                formatMoney(
-                        result.completedValue
+        actBranch.setAdapter(
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_dropdown_item_1line,
+                        labels
                 )
         );
 
-        txtRevenueBookingCount.setText(
-                formatCount(
-                        result.completedBookings
-                ) + " lịch hẹn hoàn thành"
+        actBranch.setText(
+                resolveBranchLabel(
+                        draftFilters.branchId
+                ),
+                false
         );
-
-        txtTotalBookings.setText(
-                formatCount(result.totalBookings)
-        );
-
-        txtCompletedBookings.setText(
-                formatCount(result.completedBookings)
-        );
-
-        txtPendingBookings.setText(
-                formatCount(result.pendingBookings)
-        );
-
-        txtConfirmedBookings.setText(
-                formatCount(result.confirmedBookings)
-        );
-
-        txtCancelledBookings.setText(
-                formatCount(result.cancelledBookings)
-        );
-
-        double completionRate = calculatePercentage(
-                result.completedBookings,
-                result.totalBookings
-        );
-
-        double cancellationRate = calculatePercentage(
-                result.cancelledBookings,
-                result.totalBookings
-        );
-
-        txtCompletionRate.setText(
-                formatPercentage(completionRate)
-        );
-
-        txtCancellationRate.setText(
-                formatPercentage(cancellationRate)
-        );
-
-        progressCompletionRate.setProgress(
-                (int) Math.round(completionRate)
-        );
-
-        progressCancellationRate.setProgress(
-                (int) Math.round(cancellationRate)
-        );
-
-        barberRankingAdapter.updateRankings(
-                result.barberRankings
-        );
-
-        serviceRankingAdapter.updateRankings(
-                result.serviceRankings
-        );
-
-        boolean hasBarberRankings =
-                !result.barberRankings.isEmpty();
-
-        recyclerBarbers.setVisibility(
-                hasBarberRankings
-                        ? View.VISIBLE
-                        : View.GONE
-        );
-
-        txtBarbersEmpty.setVisibility(
-                hasBarberRankings
-                        ? View.GONE
-                        : View.VISIBLE
-        );
-
-        boolean hasServiceRankings =
-                !result.serviceRankings.isEmpty();
-
-        recyclerServices.setVisibility(
-                hasServiceRankings
-                        ? View.VISIBLE
-                        : View.GONE
-        );
-
-        txtServicesEmpty.setVisibility(
-                hasServiceRankings
-                        ? View.GONE
-                        : View.VISIBLE
-        );
-
-        updateDataNote(result);
     }
 
-    private void updateDataNote(
-            @NonNull StatisticsResult result
+    private void addMissingBranchOption(
+            @Nullable String branchId
     ) {
-        StringBuilder note = new StringBuilder();
-
-        note.append(
-                "Số liệu được tổng hợp từ Booking lưu trên thiết bị. "
-        );
-
-        note.append(
-                "Giá trị Booking hoàn thành chỉ là ước tính, "
-                        + "chưa đối soát thanh toán."
-        );
-
-        if (result.invalidDateCount > 0) {
-            note.append(
-                    "\nĐã bỏ qua "
-                            + formatCount(result.invalidDateCount)
-                            + " Booking có ngày hẹn không hợp lệ."
-            );
+        if (branchId == null) {
+            return;
         }
 
-        if (result.invalidPriceCount > 0) {
-            note.append(
-                    "\nCó "
-                            + formatCount(result.invalidPriceCount)
-                            + " Booking hoàn thành có giá trị âm. "
-                            + "Các giá trị này không được cộng vào tổng tiền."
-            );
+        for (BranchOption option : branchOptions) {
+
+            if (sameBranchId(
+                    branchId,
+                    option.id
+            )) {
+
+                return;
+            }
         }
 
-        if (result.missingBarberIdCount > 0) {
-            note.append(
-                    "\nCó "
-                            + formatCount(result.missingBarberIdCount)
-                            + " Booking hoàn thành thiếu mã Barber, "
-                            + "không được đưa vào bảng xếp hạng Barber."
-            );
-        }
-
-        if (result.missingServiceIdCount > 0) {
-            note.append(
-                    "\nCó "
-                            + formatCount(result.missingServiceIdCount)
-                            + " Booking hoàn thành thiếu mã dịch vụ, "
-                            + "không được đưa vào bảng xếp hạng dịch vụ."
-            );
-        }
-
-        txtDataNote.setText(
-                note.toString()
+        branchOptions.add(
+                new BranchOption(
+                        branchId,
+                        "Chi nhánh: " + branchId
+                )
         );
     }
 
-    private void showEmptyState(
-            @NonNull StatisticsResult result,
-            @NonNull PeriodRange range
+    @NonNull
+    private String resolveBranchLabel(
+            @Nullable String branchId
     ) {
-        String message =
-                "Không có Booking trong khoảng thời gian đã chọn: "
-                        + range.description
-                        + ".";
+        if (branchId == null) {
 
-        if (result.invalidDateCount > 0) {
-            message += "\nĐã bỏ qua "
-                    + formatCount(result.invalidDateCount)
-                    + " Booking có ngày hẹn không hợp lệ.";
+            return "Tất cả chi nhánh";
         }
 
-        txtEmptyMessage.setText(message);
+        for (BranchOption option : branchOptions) {
 
-        setContentState(
-                ContentState.EMPTY
+            if (sameBranchId(
+                    branchId,
+                    option.id
+            )) {
+
+                return option.label;
+            }
+        }
+
+        return "Chi nhánh: " + branchId;
+    }
+
+    private void setFiltersExpanded(
+            boolean expanded
+    ) {
+        filtersExpanded = expanded;
+
+        visible(
+                R.id.cardAdminStatisticsFilters,
+                expanded
+        );
+
+        text(R.id.btnAdminStatisticsToggleFilters)
+                .setText(
+                        expanded
+                                ? "Thu gọn"
+                                : "Bộ lọc"
+                );
+
+        if (!expanded) {
+
+            actPeriod.dismissDropDown();
+
+            actBranch.dismissDropDown();
+
+            actGroupBy.dismissDropDown();
+        }
+    }
+
+    private void resetFilters() {
+
+        if (loading || !ensureAdminSession()) {
+            return;
+        }
+
+        draftFilters = createDefaultFilters();
+
+        bindFilterControls();
+
+        hideFilterError();
+    }
+
+    private void applyFilters() {
+
+        if (loading || !ensureAdminSession()) {
+            return;
+        }
+
+        if (!AdminStatisticsRemoteRepository
+                .PERIOD_CUSTOM.equals(
+                        draftFilters.period
+                )) {
+
+            AdminStatisticsRemoteRepository.DateRange range =
+                    AdminStatisticsRemoteRepository.buildDateRange(
+                            draftFilters.period
+                    );
+
+            if (range != null) {
+
+                draftFilters.from =
+                        range.getFrom();
+
+                draftFilters.to =
+                        range.getTo();
+            }
+        }
+
+        String validationError =
+                AdminStatisticsRemoteRepository
+                        .validateFilters(
+                                draftFilters.from,
+                                draftFilters.to,
+                                draftFilters.branchId,
+                                draftFilters.groupBy
+                        );
+
+        if (validationError != null) {
+
+            showFilterError(validationError);
+
+            return;
+        }
+
+        appliedFilters =
+                draftFilters.copy();
+
+        seriesPage = 0;
+
+        hideFilterError();
+
+        setFiltersExpanded(false);
+
+        loadStatistics(true);
+    }
+
+    private void showDatePicker(
+            boolean selectingFrom
+    ) {
+        if (loading
+                || !ensureAdminSession()
+                || !AdminStatisticsRemoteRepository
+                .PERIOD_CUSTOM.equals(
+                        draftFilters.period
+                )) {
+
+            return;
+        }
+
+        if (activeDatePicker != null
+                && activeDatePicker.isShowing()) {
+
+            return;
+        }
+
+        String selectedDate =
+                selectingFrom
+                        ? draftFilters.from
+                        : draftFilters.to;
+
+        Long timestamp =
+                AdminStatisticsResponse.parseDate(
+                        selectedDate
+                );
+
+        Calendar calendar =
+                Calendar.getInstance(UTC_TIME_ZONE);
+
+        if (timestamp != null) {
+
+            calendar.setTimeInMillis(timestamp);
+        }
+
+        DatePickerDialog dialog =
+                new DatePickerDialog(
+                        this,
+                        (datePicker, year, month, day) -> {
+
+                            if (!isActivityActive()
+                                    || !ensureAdminSession()) {
+
+                                return;
+                            }
+
+                            String result =
+                                    String.format(
+                                            Locale.US,
+                                            "%04d-%02d-%02d",
+                                            year,
+                                            month + 1,
+                                            day
+                                    );
+
+                            if (selectingFrom) {
+
+                                draftFilters.from = result;
+
+                            } else {
+
+                                draftFilters.to = result;
+                            }
+
+                            bindFilterControls();
+
+                            String error =
+                                    AdminStatisticsRemoteRepository
+                                            .validateFilters(
+                                                    draftFilters.from,
+                                                    draftFilters.to,
+                                                    draftFilters.branchId,
+                                                    draftFilters.groupBy
+                                            );
+
+                            if (error == null) {
+
+                                hideFilterError();
+
+                            } else {
+
+                                showFilterError(error);
+                            }
+                        },
+                        calendar.get(Calendar.YEAR),
+                        calendar.get(Calendar.MONTH),
+                        calendar.get(Calendar.DAY_OF_MONTH)
+                );
+
+        dialog.setTitle(
+                selectingFrom
+                        ? "Chọn ngày bắt đầu"
+                        : "Chọn ngày kết thúc"
+        );
+
+        activeDatePicker = dialog;
+
+        dialog.setOnDismissListener(
+                dismissed -> {
+
+                    if (activeDatePicker == dialog) {
+
+                        activeDatePicker = null;
+                    }
+                }
+        );
+
+        dialog.show();
+    }
+
+    private void showFilterError(
+            @NonNull String message
+    ) {
+        text(R.id.txtAdminStatisticsFilterError)
+                .setText(message);
+
+        visible(
+                R.id.txtAdminStatisticsFilterError,
+                true
         );
     }
 
-    private void updateControlAvailability() {
-        actPeriod.setEnabled(!loading);
-        btnRefresh.setEnabled(!loading);
-        btnEmptyRefresh.setEnabled(!loading);
-        btnRetry.setEnabled(!loading);
+    private void hideFilterError() {
+
+        visible(
+                R.id.txtAdminStatisticsFilterError,
+                false
+        );
+    }
+
+    private void updatePeriodDescription() {
+
+        String description =
+                formatDate(appliedFilters.from)
+                        + " - "
+                        + formatDate(appliedFilters.to)
+                        + "\n"
+                        + resolveBranchLabel(
+                        appliedFilters.branchId
+                )
+                        + " · "
+                        + findLabel(
+                        appliedFilters.groupBy,
+                        GROUP_VALUES,
+                        GROUP_LABELS
+                );
+
+        text(R.id.txtAdminStatisticsPeriodDescription)
+                .setText(description);
+    }
+
+    private void loadStatistics(
+            boolean resetPage
+    ) {
+        if (!initialized
+                || !isActivityActive()
+                || loading
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        String error =
+                AdminStatisticsRemoteRepository
+                        .validateFilters(
+                                appliedFilters.from,
+                                appliedFilters.to,
+                                appliedFilters.branchId,
+                                appliedFilters.groupBy
+                        );
+
+        if (error != null) {
+
+            showErrorState(error);
+
+            return;
+        }
+
+        if (resetPage) {
+
+            seriesPage = 0;
+        }
+
+        loading = true;
+
+        bookingStatistics = null;
+
+        StatisticsBatch batch =
+                new StatisticsBatch(
+                        ++requestVersion,
+                        appliedFilters
+                );
+
+        currentBatch = batch;
+
+        clearStatisticsViews();
+
+        updatePeriodDescription();
+
+        setContentState(ContentState.LOADING);
+
+        text(R.id.txtAdminStatisticsLoadingMessage)
+                .setText(
+                        "Đang tải dữ liệu thống kê từ hệ thống..."
+                );
+
+        updateControlAvailability();
+
+        FilterState filters = batch.filters;
+
+        this.<AdminStatisticsResponse.BookingStatistics>
+                startRequest(
+                batch,
+                callback ->
+                        AdminStatisticsRemoteRepository
+                                .getBookingStatistics(
+                                        getApplicationContext(),
+                                        filters.from,
+                                        filters.to,
+                                        filters.branchId,
+                                        filters.groupBy,
+                                        callback
+                                ),
+                data -> batch.bookings = data,
+                message -> batch.bookingError = message
+        );
+
+        this.<AdminStatisticsResponse.BarberStatistics>
+                startRequest(
+                batch,
+                callback ->
+                        AdminStatisticsRemoteRepository
+                                .getBarberStatistics(
+                                        getApplicationContext(),
+                                        filters.from,
+                                        filters.to,
+                                        filters.branchId,
+                                        callback
+                                ),
+                data -> batch.barbers = data,
+                message -> batch.barberError = message
+        );
+
+        this.<AdminStatisticsResponse.BranchStatistics>
+                startRequest(
+                batch,
+                callback ->
+                        AdminStatisticsRemoteRepository
+                                .getBranchStatistics(
+                                        getApplicationContext(),
+                                        filters.from,
+                                        filters.to,
+                                        filters.branchId,
+                                        callback
+                                ),
+                data -> batch.branches = data,
+                message -> batch.branchError = message
+        );
+
+        this.<AdminStatisticsRemoteRepository.ServiceStatistics>
+                startRequest(
+                batch,
+                callback ->
+                        AdminStatisticsRemoteRepository
+                                .getServiceStatistics(
+                                        getApplicationContext(),
+                                        filters.from,
+                                        filters.to,
+                                        filters.branchId,
+                                        callback
+                                ),
+                data -> batch.services = data,
+                message -> batch.serviceError = message
+        );
+
+        this.<List<BranchResponse>>
+                startRequest(
+                batch,
+                callback ->
+                        AdminStatisticsRemoteRepository
+                                .getBranches(
+                                        getApplicationContext(),
+                                        callback
+                                ),
+                data -> batch.branchList = data,
+                message -> batch.branchListError = message
+        );
+    }
+
+    private <T> void startRequest(
+            @NonNull StatisticsBatch batch,
+            @NonNull RequestStarter<T> starter,
+            @NonNull ResultConsumer<T> successConsumer,
+            @NonNull ResultConsumer<String> errorConsumer
+    ) {
+        if (!canHandleBatch(batch)) {
+            return;
+        }
+
+        final boolean[] delivered = {false};
+
+        AdminStatisticsRemoteRepository.ResultCallback<T>
+                callback =
+                new AdminStatisticsRemoteRepository
+                        .ResultCallback<T>() {
+
+                    @Override
+                    public void onSuccess(
+                            @NonNull T data
+                    ) {
+                        runOnUiThread(() -> {
+
+                            if (delivered[0]
+                                    || !canHandleBatch(batch)) {
+
+                                return;
+                            }
+
+                            delivered[0] = true;
+
+                            successConsumer.accept(data);
+
+                            completeRequest(batch);
+                        });
+                    }
+
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        runOnUiThread(() -> {
+
+                            if (delivered[0]
+                                    || !canHandleBatch(batch)) {
+
+                                return;
+                            }
+
+                            delivered[0] = true;
+
+                            errorConsumer.accept(
+                                    displayMessage(
+                                            message,
+                                            "Không thể tải dữ liệu."
+                                    )
+                            );
+
+                            completeRequest(batch);
+                        });
+                    }
+                };
+
+        try {
+
+            starter.start(callback);
+
+        } catch (RuntimeException exception) {
+
+            callback.onError(
+                    "Không thể khởi tạo yêu cầu thống kê."
+            );
+        }
+    }
+
+    private void completeRequest(
+            @NonNull StatisticsBatch batch
+    ) {
+        if (!canHandleBatch(batch)) {
+            return;
+        }
+
+        batch.remainingRequests--;
+
+        if (batch.remainingRequests > 0) {
+
+            int completed =
+                    5 - batch.remainingRequests;
+
+            text(R.id.txtAdminStatisticsLoadingMessage)
+                    .setText(
+                            "Đang tải dữ liệu thống kê ("
+                                    + completed
+                                    + "/5)..."
+                    );
+
+            return;
+        }
+
+        loading = false;
+
+        renderStatistics(batch);
+
+        currentBatch = null;
+
+        updateControlAvailability();
+    }
+
+    private void renderStatistics(
+            @NonNull StatisticsBatch batch
+    ) {
+        if (batch.branchList != null) {
+
+            availableBranches =
+                    new ArrayList<>(
+                            batch.branchList
+                    );
+
+        } else {
+
+            availableBranches =
+                    Collections.emptyList();
+        }
+
+        bindFilterControls();
+
+        if (batch.bookings == null
+                || !batch.bookings.isValid()) {
+
+            showErrorState(
+                    displayMessage(
+                            batch.bookingError,
+                            "Không thể tải thống kê lịch hẹn."
+                    )
+            );
+
+            return;
+        }
+
+        bookingStatistics = batch.bookings;
+
+        bindBookingStatistics(batch.bookings);
+
+        bindBarberStatistics(
+                batch.barbers,
+                batch.barberError
+        );
+
+        bindServiceStatistics(
+                batch.services,
+                batch.serviceError
+        );
+
+        bindBranchStatistics(
+                batch.branches,
+                batch.branchError
+        );
+
+        renderSeriesPage();
+
+        List<String> warnings =
+                collectWarnings(batch);
+
+        bindWarnings(warnings);
+
+        text(R.id.txtAdminStatisticsLastUpdated)
+                .setText(
+                        "Lần tải dữ liệu: "
+                                + formatCurrentDateTime()
+                );
+
+        boolean showEmpty =
+                batch.bookings.getTotalBookings() == 0
+                        && barberAdapter.isEmpty()
+                        && serviceAdapter.isEmpty()
+                        && branchAdapter.isEmpty()
+                        && warnings.isEmpty();
+
+        if (showEmpty) {
+
+            text(R.id.txtAdminStatisticsEmptyMessage)
+                    .setText(
+                            "Không có lịch hẹn hoặc dữ liệu "
+                                    + "xếp hạng trong khoảng "
+                                    + "thời gian đã chọn."
+                    );
+
+            setContentState(ContentState.EMPTY);
+
+        } else {
+
+            setContentState(ContentState.CONTENT);
+        }
+    }
+
+    private void bindBookingStatistics(
+            @NonNull AdminStatisticsResponse.BookingStatistics data
+    ) {
+        text(R.id.txtAdminStatisticsRevenue)
+                .setText(
+                        AdminStatisticsRankingAdapter.formatMoney(
+                                data.getEstimatedRevenue()
+                        )
+                );
+
+        text(R.id.txtAdminStatisticsRevenueBookingCount)
+                .setText(
+                        AdminStatisticsRankingAdapter
+                                .formatBookingCount(
+                                        data.getCompletedBookings()
+                                )
+                                + " hẹn hoàn thành"
+                );
+
+        setNumber(
+                R.id.txtAdminStatisticsTotalBookings,
+                data.getTotalBookings()
+        );
+
+        setNumber(
+                R.id.txtAdminStatisticsPendingBookings,
+                data.getPendingBookings()
+        );
+
+        setNumber(
+                R.id.txtAdminStatisticsConfirmedBookings,
+                data.getConfirmedBookings()
+        );
+
+        setNumber(
+                R.id.txtAdminStatisticsInProgressBookings,
+                data.getInProgressBookings()
+        );
+
+        setNumber(
+                R.id.txtAdminStatisticsCompletedBookings,
+                data.getCompletedBookings()
+        );
+
+        setNumber(
+                R.id.txtAdminStatisticsCancelledBookings,
+                data.getCancelledBookings()
+        );
+
+        text(R.id.txtAdminStatisticsCompletionRate)
+                .setText(
+                        AdminStatisticsRankingAdapter
+                                .formatPercentage(
+                                        data.getCompletionRate()
+                                )
+                );
+
+        text(R.id.txtAdminStatisticsCancellationRate)
+                .setText(
+                        AdminStatisticsRankingAdapter
+                                .formatPercentage(
+                                        data.getCancellationRate()
+                                )
+                );
+
+        progress(
+                R.id.progressAdminStatisticsCompletionRate
+        ).setProgress(
+                (int) Math.round(
+                        data.getCompletionRate()
+                )
+        );
+
+        progress(
+                R.id.progressAdminStatisticsCancellationRate
+        ).setProgress(
+                (int) Math.round(
+                        data.getCancellationRate()
+                )
+        );
+    }
+
+    private void bindBarberStatistics(
+            @Nullable AdminStatisticsResponse.BarberStatistics data,
+            @Nullable String error
+    ) {
+        if (data != null && data.isValid()) {
+
+            barberAdapter.updateBarberRankings(
+                    data.getBarbers()
+            );
+
+        } else {
+
+            barberAdapter.clearRankings();
+        }
+
+        bindRankingVisibility(
+                barberAdapter,
+                R.id.recyclerAdminStatisticsBarbers,
+                R.id.txtAdminStatisticsBarbersEmpty,
+                data == null
+                        ? displayMessage(
+                        error,
+                        "Không thể tải thống kê Barber."
+                )
+                        : "Chưa có dữ liệu hiệu suất Barber."
+        );
+    }
+
+    private void bindServiceStatistics(
+            @Nullable AdminStatisticsRemoteRepository.ServiceStatistics data,
+            @Nullable String error
+    ) {
+        if (data != null) {
+
+            serviceAdapter.updateServiceRankings(
+                    data.getServices()
+            );
+
+        } else {
+
+            serviceAdapter.clearRankings();
+        }
+
+        bindRankingVisibility(
+                serviceAdapter,
+                R.id.recyclerAdminStatisticsServices,
+                R.id.txtAdminStatisticsServicesEmpty,
+                data == null
+                        ? displayMessage(
+                        error,
+                        "Không thể tải thống kê dịch vụ."
+                )
+                        : "Chưa có lịch hẹn hoàn thành "
+                          + "để xếp hạng dịch vụ."
+        );
+    }
+
+    private void bindBranchStatistics(
+            @Nullable AdminStatisticsResponse.BranchStatistics data,
+            @Nullable String error
+    ) {
+        if (data != null && data.isValid()) {
+
+            branchAdapter.updateBranchRankings(
+                    data.getBranches()
+            );
+
+        } else {
+
+            branchAdapter.clearRankings();
+        }
+
+        bindRankingVisibility(
+                branchAdapter,
+                R.id.recyclerAdminStatisticsBranches,
+                R.id.txtAdminStatisticsBranchesEmpty,
+                data == null
+                        ? displayMessage(
+                        error,
+                        "Không thể tải thống kê chi nhánh."
+                )
+                        : "Chưa có dữ liệu thống kê chi nhánh."
+        );
+    }
+
+    private void bindRankingVisibility(
+            @NonNull AdminStatisticsRankingAdapter adapter,
+            int recyclerId,
+            int emptyId,
+            @NonNull String message
+    ) {
+        boolean hasItems =
+                !adapter.isEmpty();
+
+        visible(
+                recyclerId,
+                hasItems
+        );
+
+        visible(
+                emptyId,
+                !hasItems
+        );
+
+        text(emptyId).setText(message);
+    }
+
+    @NonNull
+    private List<String> collectWarnings(
+            @NonNull StatisticsBatch batch
+    ) {
+        List<String> warnings =
+                new ArrayList<>();
+
+        if (batch.branchListError != null) {
+
+            warnings.add(
+                    "Không thể tải danh sách chi nhánh: "
+                            + batch.branchListError
+            );
+        }
+
+        if (batch.barberError != null) {
+
+            warnings.add(
+                    "Thống kê Barber chưa đầy đủ: "
+                            + batch.barberError
+            );
+        }
+
+        if (batch.branchError != null) {
+
+            warnings.add(
+                    "Thống kê chi nhánh chưa đầy đủ: "
+                            + batch.branchError
+            );
+        }
+
+        if (batch.serviceError != null) {
+
+            warnings.add(
+                    "Thống kê dịch vụ chưa đầy đủ: "
+                            + batch.serviceError
+            );
+        }
+
+        if (batch.barbers != null
+                && !sameBookingTotals(
+                batch.bookings,
+                batch.barbers
+        )) {
+
+            warnings.add(
+                    "Số liệu tổng hợp Barber "
+                            + "chưa khớp thống kê lịch hẹn."
+            );
+        }
+
+        if (batch.branches != null
+                && !sameBookingTotals(
+                batch.bookings,
+                batch.branches
+        )) {
+
+            warnings.add(
+                    "Số liệu tổng hợp chi nhánh "
+                            + "chưa khớp thống kê lịch hẹn."
+            );
+        }
+
+        if (batch.services != null) {
+
+            if (!batch.services.matchesBookingStatistics(
+                    batch.bookings
+            )) {
+
+                warnings.add(
+                        "Tổng số lịch hoàn thành hoặc "
+                                + "doanh thu của dịch vụ "
+                                + "chưa khớp thống kê lịch hẹn."
+                );
+            }
+
+            if (batch.services
+                    .hasMissingServiceInformation()) {
+
+                warnings.add(
+                        "Có "
+                                + batch.services.getMissingServiceCount()
+                                + " dịch vụ chưa tìm thấy thông tin. "
+                                + "Giá trị lịch hẹn vẫn được giữ "
+                                + "trong kết quả thống kê."
+                );
+            }
+        }
+
+        return warnings;
+    }
+
+    private static boolean sameBookingTotals(
+            @NonNull AdminStatisticsResponse.BookingTotals first,
+            @NonNull AdminStatisticsResponse.BookingTotals second
+    ) {
+        if (first.getTotalBookings()
+                != second.getTotalBookings()
+                || first.getCompletedBookings()
+                != second.getCompletedBookings()
+                || first.getCancelledBookings()
+                != second.getCancelledBookings()
+                || first.getEstimatedRevenue()
+                != second.getEstimatedRevenue()) {
+
+            return false;
+        }
+
+        for (String status : BOOKING_STATUSES) {
+
+            if (first.getBookingCountByStatus(status)
+                    != second.getBookingCountByStatus(status)) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void bindWarnings(
+            @NonNull List<String> warnings
+    ) {
+        if (warnings.isEmpty()) {
+
+            visible(
+                    R.id.cardAdminStatisticsWarning,
+                    false
+            );
+
+            return;
+        }
+
+        StringBuilder message =
+                new StringBuilder();
+
+        for (String warning : warnings) {
+
+            if (message.length() > 0) {
+
+                message.append("\n\n");
+            }
+
+            message.append("• ")
+                    .append(warning);
+        }
+
+        message.append(
+                "\n\nCác nhóm thống kê được tải "
+                        + "bằng những yêu cầu riêng biệt. "
+                        + "Vui lòng làm mới để kiểm tra lại."
+        );
+
+        text(R.id.txtAdminStatisticsWarning)
+                .setText(message.toString());
+
+        visible(
+                R.id.cardAdminStatisticsWarning,
+                true
+        );
+    }
+
+    private void renderSeriesPage() {
+
+        seriesContainer.removeAllViews();
+
+        if (bookingStatistics == null) {
+
+            visible(
+                    R.id.txtAdminStatisticsSeriesEmpty,
+                    true
+            );
+
+            visible(
+                    R.id.layoutAdminStatisticsSeriesPagination,
+                    false
+            );
+
+            return;
+        }
+
+        String groupBy =
+                bookingStatistics.getGroupBy();
+
+        text(R.id.txtAdminStatisticsSeriesTitle)
+                .setText(
+                        "Thống kê lịch hẹn "
+                                + findLabel(
+                                groupBy,
+                                GROUP_VALUES,
+                                GROUP_LABELS
+                        ).toLowerCase(VIETNAM_LOCALE)
+                );
+
+        List<AdminStatisticsResponse.BookingSeriesItem>
+                series =
+                bookingStatistics.getSeries();
+
+        if (series.isEmpty()) {
+
+            visible(
+                    R.id.txtAdminStatisticsSeriesEmpty,
+                    true
+            );
+
+            visible(
+                    R.id.layoutAdminStatisticsSeriesPagination,
+                    false
+            );
+
+            return;
+        }
+
+        visible(
+                R.id.txtAdminStatisticsSeriesEmpty,
+                false
+        );
+
+        int totalPages =
+                (series.size()
+                        + SERIES_PAGE_SIZE - 1)
+                        / SERIES_PAGE_SIZE;
+
+        seriesPage = Math.max(
+                0,
+                Math.min(
+                        seriesPage,
+                        totalPages - 1
+                )
+        );
+
+        int startIndex =
+                seriesPage * SERIES_PAGE_SIZE;
+
+        int endIndex =
+                Math.min(
+                        startIndex + SERIES_PAGE_SIZE,
+                        series.size()
+                );
+
+        int maxBookings = 1;
+
+        for (AdminStatisticsResponse.BookingSeriesItem item
+                : series) {
+
+            maxBookings =
+                    Math.max(
+                            maxBookings,
+                            item.getTotalBookings()
+                    );
+        }
+
+        text(R.id.txtAdminStatisticsSeriesDescription)
+                .setText(
+                        "Hiển thị kỳ "
+                                + (startIndex + 1)
+                                + " - "
+                                + endIndex
+                                + " trên "
+                                + series.size()
+                                + " kỳ. Các thanh sử dụng "
+                                + "cùng thang đo trên toàn bộ "
+                                + "khoảng thời gian."
+                );
+
+        for (int index = startIndex;
+             index < endIndex;
+             index++) {
+
+            addSeriesRow(
+                    series.get(index),
+                    groupBy,
+                    maxBookings,
+                    index == endIndex - 1
+            );
+        }
+
+        visible(
+                R.id.layoutAdminStatisticsSeriesPagination,
+                totalPages > 1
+        );
+
+        text(R.id.txtAdminStatisticsSeriesPage)
+                .setText(
+                        (seriesPage + 1)
+                                + "/"
+                                + totalPages
+                );
+
+        view(R.id.btnAdminStatisticsSeriesPrevious)
+                .setEnabled(
+                        !loading && seriesPage > 0
+                );
+
+        view(R.id.btnAdminStatisticsSeriesNext)
+                .setEnabled(
+                        !loading
+                                && seriesPage < totalPages - 1
+                );
+    }
+
+    private void changeSeriesPage(
+            int direction
+    ) {
+        if (loading
+                || bookingStatistics == null
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        int totalPages =
+                (bookingStatistics.getSeries().size()
+                        + SERIES_PAGE_SIZE - 1)
+                        / SERIES_PAGE_SIZE;
+
+        int nextPage =
+                seriesPage + direction;
+
+        if (nextPage < 0
+                || nextPage >= totalPages) {
+
+            return;
+        }
+
+        seriesPage = nextPage;
+
+        renderSeriesPage();
+    }
+
+    private void addSeriesRow(
+            @NonNull AdminStatisticsResponse.BookingSeriesItem item,
+            @NonNull String groupBy,
+            int maxBookings,
+            boolean lastItem
+    ) {
+        LinearLayout row =
+                new LinearLayout(this);
+
+        row.setOrientation(
+                LinearLayout.VERTICAL
+        );
+
+        row.setPadding(
+                0,
+                dp(8),
+                0,
+                dp(8)
+        );
+
+        row.setLayoutParams(
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+        String periodLabel =
+                formatSeriesPeriod(
+                        item.getPeriod(),
+                        groupBy
+                );
+
+        TextView title =
+                createSeriesText(
+                        periodLabel,
+                        14,
+                        R.color.text_primary,
+                        true
+                );
+
+        row.addView(title);
+
+        addSeriesBar(
+                row,
+                "Tổng lịch hẹn",
+                item.getTotalBookings(),
+                maxBookings,
+                R.color.primary
+        );
+
+        addSeriesBar(
+                row,
+                "Hoàn thành",
+                item.getCompletedBookings(),
+                maxBookings,
+                R.color.status_completed
+        );
+
+        TextView revenue =
+                createSeriesText(
+                        "Doanh thu ước tính: "
+                                + AdminStatisticsRankingAdapter
+                                .formatMoney(
+                                        item.getEstimatedRevenue()
+                                ),
+                        12,
+                        R.color.primary_dark,
+                        true
+                );
+
+        LinearLayout.LayoutParams revenueParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        revenueParams.topMargin = dp(10);
+
+        row.addView(
+                revenue,
+                revenueParams
+        );
+
+        TextView statuses =
+                createSeriesText(
+                        "Chờ: "
+                                + formatNumber(
+                                item.getPendingBookings()
+                        )
+                                + " · Xác nhận: "
+                                + formatNumber(
+                                item.getConfirmedBookings()
+                        )
+                                + " · Đang làm: "
+                                + formatNumber(
+                                item.getInProgressBookings()
+                        )
+                                + " · Hủy: "
+                                + formatNumber(
+                                item.getCancelledBookings()
+                        ),
+                        11,
+                        R.color.text_secondary,
+                        false
+                );
+
+        LinearLayout.LayoutParams statusParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        statusParams.topMargin = dp(5);
+
+        row.addView(
+                statuses,
+                statusParams
+        );
+
+        seriesContainer.addView(row);
+
+        if (!lastItem) {
+
+            View divider = new View(this);
+
+            divider.setBackgroundColor(
+                    color(R.color.border_default)
+            );
+
+            LinearLayout.LayoutParams dividerParams =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(1)
+                    );
+
+            dividerParams.topMargin = dp(8);
+
+            dividerParams.bottomMargin = dp(8);
+
+            seriesContainer.addView(
+                    divider,
+                    dividerParams
+            );
+        }
+    }
+
+    private void addSeriesBar(
+            @NonNull LinearLayout parent,
+            @NonNull String label,
+            int value,
+            int max,
+            int colorResource
+    ) {
+        LinearLayout labels =
+                new LinearLayout(this);
+
+        labels.setOrientation(
+                LinearLayout.HORIZONTAL
+        );
+
+        LinearLayout.LayoutParams labelsParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        labelsParams.topMargin = dp(8);
+
+        TextView name =
+                createSeriesText(
+                        label,
+                        11,
+                        R.color.text_secondary,
+                        false
+                );
+
+        labels.addView(
+                name,
+                new LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f
+                )
+        );
+
+        TextView count =
+                createSeriesText(
+                        formatNumber(value),
+                        12,
+                        colorResource,
+                        true
+                );
+
+        labels.addView(
+                count,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+        parent.addView(
+                labels,
+                labelsParams
+        );
+
+        ProgressBar bar =
+                new ProgressBar(
+                        this,
+                        null,
+                        android.R.attr.progressBarStyleHorizontal
+                );
+
+        bar.setIndeterminate(false);
+
+        bar.setMax(
+                Math.max(1, max)
+        );
+
+        bar.setProgress(
+                Math.max(
+                        0,
+                        Math.min(value, max)
+                )
+        );
+
+        bar.setProgressTintList(
+                ColorStateList.valueOf(
+                        color(colorResource)
+                )
+        );
+
+        bar.setProgressBackgroundTintList(
+                ColorStateList.valueOf(
+                        color(R.color.border_default)
+                )
+        );
+
+        bar.setContentDescription(
+                label + ": "
+                        + formatNumber(value)
+                        + " lịch"
+        );
+
+        LinearLayout.LayoutParams barParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(8)
+                );
+
+        barParams.topMargin = dp(4);
+
+        parent.addView(
+                bar,
+                barParams
+        );
+    }
+
+    @NonNull
+    private TextView createSeriesText(
+            @NonNull String value,
+            float size,
+            int colorResource,
+            boolean bold
+    ) {
+        TextView textView =
+                new TextView(this);
+
+        textView.setText(value);
+
+        textView.setTextSize(size);
+
+        textView.setTextColor(
+                color(colorResource)
+        );
+
+        if (bold) {
+
+            textView.setTypeface(
+                    textView.getTypeface(),
+                    android.graphics.Typeface.BOLD
+            );
+        }
+
+        return textView;
+    }
+
+    private void clearStatisticsViews() {
+
+        barberAdapter.clearRankings();
+
+        serviceAdapter.clearRankings();
+
+        branchAdapter.clearRankings();
+
+        seriesContainer.removeAllViews();
+
+        visible(
+                R.id.cardAdminStatisticsWarning,
+                false
+        );
+
+        visible(
+                R.id.layoutAdminStatisticsSeriesPagination,
+                false
+        );
+
+        visible(
+                R.id.recyclerAdminStatisticsBarbers,
+                false
+        );
+
+        visible(
+                R.id.recyclerAdminStatisticsServices,
+                false
+        );
+
+        visible(
+                R.id.recyclerAdminStatisticsBranches,
+                false
+        );
     }
 
     private void setContentState(
             @NonNull ContentState state
     ) {
-        scrollContent.setVisibility(
+        visible(
+                R.id.scrollAdminStatisticsContent,
                 state == ContentState.CONTENT
-                        ? View.VISIBLE
-                        : View.GONE
         );
 
-        layoutLoading.setVisibility(
+        visible(
+                R.id.layoutAdminStatisticsLoading,
                 state == ContentState.LOADING
-                        ? View.VISIBLE
-                        : View.GONE
         );
 
-        layoutEmpty.setVisibility(
+        visible(
+                R.id.layoutAdminStatisticsEmpty,
                 state == ContentState.EMPTY
-                        ? View.VISIBLE
-                        : View.GONE
         );
 
-        layoutError.setVisibility(
+        visible(
+                R.id.layoutAdminStatisticsError,
                 state == ContentState.ERROR
-                        ? View.VISIBLE
-                        : View.GONE
         );
 
-        progressHeader.setVisibility(
+        visible(
+                R.id.progressAdminStatisticsHeader,
                 state == ContentState.LOADING
-                        ? View.VISIBLE
-                        : View.GONE
         );
     }
 
-    private boolean canHandleResult(
-            int version,
-            @Nullable String expectedAdminId
+    private void showErrorState(
+            @Nullable String message
     ) {
-        return version == loadVersion
-                && !isFinishing()
-                && !isDestroyed()
-                && !redirectingToLogin
-                && ensureAdminSession()
-                && expectedAdminId != null
-                && expectedAdminId.equals(
-                normalize(
-                        sessionManager.getUserId()
-                )
+        loading = false;
+
+        text(R.id.txtAdminStatisticsErrorMessage)
+                .setText(
+                        displayMessage(
+                                message,
+                                "Không thể tải dữ liệu thống kê."
+                        )
+                );
+
+        setContentState(ContentState.ERROR);
+
+        updateControlAvailability();
+    }
+
+    private void updateControlAvailability() {
+
+        if (!initialized) {
+            return;
+        }
+
+        boolean enabled =
+                !loading
+                        && isActivityActive()
+                        && hasValidAdminSession();
+
+        actPeriod.setEnabled(enabled);
+
+        actBranch.setEnabled(enabled);
+
+        actGroupBy.setEnabled(enabled);
+
+        view(R.id.tilAdminStatisticsPeriod)
+                .setEnabled(enabled);
+
+        view(R.id.tilAdminStatisticsBranch)
+                .setEnabled(enabled);
+
+        view(R.id.tilAdminStatisticsGroupBy)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsApplyFilters)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsResetFilters)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsFromDate)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsToDate)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsRefresh)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsEmptyRefresh)
+                .setEnabled(enabled);
+
+        view(R.id.btnAdminStatisticsRetry)
+                .setEnabled(enabled);
+
+        if (!enabled) {
+
+            actPeriod.dismissDropDown();
+
+            actBranch.dismissDropDown();
+
+            actGroupBy.dismissDropDown();
+
+            view(R.id.btnAdminStatisticsSeriesPrevious)
+                    .setEnabled(false);
+
+            view(R.id.btnAdminStatisticsSeriesNext)
+                    .setEnabled(false);
+        }
+    }
+
+    private boolean canHandleBatch(
+            @NonNull StatisticsBatch batch
+    ) {
+        return initialized
+                && isActivityActive()
+                && loading
+                && currentBatch == batch
+                && requestVersion == batch.version
+                && ensureAdminSession();
+    }
+
+    private boolean hasValidAdminSession() {
+
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && AdminStatisticsRemoteRepository.isValidUuid(
+                screenSession.getUserId()
+        )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
         );
     }
 
     private boolean ensureAdminSession() {
-        if (sessionManager != null
-                && sessionManager.isAdmin()
-                && normalize(
-                sessionManager.getUserId()
-        ) != null) {
+
+        if (hasValidAdminSession()) {
+
             return true;
+        }
+
+        if (!isActivityActive()) {
+
+            return false;
+        }
+
+        ++requestVersion;
+
+        currentBatch = null;
+
+        bookingStatistics = null;
+
+        loading = false;
+
+        if (sessionManager != null
+                && sessionManager.hasAuthenticatedSession()) {
+
+            Toast.makeText(
+                    this,
+                    "Phiên tài khoản đã thay đổi "
+                            + "hoặc không có quyền ADMIN.",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+            finish();
+
+            return false;
+        }
+
+        if (sessionManager != null
+                && screenSession != null) {
+
+            sessionManager.logoutIfCurrent(
+                    screenSession
+            );
         }
 
         openLogin();
@@ -1234,16 +2600,27 @@ public class AdminStatisticsActivity extends AppCompatActivity {
     }
 
     private void openLogin() {
-        if (redirectingToLogin) {
+
+        if (!isActivityActive()) {
+
+            return;
+        }
+
+        if (sessionManager != null
+                && sessionManager.hasAuthenticatedSession()) {
+
+            finish();
+
             return;
         }
 
         redirectingToLogin = true;
 
-        Intent intent = new Intent(
-                AdminStatisticsActivity.this,
-                LoginActivity.class
-        );
+        Intent intent =
+                new Intent(
+                        this,
+                        LoginActivity.class
+                );
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -1251,18 +2628,25 @@ public class AdminStatisticsActivity extends AppCompatActivity {
         );
 
         startActivity(intent);
+
         finish();
     }
 
-    private static boolean isValidPeriod(
-            @Nullable String period
-    ) {
-        if (period == null) {
-            return false;
-        }
+    private boolean isActivityActive() {
 
-        for (String value : PERIOD_VALUES) {
-            if (value.equals(period)) {
+        return !isFinishing()
+                && !isDestroyed()
+                && !redirectingToLogin;
+    }
+
+    private static boolean containsValue(
+            @NonNull String[] values,
+            @Nullable String value
+    ) {
+        for (String item : values) {
+
+            if (item.equals(value)) {
+
                 return true;
             }
         }
@@ -1271,97 +2655,248 @@ public class AdminStatisticsActivity extends AppCompatActivity {
     }
 
     @NonNull
-    private static String formatMoney(
-            long amount
+    private static String findLabel(
+            @Nullable String value,
+            @NonNull String[] values,
+            @NonNull String[] labels
     ) {
-        NumberFormat formatter =
-                NumberFormat.getIntegerInstance(
-                        VIETNAM_LOCALE
-                );
+        for (int index = 0;
+             index < values.length;
+             index++) {
 
-        return formatter.format(amount) + " đ";
+            if (values[index].equals(value)) {
+
+                return labels[index];
+            }
+        }
+
+        return "Chưa xác định";
     }
 
-    @NonNull
-    private static String formatCount(
-            int value
+    private static boolean sameBranchId(
+            @Nullable String first,
+            @Nullable String second
     ) {
-        NumberFormat formatter =
-                NumberFormat.getIntegerInstance(
-                        VIETNAM_LOCALE
-                );
-
-        return formatter.format(value);
-    }
-
-    @NonNull
-    private static String formatPercentage(
-            double percentage
-    ) {
-        return String.format(
-                VIETNAM_LOCALE,
-                "%.1f%%",
-                percentage
+        return AdminStatisticsResponse.sameOptionalId(
+                first,
+                second
         );
     }
 
-    private static double calculatePercentage(
-            int count,
-            int total
-    ) {
-        if (total <= 0) {
-            return 0.0;
-        }
-
-        return count * 100.0 / total;
-    }
-
-    private static long safeAdd(
-            long current,
-            long amount
-    ) {
-        if (amount < 0L
-                || current > Long.MAX_VALUE - amount) {
-            throw new IllegalStateException(
-                    "Giá trị thống kê vượt quá giới hạn cho phép."
-            );
-        }
-
-        return current + amount;
-    }
-
-    @Nullable
-    private static String normalize(
+    @NonNull
+    private static String formatDate(
             @Nullable String value
     ) {
-        if (value == null) {
-            return null;
+        Long timestamp =
+                AdminStatisticsResponse.parseDate(value);
+
+        if (timestamp == null) {
+
+            return "Chưa chọn ngày";
         }
 
-        String normalized = value.trim();
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy",
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                UTC_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    @NonNull
+    private static String formatSeriesPeriod(
+            @NonNull String period,
+            @NonNull String groupBy
+    ) {
+        if (AdminStatisticsRemoteRepository
+                .GROUP_BY_MONTH.equals(groupBy)) {
+
+            if (period.length() == 7) {
+
+                return "Tháng "
+                        + period.substring(5, 7)
+                        + "/"
+                        + period.substring(0, 4);
+            }
+
+            return period;
+        }
+
+        if (AdminStatisticsRemoteRepository
+                .GROUP_BY_WEEK.equals(groupBy)) {
+
+            return "Tuần từ "
+                    + formatDate(period);
+        }
+
+        return formatDate(period);
+    }
+
+    @NonNull
+    private static String formatCurrentDateTime() {
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm:ss",
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date()
+        );
+    }
+
+    @NonNull
+    private static String formatNumber(
+            long value
+    ) {
+        return AdminStatisticsRankingAdapter
+                .formatNumber(value);
+    }
+
+    @NonNull
+    private static String safeText(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim();
+    }
+
+    @NonNull
+    private static String displayMessage(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        String normalized =
+                safeText(value);
 
         return normalized.isEmpty()
-                ? null
+                ? fallback
                 : normalized;
+    }
+
+    private void setNumber(
+            int id,
+            long value
+    ) {
+        text(id).setText(
+                formatNumber(value)
+        );
+    }
+
+    private View view(int id) {
+
+        return findViewById(id);
+    }
+
+    private TextView text(int id) {
+
+        return findViewById(id);
+    }
+
+    private ProgressBar progress(int id) {
+
+        return findViewById(id);
+    }
+
+    private void visible(
+            int id,
+            boolean show
+    ) {
+        view(id).setVisibility(
+                show
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private int color(
+            int colorResource
+    ) {
+        return ContextCompat.getColor(
+                this,
+                colorResource
+        );
+    }
+
+    private int dp(float value) {
+
+        return Math.round(
+                value * getResources()
+                        .getDisplayMetrics()
+                        .density
+        );
     }
 
     @Override
     protected void onSaveInstanceState(
             @NonNull Bundle outState
     ) {
+        super.onSaveInstanceState(outState);
+
+        if (!initialized
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
         outState.putString(
-                STATE_PERIOD,
-                selectedPeriod
+                STATE_GENERATION,
+                screenSession.getGeneration()
         );
 
-        super.onSaveInstanceState(outState);
+        outState.putBundle(
+                STATE_APPLIED,
+                appliedFilters.toBundle()
+        );
+
+        outState.putBundle(
+                STATE_DRAFT,
+                draftFilters.toBundle()
+        );
+
+        outState.putInt(
+                STATE_PAGE,
+                seriesPage
+        );
+
+        outState.putBoolean(
+                STATE_FILTERS_EXPANDED,
+                filtersExpanded
+        );
     }
 
     @Override
     protected void onDestroy() {
-        ++loadVersion;
 
-        executor.shutdownNow();
+        initialized = false;
+
+        ++requestVersion;
+
+        loading = false;
+
+        currentBatch = null;
+
+        bookingStatistics = null;
+
+        if (activeDatePicker != null) {
+
+            activeDatePicker.dismiss();
+
+            activeDatePicker = null;
+        }
 
         super.onDestroy();
     }

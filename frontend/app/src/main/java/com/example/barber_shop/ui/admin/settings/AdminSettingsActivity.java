@@ -1,129 +1,443 @@
-
 package com.example.barber_shop.ui.admin.settings;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.Patterns;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.example.barber_shop.R;
 import com.example.barber_shop.core.session.SessionManager;
-import com.example.barber_shop.data.model.SalonSettings;
-import com.example.barber_shop.data.repository.SalonSettingsRepository;
+import com.example.barber_shop.data.remote.dto.response.SalonSettingsResponse;
+import com.example.barber_shop.data.repository.AdminSalonSettingsRemoteRepository;
 import com.example.barber_shop.ui.auth.login.LoginActivity;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TimeZone;
 
 public final class AdminSettingsActivity
         extends AppCompatActivity {
 
-    private static final String STATE_ADMIN_ID =
-            "admin_settings_admin_id";
+    private static final String STATE_SESSION =
+            "admin_settings_session";
 
     private static final String STATE_DRAFT =
             "admin_settings_draft";
 
-    private MaterialToolbar toolbarAdminSettings;
+    private static final String STATE_VERIFY =
+            "admin_settings_verify";
 
-    private NestedScrollView scrollAdminSettingsContent;
+    private static final String STATE_PENDING =
+            "admin_settings_pending";
 
-    private TextInputLayout tilAdminSettingsSalonName;
-    private TextInputLayout tilAdminSettingsContactPhone;
-    private TextInputLayout tilAdminSettingsContactEmail;
-    private TextInputLayout tilAdminSettingsDescription;
+    private static final TimeZone VIETNAM_TIME_ZONE =
+            TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
-    private TextInputLayout tilAdminSettingsMinimumBookingNotice;
-    private TextInputLayout tilAdminSettingsMaximumBookingAdvance;
-    private TextInputLayout tilAdminSettingsCancellationNotice;
-    private TextInputLayout tilAdminSettingsRescheduleNotice;
-    private TextInputLayout tilAdminSettingsPausedMessage;
+    private static final Locale VIETNAM_LOCALE =
+            new Locale("vi", "VN");
 
-    private TextInputEditText edtAdminSettingsSalonName;
-    private TextInputEditText edtAdminSettingsContactPhone;
-    private TextInputEditText edtAdminSettingsContactEmail;
-    private TextInputEditText edtAdminSettingsDescription;
+    private final Map<String, TextInputLayout> inputLayouts =
+            new LinkedHashMap<>();
 
-    private TextInputEditText edtAdminSettingsMinimumBookingNotice;
-    private TextInputEditText edtAdminSettingsMaximumBookingAdvance;
-    private TextInputEditText edtAdminSettingsCancellationNotice;
-    private TextInputEditText edtAdminSettingsRescheduleNotice;
-    private TextInputEditText edtAdminSettingsPausedMessage;
-
-    private SwitchMaterial switchAdminSettingsNewBookings;
-    private SwitchMaterial switchAdminSettingsBookingCancellations;
-    private SwitchMaterial switchAdminSettingsRescheduleRequests;
-    private SwitchMaterial switchAdminSettingsAcceptingBookings;
-
-    private MaterialButton btnAdminSettingsSave;
-    private MaterialButton btnAdminSettingsCancel;
-    private MaterialButton btnAdminSettingsRetry;
-
-    private View layoutAdminSettingsLoading;
-    private View layoutAdminSettingsError;
-    private View layoutAdminSettingsActions;
-    private View layoutAdminSettingsSaving;
-
-    private TextView txtAdminSettingsErrorMessage;
+    private final Map<String, TextInputEditText> inputFields =
+            new LinkedHashMap<>();
 
     private SessionManager sessionManager;
 
-    private SalonSettings currentSettings;
+    private SessionManager.SessionSnapshot screenSession;
 
-    private String expectedAdminId;
+    private SettingsViewModel settingsViewModel;
 
-    private Bundle pendingDraft;
+    private SalonSettingsResponse currentSettings;
 
-    private final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
+    private Map<String, String> pendingDraft =
+            new LinkedHashMap<>();
 
-    private int requestGeneration = 0;
+    private NestedScrollView scrollContent;
 
+    @Nullable
+    private AlertDialog activeDialog;
+
+    private int requestVersion = 0;
+
+    private boolean initialized = false;
     private boolean isLoading = false;
-    private boolean isSaving = false;
+    private boolean isBinding = false;
+    private boolean verificationRequired = false;
     private boolean isRedirectingToLogin = false;
 
+    private enum SaveResultType {
+        SUCCESS,
+        NO_CHANGES,
+        CONFLICT,
+        ERROR,
+        UNKNOWN
+    }
+
+    private static final class SaveResult {
+
+        private final SaveResultType type;
+
+        private final SalonSettingsResponse settings;
+
+        private final Map<String, String> draft;
+
+        private final String message;
+
+        private SaveResult(
+                @NonNull SaveResultType type,
+                @Nullable SalonSettingsResponse settings,
+                @NonNull Map<String, String> draft,
+                @NonNull String message
+        ) {
+            this.type = type;
+            this.settings = settings;
+            this.draft = new LinkedHashMap<>(draft);
+            this.message = message;
+        }
+    }
+
+    public static final class SettingsViewModel
+            extends ViewModel {
+
+        private final MutableLiveData<SaveResult> result =
+                new MutableLiveData<>();
+
+        private final Handler mainHandler =
+                new Handler(Looper.getMainLooper());
+
+        private boolean running = false;
+
+        private String generation;
+
+        private SalonSettingsResponse originalSettings;
+
+        private Map<String, String> submittedDraft =
+                new LinkedHashMap<>();
+
+        public SettingsViewModel() {
+        }
+
+        private void save(
+                @NonNull Context context,
+                @NonNull SessionManager.SessionSnapshot expectedSession,
+                @NonNull SalonSettingsResponse original,
+                @NonNull Map<String, String> changes
+        ) {
+            if (running || result.getValue() != null) {
+                return;
+            }
+
+            Context appContext =
+                    context.getApplicationContext();
+
+            generation =
+                    expectedSession.getGeneration();
+
+            originalSettings = original;
+
+            submittedDraft =
+                    new LinkedHashMap<>(changes);
+
+            running = true;
+
+            SessionManager manager =
+                    new SessionManager(appContext);
+
+            if (!manager.isCurrentSession(expectedSession)
+                    || !manager.isAdmin()
+                    || !manager.hasAuthenticatedSession()) {
+
+                complete(
+                        SaveResultType.ERROR,
+                        original,
+                        submittedDraft,
+                        "Phiên đăng nhập đã thay đổi."
+                );
+
+                return;
+            }
+
+            AdminSalonSettingsRemoteRepository.getSalonSettings(
+                    appContext,
+                    new AdminSalonSettingsRemoteRepository
+                            .ResultCallback<SalonSettingsResponse>() {
+
+                        @Override
+                        public void onSuccess(
+                                @NonNull SalonSettingsResponse latest
+                        ) {
+                            mainHandler.post(() -> {
+
+                                if (!running) {
+                                    return;
+                                }
+
+                                if (!manager.isCurrentSession(
+                                        expectedSession
+                                ) || !manager.isAdmin()
+                                        || !manager.hasAuthenticatedSession()) {
+
+                                    complete(
+                                            SaveResultType.ERROR,
+                                            original,
+                                            submittedDraft,
+                                            "Phiên đăng nhập đã thay đổi."
+                                    );
+
+                                    return;
+                                }
+
+                                if (!AdminSalonSettingsRemoteRepository
+                                        .isValidSalonSettings(latest)) {
+
+                                    complete(
+                                            SaveResultType.ERROR,
+                                            original,
+                                            submittedDraft,
+                                            "Cấu hình Salon mới nhất "
+                                                    + "không hợp lệ."
+                                    );
+
+                                    return;
+                                }
+
+                                if (AdminSalonSettingsRemoteRepository
+                                        .hasConflictingChanges(
+                                                original,
+                                                latest,
+                                                submittedDraft
+                                        )) {
+
+                                    complete(
+                                            SaveResultType.CONFLICT,
+                                            latest,
+                                            submittedDraft,
+                                            "Cấu hình Salon đã thay đổi "
+                                                    + "trên hệ thống. "
+                                                    + "Bản nháp được giữ lại. "
+                                                    + "Vui lòng kiểm tra "
+                                                    + "trước khi lưu tiếp."
+                                    );
+
+                                    return;
+                                }
+
+                                Map<String, String> request =
+                                        AdminSalonSettingsRemoteRepository
+                                                .createUpdateRequest(
+                                                        latest,
+                                                        submittedDraft
+                                                );
+
+                                if (request.isEmpty()) {
+
+                                    complete(
+                                            SaveResultType.NO_CHANGES,
+                                            latest,
+                                            new LinkedHashMap<>(),
+                                            "Cấu hình trên hệ thống "
+                                                    + "đã khớp với nội dung "
+                                                    + "cần cập nhật."
+                                    );
+
+                                    return;
+                                }
+
+                                submitUpdate(
+                                        appContext,
+                                        manager,
+                                        expectedSession,
+                                        latest,
+                                        request
+                                );
+                            });
+                        }
+
+                        @Override
+                        public void onError(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    SaveResultType.ERROR,
+                                    original,
+                                    submittedDraft,
+                                    "Không thể kiểm tra "
+                                            + "cấu hình mới nhất.\n"
+                                            + message
+                            );
+                        }
+                    }
+            );
+        }
+
+        private void submitUpdate(
+                @NonNull Context context,
+                @NonNull SessionManager manager,
+                @NonNull SessionManager.SessionSnapshot expectedSession,
+                @NonNull SalonSettingsResponse latest,
+                @NonNull Map<String, String> request
+        ) {
+            if (!running) {
+                return;
+            }
+
+            if (!manager.isCurrentSession(expectedSession)
+                    || !manager.isAdmin()
+                    || !manager.hasAuthenticatedSession()) {
+
+                complete(
+                        SaveResultType.ERROR,
+                        latest,
+                        request,
+                        "Phiên đăng nhập đã thay đổi."
+                );
+
+                return;
+            }
+
+            AdminSalonSettingsRemoteRepository.updateSalonSettings(
+                    context,
+                    latest,
+                    request,
+                    new AdminSalonSettingsRemoteRepository
+                            .MutationCallback<SalonSettingsResponse>() {
+
+                        @Override
+                        public void onSuccess(
+                                @NonNull SalonSettingsResponse updated
+                        ) {
+                            complete(
+                                    SaveResultType.SUCCESS,
+                                    updated,
+                                    new LinkedHashMap<>(),
+                                    "Cập nhật cấu hình Salon thành công."
+                            );
+                        }
+
+                        @Override
+                        public void onError(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    SaveResultType.ERROR,
+                                    latest,
+                                    request,
+                                    message
+                            );
+                        }
+
+                        @Override
+                        public void onUnknownResult(
+                                @NonNull String message
+                        ) {
+                            complete(
+                                    SaveResultType.UNKNOWN,
+                                    latest,
+                                    request,
+                                    message
+                            );
+                        }
+                    }
+            );
+        }
+
+        private void complete(
+                @NonNull SaveResultType type,
+                @Nullable SalonSettingsResponse settings,
+                @NonNull Map<String, String> draft,
+                @NonNull String message
+        ) {
+            SaveResult completedResult =
+                    new SaveResult(
+                            type,
+                            settings,
+                            draft,
+                            message
+                    );
+
+            mainHandler.post(() -> {
+
+                if (!running) {
+                    return;
+                }
+
+                running = false;
+
+                result.setValue(completedResult);
+            });
+        }
+
+        private void clearResult() {
+
+            originalSettings = null;
+
+            submittedDraft.clear();
+
+            generation = null;
+
+            result.setValue(null);
+        }
+    }
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(
+            @Nullable Bundle savedInstanceState
+    ) {
         super.onCreate(savedInstanceState);
 
-        sessionManager = new SessionManager(this);
+        sessionManager =
+                new SessionManager(this);
 
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+        screenSession =
+                sessionManager.getSessionSnapshot();
+
+        if (!ensureAdminSession()) {
             return;
         }
 
-        expectedAdminId =
-                sessionManager.getUserId().trim();
+        settingsViewModel =
+                new ViewModelProvider(this)
+                        .get(SettingsViewModel.class);
 
-        if (savedInstanceState != null
-                && expectedAdminId.equals(
-                savedInstanceState.getString(
-                        STATE_ADMIN_ID
-                )
+        if (settingsViewModel.generation != null
+                && !Objects.equals(
+                settingsViewModel.generation,
+                screenSession.getGeneration()
         )) {
 
-            pendingDraft = savedInstanceState.getBundle(
-                    STATE_DRAFT
-            );
+            finish();
+
+            return;
         }
 
         EdgeToEdge.enable(this);
@@ -134,9 +448,57 @@ public final class AdminSettingsActivity
 
         setupWindowInsets();
         initViews();
-        setupToolbar();
         setupListeners();
-        setupBackPressed();
+        setupBackHandler();
+        hideUnsupportedSettings();
+
+        restoreDraft(savedInstanceState);
+
+        initialized = true;
+
+        settingsViewModel.result.observe(
+                this,
+                result -> {
+
+                    if (result != null
+                            && isActivityActive()) {
+
+                        handleSaveResult(result);
+                    }
+                }
+        );
+
+        if (settingsViewModel.running) {
+
+            SalonSettingsResponse original =
+                    settingsViewModel.originalSettings;
+
+            if (AdminSalonSettingsRemoteRepository
+                    .isValidSalonSettings(original)) {
+
+                bindSettings(
+                        original,
+                        settingsViewModel.submittedDraft
+                );
+
+                showContentState();
+
+                showSavingState();
+
+            } else {
+
+                showLoadingState(
+                        "Đang xử lý yêu cầu cập nhật..."
+                );
+            }
+
+            return;
+        }
+
+        if (settingsViewModel.result.getValue() != null) {
+
+            return;
+        }
 
         loadSettings();
     }
@@ -145,66 +507,37 @@ public final class AdminSettingsActivity
     protected void onResume() {
         super.onResume();
 
-        if (isFinishing() || isRedirectingToLogin) {
-            return;
+        if (initialized && isActivityActive()) {
+
+            ensureAdminSession();
         }
-
-        ensureAdminSession();
-    }
-
-    @Override
-    protected void onSaveInstanceState(
-            @NonNull Bundle outState
-    ) {
-        if (expectedAdminId != null) {
-            outState.putString(
-                    STATE_ADMIN_ID,
-                    expectedAdminId
-            );
-        }
-
-        if (currentSettings != null
-                && !isRedirectingToLogin) {
-
-            outState.putBundle(
-                    STATE_DRAFT,
-                    captureDraft()
-            );
-        }
-
-        super.onSaveInstanceState(outState);
     }
 
     private void setupWindowInsets() {
-        View root = findViewById(
-                R.id.adminSettingsRoot
-        );
 
-        final int initialLeft =
-                root.getPaddingLeft();
+        View root =
+                findViewById(R.id.adminSettingsRoot);
 
-        final int initialTop =
-                root.getPaddingTop();
-
-        final int initialRight =
-                root.getPaddingRight();
-
-        final int initialBottom =
-                root.getPaddingBottom();
+        int left = root.getPaddingLeft();
+        int top = root.getPaddingTop();
+        int right = root.getPaddingRight();
+        int bottom = root.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, windowInsets) -> {
 
-                    Insets insets = windowInsets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets insets =
+                            windowInsets.getInsets(
+                                    WindowInsetsCompat.Type.systemBars()
+                                            | WindowInsetsCompat.Type.ime()
+                            );
 
                     view.setPadding(
-                            initialLeft + insets.left,
-                            initialTop + insets.top,
-                            initialRight + insets.right,
-                            initialBottom + insets.bottom
+                            left + insets.left,
+                            top + insets.top,
+                            right + insets.right,
+                            bottom + insets.bottom
                     );
 
                     return windowInsets;
@@ -215,1186 +548,1254 @@ public final class AdminSettingsActivity
     }
 
     private void initViews() {
-        toolbarAdminSettings = findViewById(
-                R.id.toolbarAdminSettings
-        );
 
-        scrollAdminSettingsContent = findViewById(
-                R.id.scrollAdminSettingsContent
-        );
+        scrollContent =
+                findViewById(
+                        R.id.scrollAdminSettingsContent
+                );
 
-        tilAdminSettingsSalonName = findViewById(
-                R.id.tilAdminSettingsSalonName
-        );
-
-        tilAdminSettingsContactPhone = findViewById(
-                R.id.tilAdminSettingsContactPhone
-        );
-
-        tilAdminSettingsContactEmail = findViewById(
-                R.id.tilAdminSettingsContactEmail
-        );
-
-        tilAdminSettingsDescription = findViewById(
-                R.id.tilAdminSettingsDescription
-        );
-
-        tilAdminSettingsMinimumBookingNotice = findViewById(
-                R.id.tilAdminSettingsMinimumBookingNotice
-        );
-
-        tilAdminSettingsMaximumBookingAdvance = findViewById(
-                R.id.tilAdminSettingsMaximumBookingAdvance
-        );
-
-        tilAdminSettingsCancellationNotice = findViewById(
-                R.id.tilAdminSettingsCancellationNotice
-        );
-
-        tilAdminSettingsRescheduleNotice = findViewById(
-                R.id.tilAdminSettingsRescheduleNotice
-        );
-
-        tilAdminSettingsPausedMessage = findViewById(
-                R.id.tilAdminSettingsPausedMessage
-        );
-
-        edtAdminSettingsSalonName = findViewById(
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_SALON_NAME,
+                R.id.tilAdminSettingsSalonName,
                 R.id.edtAdminSettingsSalonName
         );
 
-        edtAdminSettingsContactPhone = findViewById(
-                R.id.edtAdminSettingsContactPhone
-        );
-
-        edtAdminSettingsContactEmail = findViewById(
-                R.id.edtAdminSettingsContactEmail
-        );
-
-        edtAdminSettingsDescription = findViewById(
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_DESCRIPTION,
+                R.id.tilAdminSettingsDescription,
                 R.id.edtAdminSettingsDescription
         );
 
-        edtAdminSettingsMinimumBookingNotice = findViewById(
-                R.id.edtAdminSettingsMinimumBookingNotice
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_HOTLINE,
+                R.id.tilAdminSettingsContactPhone,
+                R.id.edtAdminSettingsContactPhone
         );
 
-        edtAdminSettingsMaximumBookingAdvance = findViewById(
-                R.id.edtAdminSettingsMaximumBookingAdvance
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_SUPPORT_EMAIL,
+                R.id.tilAdminSettingsContactEmail,
+                R.id.edtAdminSettingsContactEmail
         );
 
-        edtAdminSettingsCancellationNotice = findViewById(
-                R.id.edtAdminSettingsCancellationNotice
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_LOGO_URL,
+                R.id.tilAdminSettingsLogoUrl,
+                R.id.edtAdminSettingsLogoUrl
         );
 
-        edtAdminSettingsRescheduleNotice = findViewById(
-                R.id.edtAdminSettingsRescheduleNotice
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_WEBSITE_URL,
+                R.id.tilAdminSettingsWebsiteUrl,
+                R.id.edtAdminSettingsWebsiteUrl
         );
 
-        edtAdminSettingsPausedMessage = findViewById(
-                R.id.edtAdminSettingsPausedMessage
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_FACEBOOK_URL,
+                R.id.tilAdminSettingsFacebookUrl,
+                R.id.edtAdminSettingsFacebookUrl
         );
 
-        switchAdminSettingsNewBookings = findViewById(
-                R.id.switchAdminSettingsNewBookings
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_INSTAGRAM_URL,
+                R.id.tilAdminSettingsInstagramUrl,
+                R.id.edtAdminSettingsInstagramUrl
         );
 
-        switchAdminSettingsBookingCancellations = findViewById(
-                R.id.switchAdminSettingsBookingCancellations
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_BOOKING_POLICY,
+                R.id.tilAdminSettingsBookingPolicy,
+                R.id.edtAdminSettingsBookingPolicy
         );
 
-        switchAdminSettingsRescheduleRequests = findViewById(
-                R.id.switchAdminSettingsRescheduleRequests
-        );
-
-        switchAdminSettingsAcceptingBookings = findViewById(
-                R.id.switchAdminSettingsAcceptingBookings
-        );
-
-        btnAdminSettingsSave = findViewById(
-                R.id.btnAdminSettingsSave
-        );
-
-        btnAdminSettingsCancel = findViewById(
-                R.id.btnAdminSettingsCancel
-        );
-
-        btnAdminSettingsRetry = findViewById(
-                R.id.btnAdminSettingsRetry
-        );
-
-        layoutAdminSettingsLoading = findViewById(
-                R.id.layoutAdminSettingsLoading
-        );
-
-        layoutAdminSettingsError = findViewById(
-                R.id.layoutAdminSettingsError
-        );
-
-        layoutAdminSettingsActions = findViewById(
-                R.id.layoutAdminSettingsActions
-        );
-
-        layoutAdminSettingsSaving = findViewById(
-                R.id.layoutAdminSettingsSaving
-        );
-
-        txtAdminSettingsErrorMessage = findViewById(
-                R.id.txtAdminSettingsErrorMessage
+        registerField(
+                AdminSalonSettingsRemoteRepository.FIELD_CANCELLATION_POLICY,
+                R.id.tilAdminSettingsCancellationPolicy,
+                R.id.edtAdminSettingsCancellationPolicy
         );
     }
 
-    private void setupToolbar() {
-        toolbarAdminSettings.setNavigationOnClickListener(
-                view -> requestExit()
+    private void registerField(
+            @NonNull String field,
+            int layoutId,
+            int inputId
+    ) {
+        TextInputLayout inputLayout =
+                findViewById(layoutId);
+
+        TextInputEditText input =
+                findViewById(inputId);
+
+        inputLayout.setSaveEnabled(false);
+
+        input.setSaveEnabled(false);
+
+        inputLayouts.put(field, inputLayout);
+
+        inputFields.put(field, input);
+    }
+
+    private void hideUnsupportedSettings() {
+
+        visible(
+                R.id.cardAdminSettingsBookingRules,
+                false
+        );
+
+        visible(
+                R.id.cardAdminSettingsNotifications,
+                false
+        );
+
+        visible(
+                R.id.cardAdminSettingsBookingStatus,
+                false
         );
     }
 
     private void setupListeners() {
-        btnAdminSettingsSave.setOnClickListener(
-                view -> saveSettings()
+
+        MaterialToolbar toolbar =
+                findViewById(
+                        R.id.toolbarAdminSettings
+                );
+
+        toolbar.setNavigationOnClickListener(
+                v -> requestExit()
         );
 
-        btnAdminSettingsCancel.setOnClickListener(
-                view -> requestExit()
-        );
+        view(R.id.btnAdminSettingsSave)
+                .setOnClickListener(
+                        v -> confirmSave()
+                );
 
-        btnAdminSettingsRetry.setOnClickListener(
-                view -> loadSettings()
-        );
+        view(R.id.btnAdminSettingsCancel)
+                .setOnClickListener(
+                        v -> requestExit()
+                );
 
-        switchAdminSettingsAcceptingBookings
-                .setOnCheckedChangeListener(
-                        (buttonView, isChecked) ->
-                                updatePausedMessageField()
+        view(R.id.btnAdminSettingsRetry)
+                .setOnClickListener(
+                        v -> loadSettings()
+                );
+
+        view(R.id.btnAdminSettingsReload)
+                .setOnClickListener(
+                        v -> loadSettings()
+                );
+
+        view(R.id.btnAdminSettingsRefresh)
+                .setOnClickListener(
+                        v -> requestRefresh()
+                );
+
+        TextWatcher watcher = new TextWatcher() {
+
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s,
+                    int start,
+                    int count,
+                    int after
+            ) {
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s,
+                    int start,
+                    int before,
+                    int count
+            ) {
+                if (initialized && !isBinding) {
+
+                    updateFormState();
+                }
+            }
+
+            @Override
+            public void afterTextChanged(
+                    Editable editable
+            ) {
+            }
+        };
+
+        for (TextInputEditText input
+                : inputFields.values()) {
+
+            input.addTextChangedListener(watcher);
+        }
+    }
+
+    private void setupBackHandler() {
+
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+
+                            @Override
+                            public void handleOnBackPressed() {
+
+                                requestExit();
+                            }
+                        }
                 );
     }
 
-    private void setupBackPressed() {
-        getOnBackPressedDispatcher().addCallback(
-                this,
-                new OnBackPressedCallback(true) {
-                    @Override
-                    public void handleOnBackPressed() {
-                        requestExit();
-                    }
-                }
-        );
+    private void requestRefresh() {
+
+        if (!initialized
+                || isLoading
+                || isSaving()
+                || hasOpenDialog()
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        if (!hasUnsavedChanges()) {
+
+            loadSettings();
+
+            return;
+        }
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Làm mới cấu hình")
+                        .setMessage(
+                                "Hệ thống sẽ tải cấu hình "
+                                        + "Salon mới nhất.\n\n"
+                                        + "Những thông tin bạn đang "
+                                        + "chỉnh sửa sẽ được giữ lại "
+                                        + "để kiểm tra trước khi lưu."
+                        )
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Làm mới", null)
+                        .create();
+
+        showTrackedDialog(dialog);
+
+        dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener(v -> {
+
+            dismissTrackedDialog(dialog);
+
+            loadSettings();
+        });
     }
 
     private void loadSettings() {
-        if (isLoading
-                || isSaving
-                || isRedirectingToLogin) {
+
+        if (!initialized
+                || !isActivityActive()
+                || isLoading
+                || isSaving()
+                || hasOpenDialog()
+                || !ensureAdminSession()) {
+
             return;
         }
 
-        if (!ensureAdminSession()) {
-            return;
+        if (currentSettings != null) {
+
+            pendingDraft =
+                    buildUpdateRequest();
         }
+
+        boolean wasVerificationRequired =
+                verificationRequired;
+
+        currentSettings = null;
 
         isLoading = true;
 
-        final int currentGeneration =
-                ++requestGeneration;
+        int version = ++requestVersion;
 
-        showLoadingState();
+        hideKeyboard();
 
-        executor.execute(() -> {
-            SalonSettings loadedSettings = null;
-            RuntimeException loadError = null;
+        showLoadingState(
+                "Đang tải cấu hình Salon..."
+        );
 
-            try {
-                loadedSettings =
-                        SalonSettingsRepository.getSettings(
-                                getApplicationContext()
-                        );
+        AdminSalonSettingsRemoteRepository.getSalonSettings(
+                getApplicationContext(),
+                new AdminSalonSettingsRemoteRepository
+                        .ResultCallback<SalonSettingsResponse>() {
 
-            } catch (RuntimeException exception) {
-                loadError = exception;
-            }
+                    @Override
+                    public void onSuccess(
+                            @NonNull SalonSettingsResponse settings
+                    ) {
+                        runOnUiThread(() -> {
 
-            final SalonSettings resultSettings =
-                    loadedSettings;
+                            if (!canHandleResult(version)) {
+                                return;
+                            }
 
-            final RuntimeException resultError =
-                    loadError;
+                            isLoading = false;
 
-            runOnUiThread(() -> {
-                if (!isActivityActive()
-                        || currentGeneration != requestGeneration) {
-                    return;
-                }
+                            if (!AdminSalonSettingsRemoteRepository
+                                    .isValidSalonSettings(settings)) {
 
-                isLoading = false;
+                                showErrorState(
+                                        "Dữ liệu cấu hình Salon "
+                                                + "không hợp lệ."
+                                );
 
-                if (!ensureAdminSession()) {
-                    return;
-                }
+                                return;
+                            }
 
-                if (resultError instanceof SecurityException) {
-                    redirectToLogin();
-                    return;
-                }
+                            Map<String, String> draft =
+                                    new LinkedHashMap<>(
+                                            pendingDraft
+                                    );
 
-                if (resultError != null) {
-                    String message =
-                            resultError.getMessage();
+                            pendingDraft.clear();
 
-                    if (message == null
-                            || message.trim().isEmpty()) {
+                            verificationRequired = false;
 
-                        message =
-                                "Không thể tải thiết lập Salon.";
+                            bindSettings(settings, draft);
+
+                            showContentState();
+
+                            if (wasVerificationRequired
+                                    || !draft.isEmpty()) {
+
+                                if (hasUnsavedChanges()) {
+
+                                    showWarning(
+                                            "Đã tải cấu hình mới nhất. "
+                                                    + "Các thay đổi chưa lưu "
+                                                    + "được giữ lại. "
+                                                    + "Vui lòng kiểm tra "
+                                                    + "trước khi lưu.",
+                                            false
+                                    );
+
+                                } else {
+
+                                    showWarning(
+                                            "Đã kiểm tra lại cấu hình. "
+                                                    + "Không còn thay đổi "
+                                                    + "cần lưu.",
+                                            false
+                                    );
+                                }
+                            }
+                        });
                     }
 
-                    showErrorState(message);
-                    return;
+                    @Override
+                    public void onError(
+                            @NonNull String message
+                    ) {
+                        runOnUiThread(() -> {
+
+                            if (!canHandleResult(version)) {
+                                return;
+                            }
+
+                            isLoading = false;
+
+                            showErrorState(message);
+                        });
+                    }
                 }
-
-                if (resultSettings == null) {
-                    showErrorState(
-                            "Không tìm thấy dữ liệu thiết lập Salon."
-                    );
-                    return;
-                }
-
-                currentSettings = resultSettings;
-
-                bindSettings(resultSettings);
-
-                if (pendingDraft != null) {
-                    restoreDraft(pendingDraft);
-                    pendingDraft = null;
-                }
-
-                showContentState();
-            });
-        });
+        );
     }
 
     private void bindSettings(
-            SalonSettings settings
+            @NonNull SalonSettingsResponse settings,
+            @NonNull Map<String, String> draft
     ) {
-        edtAdminSettingsSalonName.setText(
-                settings.getSalonName()
-        );
+        currentSettings = settings;
 
-        edtAdminSettingsContactPhone.setText(
-                settings.getContactPhone()
-        );
+        isBinding = true;
 
-        edtAdminSettingsContactEmail.setText(
-                settings.getContactEmail()
-        );
+        for (Map.Entry<String, TextInputEditText> entry
+                : inputFields.entrySet()) {
 
-        edtAdminSettingsDescription.setText(
-                settings.getDescription()
-        );
+            String field = entry.getKey();
 
-        edtAdminSettingsMinimumBookingNotice.setText(
-                String.valueOf(
-                        settings.getMinimumBookingNoticeMinutes()
-                )
-        );
+            String value =
+                    draft.containsKey(field)
+                            ? draft.get(field)
+                            : AdminSalonSettingsRemoteRepository
+                            .getFieldValue(
+                                    settings,
+                                    field
+                            );
 
-        edtAdminSettingsMaximumBookingAdvance.setText(
-                String.valueOf(
-                        settings.getMaximumBookingAdvanceDays()
-                )
-        );
-
-        edtAdminSettingsCancellationNotice.setText(
-                String.valueOf(
-                        settings.getCancellationNoticeHours()
-                )
-        );
-
-        edtAdminSettingsRescheduleNotice.setText(
-                String.valueOf(
-                        settings.getRescheduleNoticeHours()
-                )
-        );
-
-        switchAdminSettingsNewBookings.setChecked(
-                settings.isNotifyNewBookings()
-        );
-
-        switchAdminSettingsBookingCancellations.setChecked(
-                settings.isNotifyBookingCancellations()
-        );
-
-        switchAdminSettingsRescheduleRequests.setChecked(
-                settings.isNotifyRescheduleRequests()
-        );
-
-        switchAdminSettingsAcceptingBookings.setChecked(
-                settings.isAcceptingNewBookings()
-        );
-
-        edtAdminSettingsPausedMessage.setText(
-                settings.getBookingPausedMessage()
-        );
-
-        clearInputErrors();
-        updatePausedMessageField();
-    }
-
-    private void saveSettings() {
-        if (isLoading
-                || isSaving
-                || isRedirectingToLogin) {
-            return;
-        }
-
-        if (!ensureAdminSession()) {
-            return;
-        }
-
-        if (currentSettings == null) {
-            showToast(
-                    "Chưa tải được thông tin thiết lập Salon."
+            entry.getValue().setText(
+                    value == null ? "" : value
             );
-            return;
         }
 
-        clearInputErrors();
-
-        String salonName = getInputText(
-                edtAdminSettingsSalonName
-        );
-
-        String contactPhone = getInputText(
-                edtAdminSettingsContactPhone
-        );
-
-        String contactEmail = getInputText(
-                edtAdminSettingsContactEmail
-        );
-
-        String description = getInputText(
-                edtAdminSettingsDescription
-        );
-
-        String pausedMessage = getInputText(
-                edtAdminSettingsPausedMessage
-        );
-
-        if (salonName.isEmpty()) {
-            showFieldError(
-                    tilAdminSettingsSalonName,
-                    edtAdminSettingsSalonName,
-                    "Vui lòng nhập tên Salon."
-            );
-            return;
-        }
-
-        if (salonName.length() > 100) {
-            showFieldError(
-                    tilAdminSettingsSalonName,
-                    edtAdminSettingsSalonName,
-                    "Tên Salon không được vượt quá 100 ký tự."
-            );
-            return;
-        }
-
-        if (!contactPhone.isEmpty()
-                && !contactPhone.matches(
-                "^\\+?[0-9]{8,15}$"
-        )) {
-
-            showFieldError(
-                    tilAdminSettingsContactPhone,
-                    edtAdminSettingsContactPhone,
-                    "Số điện thoại phải gồm 8 đến 15 chữ số."
-            );
-            return;
-        }
-
-        if (!contactEmail.isEmpty()
-                && (contactEmail.length() > 254
-                || !Patterns.EMAIL_ADDRESS
-                .matcher(contactEmail)
-                .matches())) {
-
-            showFieldError(
-                    tilAdminSettingsContactEmail,
-                    edtAdminSettingsContactEmail,
-                    "Email liên hệ không hợp lệ."
-            );
-            return;
-        }
-
-        if (description.length() > 1000) {
-            showFieldError(
-                    tilAdminSettingsDescription,
-                    edtAdminSettingsDescription,
-                    "Mô tả không được vượt quá 1000 ký tự."
-            );
-            return;
-        }
-
-        Integer minimumBookingNotice = readRequiredNumber(
-                edtAdminSettingsMinimumBookingNotice,
-                tilAdminSettingsMinimumBookingNotice,
-                0,
-                10080,
-                "Thời gian đặt trước tối thiểu"
-        );
-
-        if (minimumBookingNotice == null) {
-            return;
-        }
-
-        Integer maximumBookingAdvance = readRequiredNumber(
-                edtAdminSettingsMaximumBookingAdvance,
-                tilAdminSettingsMaximumBookingAdvance,
-                1,
-                365,
-                "Số ngày đặt trước tối đa"
-        );
-
-        if (maximumBookingAdvance == null) {
-            return;
-        }
-
-        Integer cancellationNotice = readRequiredNumber(
-                edtAdminSettingsCancellationNotice,
-                tilAdminSettingsCancellationNotice,
-                0,
-                720,
-                "Thời hạn hủy lịch"
-        );
-
-        if (cancellationNotice == null) {
-            return;
-        }
-
-        Integer rescheduleNotice = readRequiredNumber(
-                edtAdminSettingsRescheduleNotice,
-                tilAdminSettingsRescheduleNotice,
-                0,
-                720,
-                "Thời hạn yêu cầu đổi lịch"
-        );
-
-        if (rescheduleNotice == null) {
-            return;
-        }
-
-        if (minimumBookingNotice
-                > maximumBookingAdvance * 1440) {
-
-            showFieldError(
-                    tilAdminSettingsMinimumBookingNotice,
-                    edtAdminSettingsMinimumBookingNotice,
-                    "Thời gian tối thiểu không được lớn hơn "
-                            + "thời gian đặt trước tối đa."
-            );
-            return;
-        }
-
-        boolean acceptingBookings =
-                switchAdminSettingsAcceptingBookings.isChecked();
-
-        if (pausedMessage.length() > 300) {
-            showFieldError(
-                    tilAdminSettingsPausedMessage,
-                    edtAdminSettingsPausedMessage,
-                    "Thông báo không được vượt quá 300 ký tự."
-            );
-            return;
-        }
-
-        if (!acceptingBookings
-                && pausedMessage.isEmpty()) {
-
-            showFieldError(
-                    tilAdminSettingsPausedMessage,
-                    edtAdminSettingsPausedMessage,
-                    "Vui lòng nhập thông báo tạm ngừng nhận lịch."
-            );
-            return;
-        }
-
-        SalonSettings updatedSettings;
-
-        try {
-            updatedSettings = new SalonSettings(
-                    salonName,
-                    contactPhone,
-                    contactEmail,
-                    description,
-                    minimumBookingNotice,
-                    maximumBookingAdvance,
-                    cancellationNotice,
-                    rescheduleNotice,
-                    switchAdminSettingsNewBookings.isChecked(),
-                    switchAdminSettingsBookingCancellations.isChecked(),
-                    switchAdminSettingsRescheduleRequests.isChecked(),
-                    acceptingBookings,
-                    pausedMessage
-            );
-
-        } catch (IllegalArgumentException exception) {
-            showToast(
-                    exception.getMessage() == null
-                            ? "Thiết lập Salon không hợp lệ."
-                            : exception.getMessage()
-            );
-            return;
-        }
-
-        if (updatedSettings.equals(currentSettings)) {
-            showToast(
-                    "Thông tin thiết lập không có thay đổi."
-            );
-            finish();
-            return;
-        }
-
-        if (currentSettings.isAcceptingNewBookings()
-                && !updatedSettings.isAcceptingNewBookings()) {
-
-            showPauseBookingConfirmation(updatedSettings);
-            return;
-        }
-
-        persistSettings(updatedSettings);
-    }
-
-    private Integer readRequiredNumber(
-            TextInputEditText editText,
-            TextInputLayout inputLayout,
-            int minimum,
-            int maximum,
-            String fieldName
-    ) {
-        String value = getInputText(editText);
-
-        if (value.isEmpty()) {
-            showFieldError(
-                    inputLayout,
-                    editText,
-                    "Vui lòng nhập " + fieldName.toLowerCase() + "."
-            );
-            return null;
-        }
-
-        int parsedValue;
-
-        try {
-            parsedValue = Integer.parseInt(value);
-
-        } catch (NumberFormatException exception) {
-            showFieldError(
-                    inputLayout,
-                    editText,
-                    fieldName + " phải là số nguyên hợp lệ."
-            );
-            return null;
-        }
-
-        if (parsedValue < minimum
-                || parsedValue > maximum) {
-
-            showFieldError(
-                    inputLayout,
-                    editText,
-                    fieldName
-                            + " phải nằm trong khoảng "
-                            + minimum
-                            + " đến "
-                            + maximum
-                            + "."
-            );
-            return null;
-        }
-
-        return parsedValue;
-    }
-
-    private void showPauseBookingConfirmation(
-            SalonSettings updatedSettings
-    ) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Tạm ngừng nhận đặt lịch?")
-                .setMessage(
-                        "Bạn đang tắt chức năng nhận đặt lịch mới. "
-                                + "Thiết lập này sẽ được lưu trên thiết bị. "
-                                + "Để áp dụng trên toàn hệ thống, "
-                                + "cần kết nối Backend."
-                )
-                .setNegativeButton(
-                        "Quay lại",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .setPositiveButton(
-                        "Xác nhận lưu",
-                        (dialog, which) ->
-                                persistSettings(updatedSettings)
-                )
-                .show();
-    }
-
-    private void persistSettings(
-            SalonSettings updatedSettings
-    ) {
-        if (isLoading
-                || isSaving
-                || isRedirectingToLogin) {
-            return;
-        }
-
-        if (!ensureAdminSession()) {
-            return;
-        }
-
-        isSaving = true;
-
-        final int currentGeneration =
-                ++requestGeneration;
-
-        showSavingState();
-
-        executor.execute(() -> {
-            SalonSettings savedSettings = null;
-            RuntimeException saveError = null;
-
-            try {
-                savedSettings =
-                        SalonSettingsRepository.saveSettings(
-                                getApplicationContext(),
-                                updatedSettings
-                        );
-
-            } catch (RuntimeException exception) {
-                saveError = exception;
-            }
-
-            final SalonSettings resultSettings =
-                    savedSettings;
-
-            final RuntimeException resultError =
-                    saveError;
-
-            runOnUiThread(() -> {
-                if (!isActivityActive()
-                        || currentGeneration != requestGeneration) {
-                    return;
-                }
-
-                isSaving = false;
-
-                if (!ensureAdminSession()) {
-                    return;
-                }
-
-                if (resultError instanceof SecurityException) {
-                    redirectToLogin();
-                    return;
-                }
-
-                restoreFormState();
-
-                if (resultError != null) {
-                    String message =
-                            resultError.getMessage();
-
-                    if (message == null
-                            || message.trim().isEmpty()) {
-
-                        message =
-                                "Không thể lưu thiết lập Salon.";
-                    }
-
-                    showToast(message);
-                    return;
-                }
-
-                if (resultSettings == null) {
-                    showToast(
-                            "Không nhận được dữ liệu sau khi lưu."
-                    );
-                    return;
-                }
-
-                currentSettings = resultSettings;
-
-                showToast(
-                        "Lưu thiết lập Salon thành công."
+        text(R.id.txtAdminSettingsUpdatedAt)
+                .setText(
+                        formatDateTime(
+                                settings.getUpdatedAt()
+                        )
                 );
 
-                setResult(RESULT_OK);
-                finish();
-            });
-        });
-    }
+        boolean hasUpdatedBy =
+                AdminSalonSettingsRemoteRepository
+                        .isValidUuid(
+                                settings.getUpdatedByUserId()
+                        );
 
-    private void showFieldError(
-            TextInputLayout inputLayout,
-            TextInputEditText editText,
-            String message
-    ) {
-        inputLayout.setError(message);
-
-        editText.requestFocus();
-
-        scrollAdminSettingsContent.post(
-                () -> scrollAdminSettingsContent.smoothScrollTo(
-                        0,
-                        inputLayout.getTop()
-                )
+        visible(
+                R.id.layoutAdminSettingsUpdatedBy,
+                hasUpdatedBy
         );
+
+        text(R.id.txtAdminSettingsUpdatedBy)
+                .setText(
+                        hasUpdatedBy
+                                ? settings.getUpdatedByUserId()
+                                : ""
+                );
+
+        hideUnsupportedSettings();
+
+        clearInputErrors();
+
+        isBinding = false;
     }
 
-    private void clearInputErrors() {
-        tilAdminSettingsSalonName.setError(null);
-        tilAdminSettingsContactPhone.setError(null);
-        tilAdminSettingsContactEmail.setError(null);
-        tilAdminSettingsDescription.setError(null);
+    @NonNull
+    private Map<String, String> captureInputValues() {
 
-        tilAdminSettingsMinimumBookingNotice.setError(null);
-        tilAdminSettingsMaximumBookingAdvance.setError(null);
-        tilAdminSettingsCancellationNotice.setError(null);
-        tilAdminSettingsRescheduleNotice.setError(null);
+        Map<String, String> values =
+                new LinkedHashMap<>();
 
-        tilAdminSettingsPausedMessage.setError(null);
-    }
+        for (Map.Entry<String, TextInputEditText> entry
+                : inputFields.entrySet()) {
 
-    private void updatePausedMessageField() {
-        boolean acceptingBookings =
-                switchAdminSettingsAcceptingBookings.isChecked();
+            Editable editable =
+                    entry.getValue().getText();
 
-        boolean enabled =
-                !isSaving
-                        && !isLoading
-                        && !acceptingBookings;
-
-        tilAdminSettingsPausedMessage.setEnabled(enabled);
-
-        if (acceptingBookings) {
-            tilAdminSettingsPausedMessage.setError(null);
+            values.put(
+                    entry.getKey(),
+                    editable == null
+                            ? ""
+                            : editable.toString()
+            );
         }
+
+        return values;
+    }
+
+    @NonNull
+    private Map<String, String> buildUpdateRequest() {
+
+        if (currentSettings == null) {
+
+            return new LinkedHashMap<>(
+                    pendingDraft
+            );
+        }
+
+        return AdminSalonSettingsRemoteRepository
+                .createUpdateRequest(
+                        currentSettings,
+                        captureInputValues()
+                );
     }
 
     private boolean hasUnsavedChanges() {
+
+        return !buildUpdateRequest().isEmpty();
+    }
+
+    private boolean validateInputs(
+            boolean showErrors
+    ) {
         if (currentSettings == null) {
             return false;
         }
 
-        return !getInputText(
-                edtAdminSettingsSalonName
-        ).equals(currentSettings.getSalonName())
+        Map<String, String> changes =
+                buildUpdateRequest();
 
-                || !getInputText(
-                edtAdminSettingsContactPhone
-        ).equals(currentSettings.getContactPhone())
+        boolean valid = true;
 
-                || !getInputText(
-                edtAdminSettingsContactEmail
-        ).equals(currentSettings.getContactEmail())
+        for (String field
+                : AdminSalonSettingsRemoteRepository.ALLOWED_FIELDS) {
 
-                || !getInputText(
-                edtAdminSettingsDescription
-        ).equals(currentSettings.getDescription())
+            TextInputLayout layout =
+                    inputLayouts.get(field);
 
-                || !getInputText(
-                edtAdminSettingsMinimumBookingNotice
-        ).equals(String.valueOf(
-                currentSettings.getMinimumBookingNoticeMinutes()
-        ))
+            if (layout == null) {
+                continue;
+            }
 
-                || !getInputText(
-                edtAdminSettingsMaximumBookingAdvance
-        ).equals(String.valueOf(
-                currentSettings.getMaximumBookingAdvanceDays()
-        ))
+            String error = null;
 
-                || !getInputText(
-                edtAdminSettingsCancellationNotice
-        ).equals(String.valueOf(
-                currentSettings.getCancellationNoticeHours()
-        ))
+            if (changes.containsKey(field)) {
 
-                || !getInputText(
-                edtAdminSettingsRescheduleNotice
-        ).equals(String.valueOf(
-                currentSettings.getRescheduleNoticeHours()
-        ))
+                error =
+                        AdminSalonSettingsRemoteRepository
+                                .validateField(
+                                        field,
+                                        changes.get(field)
+                                );
+            }
 
-                || switchAdminSettingsNewBookings.isChecked()
-                != currentSettings.isNotifyNewBookings()
+            if (error != null) {
 
-                || switchAdminSettingsBookingCancellations.isChecked()
-                != currentSettings.isNotifyBookingCancellations()
+                valid = false;
+            }
 
-                || switchAdminSettingsRescheduleRequests.isChecked()
-                != currentSettings.isNotifyRescheduleRequests()
+            if (showErrors) {
 
-                || switchAdminSettingsAcceptingBookings.isChecked()
-                != currentSettings.isAcceptingNewBookings()
+                layout.setError(error);
+            }
+        }
 
-                || !getInputText(
-                edtAdminSettingsPausedMessage
-        ).equals(currentSettings.getBookingPausedMessage());
+        return valid;
     }
 
-    private void requestExit() {
-        if (isSaving) {
+    private void clearInputErrors() {
+
+        for (TextInputLayout layout
+                : inputLayouts.values()) {
+
+            layout.setError(null);
+        }
+    }
+
+    private void confirmSave() {
+
+        if (!canEditForm()
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        if (!validateInputs(true)) {
+
+            return;
+        }
+
+        Map<String, String> request =
+                buildUpdateRequest();
+
+        if (request.isEmpty()) {
+
             showToast(
-                    "Đang lưu thiết lập Salon."
+                    "Không có thông tin nào cần cập nhật."
             );
+
             return;
         }
 
-        if (isLoading || !hasUnsavedChanges()) {
-            finish();
+        String validationError =
+                AdminSalonSettingsRemoteRepository
+                        .validateSettingsRequest(request);
+
+        if (validationError != null) {
+
+            showToast(validationError);
+
             return;
         }
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Hủy thay đổi?")
-                .setMessage(
-                        "Bạn có những thiết lập chưa được lưu. "
-                                + "Bạn có muốn rời màn hình "
-                                + "và bỏ các thay đổi này không?"
-                )
-                .setNegativeButton(
-                        "Tiếp tục chỉnh sửa",
-                        (dialog, which) -> dialog.dismiss()
-                )
-                .setPositiveButton(
-                        "Bỏ thay đổi",
-                        (dialog, which) -> finish()
-                )
-                .show();
+        hideKeyboard();
+
+        StringBuilder message =
+                new StringBuilder();
+
+        message.append(
+                "Bạn đang thay đổi "
+        ).append(
+                request.size()
+        ).append(
+                " thông tin cấu hình Salon:\n"
+        );
+
+        for (String field : request.keySet()) {
+
+            message.append("\n• ")
+                    .append(
+                            AdminSalonSettingsRemoteRepository
+                                    .getFieldLabel(field)
+                    );
+        }
+
+        message.append(
+                "\n\nThông tin Salon có thể "
+                        + "được hiển thị công khai "
+                        + "cho khách hàng và khách truy cập."
+        );
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Xác nhận lưu thiết lập")
+                        .setMessage(message.toString())
+                        .setNegativeButton("Hủy", null)
+                        .setPositiveButton("Lưu thiết lập", null)
+                        .create();
+
+        showTrackedDialog(dialog);
+
+        dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener(v -> {
+
+            dismissTrackedDialog(dialog);
+
+            saveSettings();
+        });
     }
 
-    private void showLoadingState() {
-        scrollAdminSettingsContent.setVisibility(
-                View.GONE
+    private void saveSettings() {
+
+        if (!canEditForm()
+                || !ensureAdminSession()
+                || !validateInputs(true)) {
+
+            return;
+        }
+
+        Map<String, String> request =
+                buildUpdateRequest();
+
+        if (request.isEmpty()) {
+
+            showToast(
+                    "Không có thông tin nào cần cập nhật."
+            );
+
+            return;
+        }
+
+        String validationError =
+                AdminSalonSettingsRemoteRepository
+                        .validateSettingsRequest(request);
+
+        if (validationError != null) {
+
+            showToast(validationError);
+
+            return;
+        }
+
+        hideKeyboard();
+
+        for (TextInputEditText input
+                : inputFields.values()) {
+
+            input.clearFocus();
+        }
+
+        hideWarning();
+
+        pendingDraft =
+                new LinkedHashMap<>(request);
+
+        settingsViewModel.save(
+                getApplicationContext(),
+                screenSession,
+                currentSettings,
+                request
         );
 
-        layoutAdminSettingsActions.setVisibility(
-                View.GONE
+        showSavingState();
+
+        updateFormState();
+    }
+
+    private void handleSaveResult(
+            @NonNull SaveResult result
+    ) {
+        if (!initialized
+                || !isActivityActive()
+                || !ensureAdminSession()) {
+
+            return;
+        }
+
+        if (!Objects.equals(
+                screenSession.getGeneration(),
+                settingsViewModel.generation
+        )) {
+
+            finish();
+
+            return;
+        }
+
+        settingsViewModel.clearResult();
+
+        isLoading = false;
+
+        visible(
+                R.id.layoutAdminSettingsSaving,
+                false
         );
 
-        layoutAdminSettingsError.setVisibility(
-                View.GONE
+        pendingDraft =
+                new LinkedHashMap<>(
+                        result.draft
+                );
+
+        if (!AdminSalonSettingsRemoteRepository
+                .isValidSalonSettings(
+                        result.settings
+                )) {
+
+            verificationRequired = true;
+
+            showErrorState(
+                    "Không thể xác minh dữ liệu "
+                            + "cấu hình Salon. "
+                            + "Vui lòng tải lại."
+            );
+
+            return;
+        }
+
+        switch (result.type) {
+
+            case SUCCESS:
+
+                verificationRequired = false;
+
+                pendingDraft.clear();
+
+                bindSettings(
+                        result.settings,
+                        new LinkedHashMap<>()
+                );
+
+                showContentState();
+
+                showToast(result.message);
+
+                break;
+
+            case NO_CHANGES:
+
+                verificationRequired = false;
+
+                pendingDraft.clear();
+
+                bindSettings(
+                        result.settings,
+                        new LinkedHashMap<>()
+                );
+
+                showContentState();
+
+                showWarning(
+                        result.message,
+                        false
+                );
+
+                break;
+
+            case CONFLICT:
+
+                verificationRequired = false;
+
+                bindSettings(
+                        result.settings,
+                        result.draft
+                );
+
+                showContentState();
+
+                showWarning(
+                        result.message,
+                        false
+                );
+
+                break;
+
+            case ERROR:
+
+                verificationRequired = true;
+
+                bindSettings(
+                        result.settings,
+                        result.draft
+                );
+
+                showContentState();
+
+                showWarning(
+                        result.message
+                                + "\n\nVui lòng kiểm tra "
+                                + "lại cấu hình trước "
+                                + "khi tiếp tục lưu.",
+                        true
+                );
+
+                break;
+
+            case UNKNOWN:
+
+                verificationRequired = true;
+
+                bindSettings(
+                        result.settings,
+                        result.draft
+                );
+
+                showContentState();
+
+                showWarning(
+                        result.message,
+                        true
+                );
+
+                break;
+        }
+
+        updateFormState();
+    }
+
+    private void showWarning(
+            @NonNull String message,
+            boolean allowReload
+    ) {
+        text(R.id.txtAdminSettingsWarning)
+                .setText(message);
+
+        visible(
+                R.id.cardAdminSettingsWarning,
+                true
         );
 
-        layoutAdminSettingsLoading.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.btnAdminSettingsReload,
+                allowReload
         );
+
+        view(R.id.btnAdminSettingsReload)
+                .setEnabled(
+                        allowReload
+                                && !isLoading
+                                && !isSaving()
+                );
+
+        scrollContent.post(() -> {
+
+            if (isActivityActive()) {
+
+                scrollContent.smoothScrollTo(0, 0);
+            }
+        });
+    }
+
+    private void hideWarning() {
+
+        visible(
+                R.id.cardAdminSettingsWarning,
+                false
+        );
+
+        visible(
+                R.id.btnAdminSettingsReload,
+                false
+        );
+    }
+
+    private void showLoadingState(
+            @NonNull String message
+    ) {
+        visible(
+                R.id.scrollAdminSettingsContent,
+                false
+        );
+
+        visible(
+                R.id.layoutAdminSettingsActions,
+                false
+        );
+
+        visible(
+                R.id.layoutAdminSettingsError,
+                false
+        );
+
+        visible(
+                R.id.layoutAdminSettingsSaving,
+                false
+        );
+
+        text(R.id.txtAdminSettingsLoadingMessage)
+                .setText(message);
+
+        visible(
+                R.id.layoutAdminSettingsLoading,
+                true
+        );
+
+        updateFormState();
     }
 
     private void showContentState() {
-        layoutAdminSettingsLoading.setVisibility(
-                View.GONE
+
+        visible(
+                R.id.layoutAdminSettingsLoading,
+                false
         );
 
-        layoutAdminSettingsError.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminSettingsError,
+                false
         );
 
-        scrollAdminSettingsContent.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.scrollAdminSettingsContent,
+                true
         );
 
-        layoutAdminSettingsActions.setVisibility(
-                View.VISIBLE
+        visible(
+                R.id.layoutAdminSettingsActions,
+                true
         );
 
-        layoutAdminSettingsSaving.setVisibility(
-                View.GONE
-        );
+        hideWarning();
 
-        setFormEnabled(true);
+        hideUnsupportedSettings();
+
+        updateFormState();
     }
 
     private void showErrorState(
-            String message
+            @Nullable String message
     ) {
-        layoutAdminSettingsLoading.setVisibility(
-                View.GONE
+        currentSettings = null;
+
+        visible(
+                R.id.layoutAdminSettingsLoading,
+                false
         );
 
-        scrollAdminSettingsContent.setVisibility(
-                View.GONE
+        visible(
+                R.id.scrollAdminSettingsContent,
+                false
         );
 
-        layoutAdminSettingsActions.setVisibility(
-                View.GONE
+        visible(
+                R.id.layoutAdminSettingsActions,
+                false
         );
 
-        txtAdminSettingsErrorMessage.setText(
-                message
+        visible(
+                R.id.layoutAdminSettingsSaving,
+                false
         );
 
-        layoutAdminSettingsError.setVisibility(
-                View.VISIBLE
+        String error =
+                message == null
+                        ? ""
+                        : message.trim();
+
+        text(R.id.txtAdminSettingsErrorMessage)
+                .setText(
+                        error.isEmpty()
+                                ? "Không thể tải cấu hình Salon."
+                                : error
+                );
+
+        visible(
+                R.id.layoutAdminSettingsError,
+                true
         );
+
+        updateFormState();
     }
 
     private void showSavingState() {
-        setFormEnabled(false);
 
-        layoutAdminSettingsSaving.setVisibility(
-                View.VISIBLE
+        text(R.id.txtAdminSettingsSavingMessage)
+                .setText(
+                        "Đang kiểm tra và lưu thiết lập..."
+                );
+
+        visible(
+                R.id.layoutAdminSettingsSaving,
+                true
         );
     }
 
-    private void restoreFormState() {
-        layoutAdminSettingsSaving.setVisibility(
-                View.GONE
-        );
+    private void updateFormState() {
 
-        setFormEnabled(true);
-    }
-
-    private void setFormEnabled(
-            boolean enabled
-    ) {
-        tilAdminSettingsSalonName.setEnabled(enabled);
-        tilAdminSettingsContactPhone.setEnabled(enabled);
-        tilAdminSettingsContactEmail.setEnabled(enabled);
-        tilAdminSettingsDescription.setEnabled(enabled);
-
-        tilAdminSettingsMinimumBookingNotice.setEnabled(
-                enabled
-        );
-
-        tilAdminSettingsMaximumBookingAdvance.setEnabled(
-                enabled
-        );
-
-        tilAdminSettingsCancellationNotice.setEnabled(
-                enabled
-        );
-
-        tilAdminSettingsRescheduleNotice.setEnabled(
-                enabled
-        );
-
-        switchAdminSettingsNewBookings.setEnabled(enabled);
-
-        switchAdminSettingsBookingCancellations.setEnabled(
-                enabled
-        );
-
-        switchAdminSettingsRescheduleRequests.setEnabled(
-                enabled
-        );
-
-        switchAdminSettingsAcceptingBookings.setEnabled(
-                enabled
-        );
-
-        btnAdminSettingsSave.setEnabled(enabled);
-        btnAdminSettingsCancel.setEnabled(enabled);
-
-        tilAdminSettingsPausedMessage.setEnabled(
-                enabled
-                        && !switchAdminSettingsAcceptingBookings
-                        .isChecked()
-        );
-    }
-
-    private Bundle captureDraft() {
-        Bundle draft = new Bundle();
-
-        draft.putString(
-                "salonName",
-                getInputText(edtAdminSettingsSalonName)
-        );
-
-        draft.putString(
-                "contactPhone",
-                getInputText(edtAdminSettingsContactPhone)
-        );
-
-        draft.putString(
-                "contactEmail",
-                getInputText(edtAdminSettingsContactEmail)
-        );
-
-        draft.putString(
-                "description",
-                getInputText(edtAdminSettingsDescription)
-        );
-
-        draft.putString(
-                "minimumBookingNotice",
-                getInputText(
-                        edtAdminSettingsMinimumBookingNotice
-                )
-        );
-
-        draft.putString(
-                "maximumBookingAdvance",
-                getInputText(
-                        edtAdminSettingsMaximumBookingAdvance
-                )
-        );
-
-        draft.putString(
-                "cancellationNotice",
-                getInputText(
-                        edtAdminSettingsCancellationNotice
-                )
-        );
-
-        draft.putString(
-                "rescheduleNotice",
-                getInputText(
-                        edtAdminSettingsRescheduleNotice
-                )
-        );
-
-        draft.putBoolean(
-                "notifyNewBookings",
-                switchAdminSettingsNewBookings.isChecked()
-        );
-
-        draft.putBoolean(
-                "notifyCancellations",
-                switchAdminSettingsBookingCancellations.isChecked()
-        );
-
-        draft.putBoolean(
-                "notifyReschedules",
-                switchAdminSettingsRescheduleRequests.isChecked()
-        );
-
-        draft.putBoolean(
-                "acceptingBookings",
-                switchAdminSettingsAcceptingBookings.isChecked()
-        );
-
-        draft.putString(
-                "pausedMessage",
-                getInputText(edtAdminSettingsPausedMessage)
-        );
-
-        return draft;
-    }
-
-    private void restoreDraft(
-            Bundle draft
-    ) {
-        edtAdminSettingsSalonName.setText(
-                draft.getString("salonName", "")
-        );
-
-        edtAdminSettingsContactPhone.setText(
-                draft.getString("contactPhone", "")
-        );
-
-        edtAdminSettingsContactEmail.setText(
-                draft.getString("contactEmail", "")
-        );
-
-        edtAdminSettingsDescription.setText(
-                draft.getString("description", "")
-        );
-
-        edtAdminSettingsMinimumBookingNotice.setText(
-                draft.getString("minimumBookingNotice", "")
-        );
-
-        edtAdminSettingsMaximumBookingAdvance.setText(
-                draft.getString("maximumBookingAdvance", "")
-        );
-
-        edtAdminSettingsCancellationNotice.setText(
-                draft.getString("cancellationNotice", "")
-        );
-
-        edtAdminSettingsRescheduleNotice.setText(
-                draft.getString("rescheduleNotice", "")
-        );
-
-        switchAdminSettingsNewBookings.setChecked(
-                draft.getBoolean("notifyNewBookings", true)
-        );
-
-        switchAdminSettingsBookingCancellations.setChecked(
-                draft.getBoolean("notifyCancellations", true)
-        );
-
-        switchAdminSettingsRescheduleRequests.setChecked(
-                draft.getBoolean("notifyReschedules", true)
-        );
-
-        switchAdminSettingsAcceptingBookings.setChecked(
-                draft.getBoolean("acceptingBookings", true)
-        );
-
-        edtAdminSettingsPausedMessage.setText(
-                draft.getString("pausedMessage", "")
-        );
-
-        updatePausedMessageField();
-    }
-
-    private String getInputText(
-            TextInputEditText editText
-    ) {
-        if (editText.getText() == null) {
-            return "";
+        if (!initialized) {
+            return;
         }
 
-        return editText.getText()
-                .toString()
-                .trim();
+        boolean saving =
+                isSaving();
+
+        boolean idle =
+                isActivityActive()
+                        && !isLoading
+                        && !saving
+                        && !hasOpenDialog()
+                        && hasValidAdminSession();
+
+        boolean canEdit =
+                canEditForm();
+
+        for (TextInputLayout layout
+                : inputLayouts.values()) {
+
+            layout.setEnabled(canEdit);
+        }
+
+        for (TextInputEditText input
+                : inputFields.values()) {
+
+            input.setEnabled(canEdit);
+        }
+
+        boolean valid =
+                canEdit && validateInputs(true);
+
+        view(R.id.btnAdminSettingsSave)
+                .setEnabled(
+                        valid && hasUnsavedChanges()
+                );
+
+        view(R.id.btnAdminSettingsCancel)
+                .setEnabled(
+                        !saving && !hasOpenDialog()
+                );
+
+        view(R.id.btnAdminSettingsRefresh)
+                .setEnabled(idle);
+
+        view(R.id.btnAdminSettingsRetry)
+                .setEnabled(idle);
+
+        view(R.id.btnAdminSettingsReload)
+                .setEnabled(
+                        idle && verificationRequired
+                );
+
+        visible(
+                R.id.layoutAdminSettingsSaving,
+                saving && currentSettings != null
+        );
+    }
+
+    private boolean canEditForm() {
+
+        return initialized
+                && isActivityActive()
+                && currentSettings != null
+                && !isLoading
+                && !isSaving()
+                && !verificationRequired
+                && !hasOpenDialog()
+                && hasValidAdminSession();
+    }
+
+    private boolean isSaving() {
+
+        return settingsViewModel != null
+                && settingsViewModel.running;
+    }
+
+    private boolean hasOpenDialog() {
+
+        return activeDialog != null
+                && activeDialog.isShowing();
+    }
+
+    private void requestExit() {
+
+        if (!isActivityActive()) {
+            return;
+        }
+
+        if (isSaving()) {
+
+            showToast(
+                    "Đang xử lý yêu cầu "
+                            + "cập nhật cấu hình Salon."
+            );
+
+            return;
+        }
+
+        if (hasOpenDialog()) {
+
+            return;
+        }
+
+        if (!hasUnsavedChanges()
+                && !verificationRequired) {
+
+            finish();
+
+            return;
+        }
+
+        String message =
+                verificationRequired
+                        ? "Kết quả cập nhật chưa được xác minh. "
+                          + "Nếu rời màn hình, bản nháp "
+                          + "chưa lưu sẽ bị bỏ.\n\n"
+                          + "Bạn có muốn tiếp tục?"
+                        : "Bạn có thông tin cấu hình chưa lưu. "
+                          + "Bạn có muốn bỏ những thay đổi này không?";
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Hủy chỉnh sửa?")
+                        .setMessage(message)
+                        .setNegativeButton(
+                                "Tiếp tục chỉnh sửa",
+                                null
+                        )
+                        .setPositiveButton(
+                                "Rời màn hình",
+                                (dialogInterface, which) -> {
+
+                                    pendingDraft.clear();
+
+                                    finish();
+                                }
+                        )
+                        .create();
+
+        showTrackedDialog(dialog);
+    }
+
+    private void showTrackedDialog(
+            @NonNull AlertDialog dialog
+    ) {
+        if (activeDialog != null) {
+
+            dismissTrackedDialog(activeDialog);
+        }
+
+        activeDialog = dialog;
+
+        dialog.setOnDismissListener(
+                dismissed -> {
+
+                    if (activeDialog == dialog) {
+
+                        activeDialog = null;
+                    }
+
+                    if (initialized
+                            && isActivityActive()) {
+
+                        updateFormState();
+                    }
+                }
+        );
+
+        dialog.show();
+
+        updateFormState();
+    }
+
+    private void dismissTrackedDialog(
+            @NonNull AlertDialog dialog
+    ) {
+        if (activeDialog == dialog) {
+
+            activeDialog = null;
+        }
+
+        dialog.dismiss();
     }
 
     private boolean hasValidAdminSession() {
-        if (sessionManager == null
-                || !sessionManager.isAdmin()) {
-            return false;
-        }
 
-        String userId = sessionManager.getUserId();
-
-        return userId != null
-                && !userId.trim().isEmpty();
+        return sessionManager != null
+                && screenSession != null
+                && screenSession.isAuthenticated()
+                && SessionManager.ROLE_ADMIN.equals(
+                screenSession.getUserRole()
+        )
+                && AdminSalonSettingsRemoteRepository
+                .isValidUuid(
+                        screenSession.getUserId()
+                )
+                && sessionManager.isAdmin()
+                && sessionManager.hasAuthenticatedSession()
+                && sessionManager.isCurrentSession(
+                screenSession
+        );
     }
 
     private boolean ensureAdminSession() {
-        if (!hasValidAdminSession()) {
-            redirectToLogin();
+
+        if (hasValidAdminSession()) {
+
+            return true;
+        }
+
+        if (!isActivityActive()) {
+
             return false;
         }
 
-        String currentAdminId =
-                sessionManager.getUserId().trim();
+        ++requestVersion;
 
-        if (expectedAdminId != null
-                && !expectedAdminId.equals(currentAdminId)) {
+        currentSettings = null;
+
+        pendingDraft.clear();
+
+        if (sessionManager != null
+                && sessionManager.hasAuthenticatedSession()) {
 
             showToast(
                     "Phiên tài khoản đã thay đổi."
             );
 
             finish();
+
             return false;
         }
 
-        return true;
+        if (sessionManager != null
+                && screenSession != null) {
+
+            sessionManager.logoutIfCurrent(
+                    screenSession
+            );
+        }
+
+        redirectToLogin();
+
+        return false;
     }
 
     private void redirectToLogin() {
-        if (isFinishing() || isDestroyed()) {
+
+        if (!isActivityActive()) {
+
+            return;
+        }
+
+        if (sessionManager != null
+                && sessionManager.hasAuthenticatedSession()) {
+
+            finish();
+
             return;
         }
 
         isRedirectingToLogin = true;
-        requestGeneration++;
+
+        ++requestVersion;
 
         Intent intent = new Intent(
-                AdminSettingsActivity.this,
+                this,
                 LoginActivity.class
         );
 
@@ -1404,32 +1805,260 @@ public final class AdminSettingsActivity
         );
 
         startActivity(intent);
+
         finish();
     }
 
+    private boolean canHandleResult(
+            int version
+    ) {
+        return initialized
+                && isActivityActive()
+                && version == requestVersion
+                && ensureAdminSession();
+    }
+
     private boolean isActivityActive() {
+
         return !isFinishing()
                 && !isDestroyed()
                 && !isRedirectingToLogin;
     }
 
-    private void showToast(
-            String message
+    private void restoreDraft(
+            @Nullable Bundle state
     ) {
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
+        if (state == null
+                || screenSession == null
+                || !Objects.equals(
+                screenSession.getGeneration(),
+                state.getString(STATE_SESSION)
+        )) {
+
+            return;
+        }
+
+        verificationRequired =
+                state.getBoolean(
+                        STATE_VERIFY,
+                        false
+                )
+                        || state.getBoolean(
+                        STATE_PENDING,
+                        false
+                );
+
+        Bundle draft =
+                state.getBundle(STATE_DRAFT);
+
+        if (draft == null) {
+
+            return;
+        }
+
+        pendingDraft.clear();
+
+        for (String field
+                : AdminSalonSettingsRemoteRepository.ALLOWED_FIELDS) {
+
+            if (draft.containsKey(field)) {
+
+                String value =
+                        draft.getString(field);
+
+                pendingDraft.put(
+                        field,
+                        value == null ? "" : value
+                );
+            }
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(
+            @NonNull Bundle outState
+    ) {
+        super.onSaveInstanceState(outState);
+
+        if (!initialized
+                || !hasValidAdminSession()) {
+
+            return;
+        }
+
+        outState.putString(
+                STATE_SESSION,
+                screenSession.getGeneration()
+        );
+
+        outState.putBoolean(
+                STATE_VERIFY,
+                verificationRequired
+        );
+
+        outState.putBoolean(
+                STATE_PENDING,
+                isSaving()
+        );
+
+        Map<String, String> draft =
+                buildUpdateRequest();
+
+        if (isSaving()) {
+
+            draft =
+                    new LinkedHashMap<>(
+                            settingsViewModel.submittedDraft
+                    );
+        }
+
+        SaveResult completedResult =
+                settingsViewModel.result.getValue();
+
+        if (completedResult != null) {
+
+            draft =
+                    new LinkedHashMap<>(
+                            completedResult.draft
+                    );
+
+            if (completedResult.type
+                    == SaveResultType.UNKNOWN
+                    || completedResult.type
+                    == SaveResultType.ERROR) {
+
+                outState.putBoolean(
+                        STATE_VERIFY,
+                        true
+                );
+            }
+        }
+
+        Bundle draftBundle =
+                new Bundle();
+
+        for (Map.Entry<String, String> entry
+                : draft.entrySet()) {
+
+            draftBundle.putString(
+                    entry.getKey(),
+                    entry.getValue()
+            );
+        }
+
+        outState.putBundle(
+                STATE_DRAFT,
+                draftBundle
+        );
+    }
+
+    @NonNull
+    private static String formatDateTime(
+            @Nullable String value
+    ) {
+        Long timestamp =
+                AdminSalonSettingsRemoteRepository
+                        .parseTimestamp(value);
+
+        if (timestamp == null) {
+
+            return "Chưa xác định";
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm",
+                        VIETNAM_LOCALE
+                );
+
+        formatter.setTimeZone(
+                VIETNAM_TIME_ZONE
+        );
+
+        return formatter.format(
+                new Date(timestamp)
+        );
+    }
+
+    private void hideKeyboard() {
+
+        View focusedView =
+                getCurrentFocus();
+
+        if (focusedView == null) {
+            return;
+        }
+
+        InputMethodManager manager =
+                getSystemService(
+                        InputMethodManager.class
+                );
+
+        if (manager != null) {
+
+            manager.hideSoftInputFromWindow(
+                    focusedView.getWindowToken(),
+                    0
+            );
+        }
+    }
+
+    private View view(int id) {
+
+        return findViewById(id);
+    }
+
+    private TextView text(int id) {
+
+        return findViewById(id);
+    }
+
+    private void visible(
+            int id,
+            boolean show
+    ) {
+        view(id).setVisibility(
+                show
+                        ? View.VISIBLE
+                        : View.GONE
+        );
+    }
+
+    private void showToast(
+            @NonNull String message
+    ) {
+        if (isActivityActive()) {
+
+            Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     @Override
     protected void onDestroy() {
-        requestGeneration++;
 
-        executor.shutdown();
+        ++requestVersion;
+
+        initialized = false;
+
+        if (activeDialog != null) {
+
+            activeDialog.dismiss();
+
+            activeDialog = null;
+        }
+
+        currentSettings = null;
+
+        pendingDraft.clear();
+
+        inputFields.clear();
+
+        inputLayouts.clear();
 
         super.onDestroy();
     }
 }
-

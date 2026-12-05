@@ -2,7 +2,11 @@
 package com.example.barber_shop.ui.admin.barber;
 
 import android.content.Context;
-import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,37 +18,77 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.barber_shop.R;
-import com.example.barber_shop.data.model.Barber;
-import com.example.barber_shop.data.model.Branch;
+import com.example.barber_shop.data.remote.dto.response.BarberResponse;
+import com.example.barber_shop.data.remote.dto.response.BranchResponse;
 import com.google.android.material.card.MaterialCardView;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
-public class AdminBarberAdapter
-        extends RecyclerView.Adapter<AdminBarberAdapter.BarberViewHolder> {
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
-    private static final Locale VIETNAM_LOCALE =
-            new Locale("vi", "VN");
+public class AdminBarberAdapter extends
+        ListAdapter<AdminBarberAdapter.BarberRow,
+                AdminBarberAdapter.BarberViewHolder> {
+
+    private static final int MAX_IMAGE_BYTES =
+            5 * 1024 * 1024;
+
+    private static final Handler MAIN_HANDLER =
+            new Handler(Looper.getMainLooper());
+
+    private static final OkHttpClient IMAGE_CLIENT =
+            new OkHttpClient.Builder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(15, TimeUnit.SECONDS)
+                    .callTimeout(20, TimeUnit.SECONDS)
+                    .build();
+
+    private static final LruCache<String, Bitmap> IMAGE_CACHE =
+            new LruCache<String, Bitmap>(4 * 1024 * 1024) {
+
+                @Override
+                protected int sizeOf(
+                        @NonNull String key,
+                        @NonNull Bitmap value
+                ) {
+                    return value.getByteCount();
+                }
+            };
 
     public interface OnBarberClickListener {
-        void onBarberClick(Barber barber);
+
+        void onBarberClick(
+                @NonNull BarberResponse barber
+        );
     }
 
-    private static final class BarberRow {
+    public static final class BarberRow {
 
-        private final Barber barber;
+        private final BarberResponse barber;
+
         private final String branchLabel;
 
         private BarberRow(
-                @NonNull Barber barber,
+                @NonNull BarberResponse barber,
                 @NonNull String branchLabel
         ) {
             this.barber = barber;
@@ -52,10 +96,7 @@ public class AdminBarberAdapter
         }
     }
 
-    private final List<Barber> barberList =
-            new ArrayList<>();
-
-    private final List<BarberRow> displayRows =
+    private final List<BarberResponse> barberList =
             new ArrayList<>();
 
     private final Map<String, String> branchNameMap =
@@ -64,9 +105,74 @@ public class AdminBarberAdapter
     @Nullable
     private final OnBarberClickListener listener;
 
+    private static final DiffUtil.ItemCallback<BarberRow>
+            DIFF_CALLBACK =
+            new DiffUtil.ItemCallback<BarberRow>() {
+
+                @Override
+                public boolean areItemsTheSame(
+                        @NonNull BarberRow oldItem,
+                        @NonNull BarberRow newItem
+                ) {
+                    return Objects.equals(
+                            oldItem.barber.getId(),
+                            newItem.barber.getId()
+                    );
+                }
+
+                @Override
+                public boolean areContentsTheSame(
+                        @NonNull BarberRow oldItem,
+                        @NonNull BarberRow newItem
+                ) {
+                    BarberResponse oldBarber =
+                            oldItem.barber;
+
+                    BarberResponse newBarber =
+                            newItem.barber;
+
+                    return Objects.equals(
+                            oldBarber.getName(),
+                            newBarber.getName()
+                    )
+                            && Objects.equals(
+                            oldBarber.getBranchId(),
+                            newBarber.getBranchId()
+                    )
+                            && Objects.equals(
+                            oldItem.branchLabel,
+                            newItem.branchLabel
+                    )
+                            && Objects.equals(
+                            oldBarber.getStatus(),
+                            newBarber.getStatus()
+                    )
+                            && Objects.equals(
+                            oldBarber.getUserId(),
+                            newBarber.getUserId()
+                    )
+                            && Objects.equals(
+                            oldBarber.getImageUrl(),
+                            newBarber.getImageUrl()
+                    )
+                            && Objects.equals(
+                            oldBarber.getServiceIds(),
+                            newBarber.getServiceIds()
+                    )
+                            && Objects.equals(
+                            oldBarber.getUpdatedAt(),
+                            newBarber.getUpdatedAt()
+                    )
+                            && oldBarber.getExperienceYears()
+                            == newBarber.getExperienceYears();
+                }
+            };
+
     public AdminBarberAdapter(
             @Nullable OnBarberClickListener listener
     ) {
+        super(DIFF_CALLBACK);
+
         this.listener = listener;
     }
 
@@ -76,13 +182,13 @@ public class AdminBarberAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-        View view = LayoutInflater.from(
-                parent.getContext()
-        ).inflate(
-                R.layout.item_admin_barber,
-                parent,
-                false
-        );
+        View view = LayoutInflater
+                .from(parent.getContext())
+                .inflate(
+                        R.layout.item_admin_barber,
+                        parent,
+                        false
+                );
 
         return new BarberViewHolder(view);
     }
@@ -92,27 +198,56 @@ public class AdminBarberAdapter
             @NonNull BarberViewHolder holder,
             int position
     ) {
-        BarberRow row = displayRows.get(position);
+        holder.bind(getItem(position));
 
-        holder.bind(
-                row.barber,
-                row.branchLabel,
-                listener
+        View.OnClickListener clickListener = view -> {
+
+            int currentPosition =
+                    holder.getBindingAdapterPosition();
+
+            if (listener != null
+                    && currentPosition
+                    != RecyclerView.NO_POSITION) {
+
+                listener.onBarberClick(
+                        getItem(currentPosition).barber
+                );
+            }
+        };
+
+        holder.cardAdminBarberItem.setOnClickListener(
+                clickListener
+        );
+
+        holder.txtAdminBarberViewDetail.setOnClickListener(
+                clickListener
         );
     }
 
     @Override
-    public int getItemCount() {
-        return displayRows.size();
+    public void onViewRecycled(
+            @NonNull BarberViewHolder holder
+    ) {
+        holder.cancelImageRequest();
+
+        holder.showDefaultImage();
+
+        holder.cardAdminBarberItem.setOnClickListener(null);
+
+        holder.txtAdminBarberViewDetail.setOnClickListener(null);
+
+        super.onViewRecycled(holder);
     }
 
     public void updateBarbers(
-            @Nullable List<Barber> newBarbers
+            @Nullable List<BarberResponse> newBarbers
     ) {
         barberList.clear();
 
         if (newBarbers != null) {
-            for (Barber barber : newBarbers) {
+
+            for (BarberResponse barber : newBarbers) {
+
                 if (barber != null) {
                     barberList.add(barber);
                 }
@@ -123,34 +258,37 @@ public class AdminBarberAdapter
     }
 
     public void updateBranches(
-            @Nullable List<Branch> branches
+            @Nullable List<BranchResponse> branches
     ) {
         branchNameMap.clear();
 
         if (branches != null) {
-            for (Branch branch : branches) {
-                if (branch == null) {
+
+            for (BranchResponse branch : branches) {
+
+                if (branch == null
+                        || isBlank(branch.getId())) {
                     continue;
                 }
 
-                String branchId = normalizeBranchId(
-                        branch.getId()
-                );
+                String branchId =
+                        normalizeId(branch.getId());
 
-                if (branchId.isEmpty()) {
-                    continue;
-                }
+                String branchName =
+                        getDisplayText(
+                                branch.getName(),
+                                "Chi nhánh chưa có tên"
+                        );
 
-                String branchName = branch.getName();
+                if (!branch.isActive()) {
 
-                if (branchName == null
-                        || branchName.trim().isEmpty()) {
-                    continue;
+                    branchName +=
+                            " (Ngừng hoạt động)";
                 }
 
                 branchNameMap.put(
                         branchId,
-                        branchName.trim()
+                        branchName
                 );
             }
         }
@@ -159,172 +297,85 @@ public class AdminBarberAdapter
     }
 
     public void clearBarbers() {
-        updateBarbers(null);
+
+        barberList.clear();
+
+        submitList(new ArrayList<>());
     }
 
     private void rebuildDisplayRows() {
-        List<BarberRow> updatedRows =
+
+        List<BarberRow> rows =
                 new ArrayList<>();
 
-        for (Barber barber : barberList) {
-            updatedRows.add(
+        for (BarberResponse barber : barberList) {
+
+            String branchLabel =
+                    resolveBranchName(
+                            barber.getBranchId()
+                    );
+
+            rows.add(
                     new BarberRow(
                             barber,
-                            resolveBranchLabel(barber)
+                            branchLabel
                     )
             );
         }
 
-        List<BarberRow> oldRows =
-                new ArrayList<>(displayRows);
-
-        DiffUtil.DiffResult diffResult =
-                DiffUtil.calculateDiff(
-                        new DiffUtil.Callback() {
-
-                            @Override
-                            public int getOldListSize() {
-                                return oldRows.size();
-                            }
-
-                            @Override
-                            public int getNewListSize() {
-                                return updatedRows.size();
-                            }
-
-                            @Override
-                            public boolean areItemsTheSame(
-                                    int oldItemPosition,
-                                    int newItemPosition
-                            ) {
-                                Barber oldBarber =
-                                        oldRows.get(
-                                                oldItemPosition
-                                        ).barber;
-
-                                Barber newBarber =
-                                        updatedRows.get(
-                                                newItemPosition
-                                        ).barber;
-
-                                return Objects.equals(
-                                        oldBarber.getId(),
-                                        newBarber.getId()
-                                );
-                            }
-
-                            @Override
-                            public boolean areContentsTheSame(
-                                    int oldItemPosition,
-                                    int newItemPosition
-                            ) {
-                                BarberRow oldRow =
-                                        oldRows.get(
-                                                oldItemPosition
-                                        );
-
-                                BarberRow newRow =
-                                        updatedRows.get(
-                                                newItemPosition
-                                        );
-
-                                Barber oldBarber = oldRow.barber;
-                                Barber newBarber = newRow.barber;
-
-                                return Objects.equals(
-                                        oldBarber.getName(),
-                                        newBarber.getName()
-                                )
-                                        && Objects.equals(
-                                        oldBarber.getBranchId(),
-                                        newBarber.getBranchId()
-                                )
-                                        && Objects.equals(
-                                        oldBarber.getSpecialty(),
-                                        newBarber.getSpecialty()
-                                )
-                                        && oldBarber.getExperienceYears()
-                                        == newBarber.getExperienceYears()
-                                        && Double.compare(
-                                        oldBarber.getRating(),
-                                        newBarber.getRating()
-                                ) == 0
-                                        && oldBarber.getImageResId()
-                                        == newBarber.getImageResId()
-                                        && Objects.equals(
-                                        oldBarber.getPhone(),
-                                        newBarber.getPhone()
-                                )
-                                        && Objects.equals(
-                                        oldBarber.getStatus(),
-                                        newBarber.getStatus()
-                                )
-                                        && Objects.equals(
-                                        oldRow.branchLabel,
-                                        newRow.branchLabel
-                                );
-                            }
-                        }
-                );
-
-        displayRows.clear();
-        displayRows.addAll(updatedRows);
-
-        diffResult.dispatchUpdatesTo(this);
+        submitList(rows);
     }
 
     @NonNull
-    private String resolveBranchLabel(
-            @NonNull Barber barber
+    private String resolveBranchName(
+            @Nullable String branchId
     ) {
-        String branchId = barber.getBranchId();
+        if (isBlank(branchId)) {
 
-        if (branchId == null
-                || branchId.trim().isEmpty()) {
             return "Chưa xác định chi nhánh";
         }
 
-        String branchName = branchNameMap.get(
-                normalizeBranchId(branchId)
-        );
+        String branchName =
+                branchNameMap.get(
+                        normalizeId(branchId)
+                );
 
-        if (branchName != null
-                && !branchName.isEmpty()) {
+        if (!isBlank(branchName)) {
+
             return branchName;
         }
 
-        return "Mã chi nhánh: " + branchId.trim();
-    }
-
-    @NonNull
-    private String normalizeBranchId(
-            @Nullable String branchId
-    ) {
-        if (branchId == null) {
-            return "";
-        }
-
-        return branchId.trim()
-                .toUpperCase(Locale.ROOT);
+        return "Chưa tải được tên chi nhánh";
     }
 
     public static class BarberViewHolder
             extends RecyclerView.ViewHolder {
 
         private final MaterialCardView cardAdminBarberItem;
+
         private final MaterialCardView cardAdminBarberStatus;
 
+        private final MaterialCardView
+                cardAdminBarberAccountStatus;
+
         private final ImageView imgAdminBarber;
+
+        private final ImageView imgAdminBarberAccountStatus;
 
         private final TextView txtAdminBarberName;
         private final TextView txtAdminBarberCode;
         private final TextView txtAdminBarberStatus;
-        private final TextView txtAdminBarberSpecialty;
         private final TextView txtAdminBarberBranch;
-        private final TextView txtAdminBarberPhone;
         private final TextView txtAdminBarberExperience;
+        private final TextView txtAdminBarberServiceCount;
+        private final TextView txtAdminBarberAccountStatus;
+        private final TextView txtAdminBarberSpecialty;
+        private final TextView txtAdminBarberPhone;
         private final TextView txtAdminBarberRating;
         private final TextView txtAdminBarberViewDetail;
+
+        @Nullable
+        private Call imageCall;
 
         public BarberViewHolder(
                 @NonNull View itemView
@@ -339,8 +390,16 @@ public class AdminBarberAdapter
                     R.id.cardAdminBarberStatus
             );
 
+            cardAdminBarberAccountStatus = itemView.findViewById(
+                    R.id.cardAdminBarberAccountStatus
+            );
+
             imgAdminBarber = itemView.findViewById(
                     R.id.imgAdminBarber
+            );
+
+            imgAdminBarberAccountStatus = itemView.findViewById(
+                    R.id.imgAdminBarberAccountStatus
             );
 
             txtAdminBarberName = itemView.findViewById(
@@ -355,20 +414,28 @@ public class AdminBarberAdapter
                     R.id.txtAdminBarberStatus
             );
 
-            txtAdminBarberSpecialty = itemView.findViewById(
-                    R.id.txtAdminBarberSpecialty
-            );
-
             txtAdminBarberBranch = itemView.findViewById(
                     R.id.txtAdminBarberBranch
             );
 
-            txtAdminBarberPhone = itemView.findViewById(
-                    R.id.txtAdminBarberPhone
-            );
-
             txtAdminBarberExperience = itemView.findViewById(
                     R.id.txtAdminBarberExperience
+            );
+
+            txtAdminBarberServiceCount = itemView.findViewById(
+                    R.id.txtAdminBarberServiceCount
+            );
+
+            txtAdminBarberAccountStatus = itemView.findViewById(
+                    R.id.txtAdminBarberAccountStatus
+            );
+
+            txtAdminBarberSpecialty = itemView.findViewById(
+                    R.id.txtAdminBarberSpecialty
+            );
+
+            txtAdminBarberPhone = itemView.findViewById(
+                    R.id.txtAdminBarberPhone
             );
 
             txtAdminBarberRating = itemView.findViewById(
@@ -380,18 +447,17 @@ public class AdminBarberAdapter
             );
         }
 
-        public void bind(
-                @NonNull Barber barber,
-                @NonNull String branchLabel,
-                @Nullable OnBarberClickListener listener
+        private void bind(
+                @NonNull BarberRow row
         ) {
-            String barberName = getDisplayText(
-                    barber.getName(),
-                    "Chưa có tên Barber"
-            );
+            BarberResponse barber =
+                    row.barber;
 
             txtAdminBarberName.setText(
-                    barberName
+                    getDisplayText(
+                            barber.getName(),
+                            "Chưa có tên Barber"
+                    )
             );
 
             txtAdminBarberCode.setText(
@@ -402,210 +468,473 @@ public class AdminBarberAdapter
                     )
             );
 
-            txtAdminBarberSpecialty.setText(
-                    getDisplayText(
-                            barber.getSpecialty(),
-                            "Chưa cập nhật"
-                    )
+            txtAdminBarberCode.setVisibility(
+                    View.GONE
             );
 
             txtAdminBarberBranch.setText(
-                    branchLabel
+                    row.branchLabel
             );
-
-            txtAdminBarberPhone.setText(
-                    getDisplayText(
-                            barber.getPhone(),
-                            "Chưa cập nhật"
-                    )
-            );
-
-            bindBarberExperience(barber);
-            bindBarberRating(barber);
-            bindBarberStatus(barber);
-            bindBarberImage(barber, barberName);
-
-            View.OnClickListener clickListener = v -> {
-                if (listener != null) {
-                    listener.onBarberClick(barber);
-                }
-            };
-
-            cardAdminBarberItem.setOnClickListener(
-                    clickListener
-            );
-
-            txtAdminBarberViewDetail.setOnClickListener(
-                    clickListener
-            );
-        }
-
-        private void bindBarberImage(
-                @NonNull Barber barber,
-                @NonNull String barberName
-        ) {
-            int imageResId = barber.getImageResId();
-
-            if (imageResId <= 0) {
-                imageResId =
-                        R.drawable.ic_guest_nav_account;
-            }
-
-            try {
-                imgAdminBarber.setImageResource(
-                        imageResId
-                );
-
-            } catch (Resources.NotFoundException exception) {
-                imgAdminBarber.setImageResource(
-                        R.drawable.ic_guest_nav_account
-                );
-            }
-
-            imgAdminBarber.setContentDescription(
-                    "Ảnh đại diện của " + barberName
-            );
-        }
-
-        private void bindBarberExperience(
-                @NonNull Barber barber
-        ) {
-            int experienceYears =
-                    barber.getExperienceYears();
-
-            if (experienceYears < 0) {
-                txtAdminBarberExperience.setText(
-                        "Chưa cập nhật"
-                );
-
-                return;
-            }
 
             txtAdminBarberExperience.setText(
-                    String.format(
-                            VIETNAM_LOCALE,
-                            "%d năm",
-                            experienceYears
-                    )
+                    barber.getExperienceYears()
+                            + " năm"
             );
-        }
 
-        private void bindBarberRating(
-                @NonNull Barber barber
-        ) {
-            double rating = barber.getRating();
+            txtAdminBarberServiceCount.setText(
+                    barber.getServiceIds().size()
+                            + " dịch vụ"
+            );
 
-            if (Double.isNaN(rating)
-                    || Double.isInfinite(rating)
-                    || rating <= 0
-                    || rating > 5) {
+            txtAdminBarberSpecialty.setVisibility(
+                    View.GONE
+            );
 
-                txtAdminBarberRating.setText(
-                        "Chưa có đánh giá"
-                );
+            txtAdminBarberPhone.setVisibility(
+                    View.GONE
+            );
 
-                return;
-            }
+            txtAdminBarberRating.setVisibility(
+                    View.GONE
+            );
 
-            txtAdminBarberRating.setText(
-                    String.format(
-                            VIETNAM_LOCALE,
-                            "%.1f / 5",
-                            rating
-                    )
+            bindBarberStatus(
+                    barber.getStatus()
+            );
+
+            bindAccountStatus(
+                    barber.getUserId()
+            );
+
+            bindBarberImage(
+                    barber.getImageUrl()
             );
         }
 
         private void bindBarberStatus(
-                @NonNull Barber barber
+                @Nullable String status
         ) {
-            Context context = itemView.getContext();
+            Context context =
+                    itemView.getContext();
 
-            int surfaceColor = ContextCompat.getColor(
-                    context,
-                    R.color.surface
-            );
+            String statusText;
 
-            if (barber.isActive()) {
-                int activeColor = ContextCompat.getColor(
+            int statusColor;
+
+            if ("ACTIVE".equalsIgnoreCase(status)) {
+
+                statusText = "Đang hoạt động";
+
+                statusColor = ContextCompat.getColor(
                         context,
                         R.color.status_completed
                 );
 
-                txtAdminBarberStatus.setText(
-                        "Đang hoạt động"
-                );
+            } else if ("INACTIVE".equalsIgnoreCase(status)) {
 
-                txtAdminBarberStatus.setTextColor(
-                        activeColor
-                );
+                statusText = "Ngừng hoạt động";
 
-                cardAdminBarberStatus.setCardBackgroundColor(
-                        ColorUtils.blendARGB(
-                                surfaceColor,
-                                activeColor,
-                                0.12f
-                        )
-                );
-
-                return;
-            }
-
-            if (barber.isInactive()) {
-                int inactiveColor = ContextCompat.getColor(
+                statusColor = ContextCompat.getColor(
                         context,
                         R.color.status_cancelled
                 );
 
-                txtAdminBarberStatus.setText(
-                        "Ngừng hoạt động"
-                );
+            } else {
 
-                txtAdminBarberStatus.setTextColor(
-                        inactiveColor
-                );
+                statusText = "Chưa xác định";
 
-                cardAdminBarberStatus.setCardBackgroundColor(
-                        ColorUtils.blendARGB(
-                                surfaceColor,
-                                inactiveColor,
-                                0.12f
-                        )
+                statusColor = ContextCompat.getColor(
+                        context,
+                        R.color.text_secondary
                 );
+            }
+
+            int surfaceColor =
+                    ContextCompat.getColor(
+                            context,
+                            R.color.surface
+                    );
+
+            txtAdminBarberStatus.setText(
+                    statusText
+            );
+
+            txtAdminBarberStatus.setTextColor(
+                    statusColor
+            );
+
+            cardAdminBarberStatus.setCardBackgroundColor(
+                    ColorUtils.blendARGB(
+                            surfaceColor,
+                            statusColor,
+                            0.12f
+                    )
+            );
+        }
+
+        private void bindAccountStatus(
+                @Nullable String userId
+        ) {
+            Context context =
+                    itemView.getContext();
+
+            boolean hasAccount =
+                    !isBlank(userId);
+
+            int statusColor =
+                    ContextCompat.getColor(
+                            context,
+                            hasAccount
+                                    ? R.color.status_completed
+                                    : R.color.status_pending
+                    );
+
+            int surfaceColor =
+                    ContextCompat.getColor(
+                            context,
+                            R.color.surface
+                    );
+
+            txtAdminBarberAccountStatus.setText(
+                    hasAccount
+                            ? "Đã liên kết tài khoản"
+                            : "Chưa có tài khoản"
+            );
+
+            txtAdminBarberAccountStatus.setTextColor(
+                    statusColor
+            );
+
+            imgAdminBarberAccountStatus.setColorFilter(
+                    statusColor
+            );
+
+            cardAdminBarberAccountStatus
+                    .setCardBackgroundColor(
+                            ColorUtils.blendARGB(
+                                    surfaceColor,
+                                    statusColor,
+                                    0.08f
+                            )
+                    );
+        }
+
+        private void bindBarberImage(
+                @Nullable String imageUrl
+        ) {
+            cancelImageRequest();
+
+            showDefaultImage();
+
+            if (isBlank(imageUrl)) {
+                return;
+            }
+
+            HttpUrl url =
+                    HttpUrl.parse(imageUrl.trim());
+
+            if (url == null) {
+                return;
+            }
+
+            String cacheKey =
+                    url.toString();
+
+            Bitmap cachedBitmap =
+                    IMAGE_CACHE.get(cacheKey);
+
+            if (cachedBitmap != null
+                    && !cachedBitmap.isRecycled()) {
+
+                showLoadedImage(cachedBitmap);
 
                 return;
             }
 
-            txtAdminBarberStatus.setText(
-                    "Chưa xác định"
+            try {
+
+                Request request =
+                        new Request.Builder()
+                                .url(url)
+                                .get()
+                                .build();
+
+                imageCall =
+                        IMAGE_CLIENT.newCall(request);
+
+                imageCall.enqueue(
+                        new Callback() {
+
+                            @Override
+                            public void onFailure(
+                                    @NonNull Call call,
+                                    @NonNull IOException exception
+                            ) {
+                                MAIN_HANDLER.post(() -> {
+
+                                    if (imageCall != call) {
+                                        return;
+                                    }
+
+                                    imageCall = null;
+
+                                    showDefaultImage();
+                                });
+                            }
+
+                            @Override
+                            public void onResponse(
+                                    @NonNull Call call,
+                                    @NonNull Response response
+                            ) {
+                                Bitmap bitmap = null;
+
+                                try (Response result = response) {
+
+                                    if (result.isSuccessful()
+                                            && !call.isCanceled()) {
+
+                                        bitmap = decodeImage(
+                                                result.body()
+                                        );
+                                    }
+
+                                } catch (
+                                        IOException
+                                        | RuntimeException exception
+                                ) {
+                                    bitmap = null;
+                                }
+
+                                Bitmap loadedBitmap =
+                                        bitmap;
+
+                                if (loadedBitmap != null
+                                        && !call.isCanceled()) {
+
+                                    IMAGE_CACHE.put(
+                                            cacheKey,
+                                            loadedBitmap
+                                    );
+                                }
+
+                                MAIN_HANDLER.post(() -> {
+
+                                    if (imageCall != call
+                                            || call.isCanceled()) {
+                                        return;
+                                    }
+
+                                    imageCall = null;
+
+                                    if (loadedBitmap == null) {
+
+                                        showDefaultImage();
+
+                                    } else {
+
+                                        showLoadedImage(
+                                                loadedBitmap
+                                        );
+                                    }
+                                });
+                            }
+                        }
+                );
+
+            } catch (RuntimeException exception) {
+
+                cancelImageRequest();
+
+                showDefaultImage();
+            }
+        }
+
+        private void showDefaultImage() {
+
+            int padding = Math.round(
+                    16 * itemView.getResources()
+                            .getDisplayMetrics().density
             );
 
-            txtAdminBarberStatus.setTextColor(
-                    ContextCompat.getColor(
-                            context,
-                            R.color.primary_dark
-                    )
+            imgAdminBarber.setPadding(
+                    padding,
+                    padding,
+                    padding,
+                    padding
             );
 
-            cardAdminBarberStatus.setCardBackgroundColor(
+            imgAdminBarber.setScaleType(
+                    ImageView.ScaleType.FIT_CENTER
+            );
+
+            imgAdminBarber.setImageTintList(null);
+
+            imgAdminBarber.setImageResource(
+                    R.drawable.ic_guest_nav_account
+            );
+
+            imgAdminBarber.setColorFilter(
                     ContextCompat.getColor(
-                            context,
-                            R.color.primary_light
+                            itemView.getContext(),
+                            R.color.primary
                     )
             );
         }
 
-        @NonNull
-        private String getDisplayText(
-                @Nullable String value,
-                @NonNull String fallback
+        private void showLoadedImage(
+                @NonNull Bitmap bitmap
         ) {
-            if (value == null
-                    || value.trim().isEmpty()) {
-                return fallback;
+            imgAdminBarber.clearColorFilter();
+
+            imgAdminBarber.setImageTintList(null);
+
+            imgAdminBarber.setPadding(
+                    0,
+                    0,
+                    0,
+                    0
+            );
+
+            imgAdminBarber.setScaleType(
+                    ImageView.ScaleType.CENTER_CROP
+            );
+
+            imgAdminBarber.setImageBitmap(
+                    bitmap
+            );
+        }
+
+        private void cancelImageRequest() {
+
+            Call currentCall =
+                    imageCall;
+
+            imageCall = null;
+
+            if (currentCall != null) {
+
+                currentCall.cancel();
+            }
+        }
+    }
+
+    @Nullable
+    private static Bitmap decodeImage(
+            @Nullable ResponseBody body
+    ) throws IOException {
+
+        if (body == null
+                || body.contentLength() > MAX_IMAGE_BYTES) {
+
+            return null;
+        }
+
+        byte[] imageBytes;
+
+        try (
+                InputStream input = body.byteStream();
+
+                ByteArrayOutputStream output =
+                        new ByteArrayOutputStream()
+        ) {
+            byte[] buffer = new byte[8192];
+
+            int bytesRead;
+
+            int totalBytes = 0;
+
+            while ((bytesRead = input.read(buffer)) != -1) {
+
+                totalBytes += bytesRead;
+
+                if (totalBytes > MAX_IMAGE_BYTES) {
+
+                    return null;
+                }
+
+                output.write(
+                        buffer,
+                        0,
+                        bytesRead
+                );
             }
 
-            return value.trim();
+            imageBytes =
+                    output.toByteArray();
         }
+
+        BitmapFactory.Options bounds =
+                new BitmapFactory.Options();
+
+        bounds.inJustDecodeBounds = true;
+
+        BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                bounds
+        );
+
+        if (bounds.outWidth <= 0
+                || bounds.outHeight <= 0
+                || bounds.outWidth > 8192
+                || bounds.outHeight > 8192) {
+
+            return null;
+        }
+
+        int sampleSize = 1;
+
+        while (
+                Math.max(
+                        bounds.outWidth,
+                        bounds.outHeight
+                ) / sampleSize > 512
+        ) {
+            sampleSize *= 2;
+        }
+
+        BitmapFactory.Options options =
+                new BitmapFactory.Options();
+
+        options.inSampleSize = sampleSize;
+
+        options.inPreferredConfig =
+                Bitmap.Config.ARGB_8888;
+
+        return BitmapFactory.decodeByteArray(
+                imageBytes,
+                0,
+                imageBytes.length,
+                options
+        );
+    }
+
+    @NonNull
+    private static String normalizeId(
+            @Nullable String value
+    ) {
+        return value == null
+                ? ""
+                : value.trim()
+                .toLowerCase(Locale.ROOT);
+    }
+
+    @NonNull
+    private static String getDisplayText(
+            @Nullable String value,
+            @NonNull String fallback
+    ) {
+        return isBlank(value)
+                ? fallback
+                : value.trim();
+    }
+
+    private static boolean isBlank(
+            @Nullable String value
+    ) {
+        return value == null
+                || value.trim().isEmpty();
     }
 }
